@@ -1,0 +1,4 @@
+wave,outcome,n,estimate,ci_low,ci_high,p
+pilot,delayed_recall,40,0.42,0.18,0.66,0.01
+main,delayed_recall,120,0.38,0.14,0.62,0.01
+followup,delayed_recall,90,0.12,-0.03,0.27,0.09

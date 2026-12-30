@@ -1,0 +1,3 @@
+# Keep the MIT-licensed public-regression fixture byte-identical on checkout.
+# The tests compare the CSV blobs and LICENSE against their recorded SHA-256.
+tests/fixtures/public_case/sensitivity-for-did/* -text

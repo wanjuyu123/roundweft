@@ -1,0 +1,379 @@
+"""Model-free Basic monitoring orchestration (v0.0.12).
+
+Basic mode turns an existing research folder into objective mechanical
+observations and an offline report without calling an agent, an API, or
+requiring a prior audit.  It writes under ``<state>/basic/`` so it does not
+disturb the semantic monitor's ``state.json``/``runs`` layout.
+
+Besides Git-history rounds, each successful run attaches two workspace
+ChangeSets to the observation record: ``working_state`` (Git working tree
+versus ``HEAD``; unavailable outside Git) and ``since_last_run`` (current
+working tree versus the local baseline saved by the previous Basic run).  The
+local baseline is updated only after the run artifacts have been written.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .basic_report import render_basic_report
+from .basic_workspace import (
+    WORKSPACE_VERSION,
+    WorkspaceError,
+    changeset_summary,
+    commit_workspace_baseline,
+    prepare_workspace,
+)
+from .discovery import infer_rounds
+from .observations import build_observations
+
+BASIC_VERSION = "0.1"
+
+
+class BasicModeError(ValueError):
+    """Raised when Basic mode cannot start safely."""
+
+
+def _parse_clock(now: Any) -> datetime | None:
+    if now is None:
+        return None
+    if isinstance(now, datetime):
+        return now if now.tzinfo is not None else now.replace(tzinfo=timezone.utc)
+    if isinstance(now, str):
+        text = now.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError as error:
+            raise BasicModeError(f"now is not a valid ISO timestamp: {now!r}") from error
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+    raise BasicModeError("now must be an ISO timestamp or datetime")
+
+
+def _iso(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat()
+
+
+def _resolve_paths(
+    project_root: str | Path, state_dir: str | Path | None
+) -> tuple[Path, Path, str | None]:
+    try:
+        root = Path(project_root).resolve()
+    except (TypeError, OSError, ValueError) as error:
+        raise BasicModeError(f"project root is not a usable path: {project_root}") from error
+    if not root.is_dir():
+        raise BasicModeError(f"project root is not a directory: {project_root}")
+    if state_dir is None:
+        state_path = (root / ".roundweft").resolve()
+    else:
+        try:
+            state_path = Path(state_dir).resolve()
+        except (TypeError, OSError, ValueError) as error:
+            raise BasicModeError(f"state directory is not usable: {state_dir}") from error
+    if state_path == root:
+        raise BasicModeError("the state directory may not be the project root")
+    if state_path.exists() and not state_path.is_dir():
+        raise BasicModeError(f"state path exists and is not a directory: {state_path}")
+    relative: str | None = None
+    try:
+        if state_path.is_relative_to(root):
+            relative = state_path.relative_to(root).as_posix()
+    except ValueError:
+        relative = None
+    return root, state_path, relative
+
+
+def _next_run_index(runs_root: Path) -> int:
+    indices: list[int] = []
+    if runs_root.is_dir():
+        for entry in runs_root.iterdir():
+            if entry.is_dir() and entry.name.isdigit():
+                indices.append(int(entry.name))
+    return max(indices, default=0) + 1
+
+
+def _candidate_lines(rounds: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
+    for item in rounds:
+        paths = [str(path) for path in item.get("paths", [])]
+        shown = ", ".join(paths[:4])
+        if len(paths) > 4:
+            shown += f", ... (+{len(paths) - 4} more)"
+        lines.append(f"  {item.get('id')}: {item.get('title')} [{shown}]")
+    return lines
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _write_json(path: Path, data: Any) -> None:
+    _write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+
+def _numeric_change_note(summary: dict[str, Any]) -> str:
+    totals = summary.get("numeric_change_totals") or {}
+    tables = totals.get("tables") or 0
+    if tables:
+        return f"; {tables} result table(s) with numeric changes"
+    return ""
+
+
+def _workspace_messages(observations: dict[str, Any]) -> list[str]:
+    """User-facing one-line summaries for the two workspace ChangeSets."""
+    lines: list[str] = []
+    working_state = observations.get("working_state") or {}
+    summary = working_state.get("summary") or {}
+    counts = summary.get("file_change_counts") or {}
+    base = working_state.get("base") or {}
+    ref = base.get("ref")
+    if working_state.get("available"):
+        head_label = f"HEAD {ref[:8]}" if isinstance(ref, str) and ref else "the empty HEAD"
+        if working_state.get("status") == "changed":
+            lines.append(
+                f"Git working tree: changed vs {head_label} "
+                f"({counts.get('total', 0)} visible file change(s)"
+                f"{_numeric_change_note(summary)})."
+            )
+        else:
+            lines.append(f"Git working tree: clean (matches {head_label}).")
+    else:
+        lines.append(
+            "Git working tree: unavailable (not a Git work tree); local baseline "
+            "monitoring applies."
+        )
+
+    since = observations.get("since_last_run") or {}
+    since_summary = since.get("summary") or {}
+    since_counts = since_summary.get("file_change_counts") or {}
+    since_base = since.get("base") or {}
+    previous_run = since_base.get("run_id")
+    previous_label = (
+        f"Basic run {previous_run}"
+        if isinstance(previous_run, str) and previous_run
+        else "the previous run"
+    )
+    status = since.get("status")
+    if status == "baseline_established":
+        lines.append(
+            "Since last run: baseline established (first Basic run; no previous "
+            "local baseline)."
+        )
+    elif status == "clean":
+        lines.append(
+            f"Since last run: clean (matches local baseline from {previous_label})."
+        )
+    elif status == "changed":
+        lines.append(
+            f"Since last run: changed since local baseline from {previous_label} "
+            f"({since_counts.get('total', 0)} visible file change(s)"
+            f"{_numeric_change_note(since_summary)})."
+        )
+    elif status == "unavailable":
+        lines.append(
+            "Since last run: baseline unavailable; no comparison was performed and "
+            "this run re-established the local baseline."
+        )
+    return lines
+
+
+def run_basic(
+    project_root: str | Path,
+    *,
+    rounds_file: str | Path | None = None,
+    strategy: str = "auto",
+    max_rounds: int = 200,
+    accept_inferred: bool = False,
+    title: str | None = None,
+    state_dir: str | Path | None = None,
+    now: Any = None,
+    table_keys: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Observe a project mechanically and write a Basic report.
+
+    No external model, API, audit record, or semantic labels are used.  A
+    low-confidence round timeline is returned as ``needs_confirmation`` and
+    nothing is written until the caller accepts it or supplies a rounds file.
+    ``table_keys`` are the same ``[PATH=]COL[,COL...]`` row-key specifications
+    used by :func:`roundweft.observations.build_observations`; they are
+    forwarded to both the round observations and the workspace comparator.
+    """
+    if not isinstance(accept_inferred, bool):
+        raise BasicModeError("accept_inferred must be a boolean")
+    if isinstance(max_rounds, bool) or not isinstance(max_rounds, int) or max_rounds < 1:
+        raise BasicModeError("max_rounds must be a positive integer")
+    if table_keys is not None:
+        if (
+            isinstance(table_keys, (str, bytes))
+            or not isinstance(table_keys, Sequence)
+            or not all(isinstance(item, str) for item in table_keys)
+        ):
+            raise BasicModeError(
+                "table_keys must be a list of key specifications (strings) or None"
+            )
+        table_keys = list(table_keys)
+    clock = _parse_clock(now)
+    generated_at = _iso(clock or datetime.now(timezone.utc))
+    root, state_path, relative_state = _resolve_paths(project_root, state_dir)
+    title_value = title.strip() if isinstance(title, str) and title.strip() else root.name
+    exclude_paths = [relative_state] if relative_state else []
+
+    inference = infer_rounds(
+        root,
+        rounds_file=rounds_file,
+        accept_inferred=accept_inferred,
+        max_rounds=max_rounds,
+        strategy=strategy,
+        now=clock,
+        exclude_paths=exclude_paths,
+    )
+    if inference["requires_confirmation"]:
+        messages = [
+            f"Basic mode: inferred {len(inference['rounds'])} round(s) with method "
+            f"'{inference['method']}' ({inference['confidence']} confidence).",
+            inference.get("summary", ""),
+            "Low-confidence round boundaries need confirmation before a Basic report is written.",
+            "Candidate rounds:",
+            *_candidate_lines(inference["rounds"]),
+            "Re-run with --accept-inferred, a --rounds-file, or a pinned --round-strategy.",
+            "No report or state was written.",
+        ]
+        return {
+            "status": "needs_confirmation",
+            "exit_code": 2,
+            "rounds": inference["rounds"],
+            "inference": inference,
+            "messages": [line for line in messages if line],
+        }
+
+    basic_root = state_path / "basic"
+    runs_root = basic_root / "runs"
+    run_index = _next_run_index(runs_root)
+    run_id = f"{run_index:04d}"
+
+    observations = build_observations(
+        root,
+        inference,
+        title=title_value,
+        generated_at=generated_at,
+        table_keys=table_keys,
+    )
+    try:
+        prepared = prepare_workspace(
+            root,
+            state_root=state_path,
+            relative_state=relative_state,
+            generated_at=generated_at,
+            run_id=run_id,
+            table_keys=table_keys,
+        )
+    except WorkspaceError as error:
+        raise BasicModeError(str(error)) from error
+    observations["workspace_version"] = WORKSPACE_VERSION
+    observations["working_state"] = prepared["working_state"]
+    observations["since_last_run"] = prepared["since_last_run"]
+    report_html = render_basic_report(observations, generated_at=generated_at)
+
+    run_dir = runs_root / run_id
+    try:
+        run_dir.mkdir(parents=True, exist_ok=False)
+    except OSError as error:
+        raise BasicModeError(f"could not create Basic run directory {run_dir}: {error}") from error
+
+    observations_path = run_dir / "observations.json"
+    report_path = run_dir / "report.html"
+    _write_json(observations_path, observations)
+    _write_text(report_path, report_html)
+    workspace_record = {
+        "workspace_version": WORKSPACE_VERSION,
+        "working_state": changeset_summary(observations.get("working_state")),
+        "since_last_run": changeset_summary(observations.get("since_last_run")),
+        "baseline": {
+            "snapshot": "basic/baseline/snapshot.json",
+            "objects": "basic/baseline/objects",
+        },
+    }
+    run_record = {
+        "basic_version": BASIC_VERSION,
+        "workspace_version": WORKSPACE_VERSION,
+        "run_id": run_id,
+        "generated_at": generated_at,
+        "project": observations.get("project"),
+        "method": observations.get("method"),
+        "confidence": observations.get("confidence"),
+        "round_count": len(observations.get("rounds", [])),
+        "model_calls": 0,
+        "semantic_layer": observations.get("semantic_layer"),
+        "workspace": workspace_record,
+        "artifacts": {"report": "report.html", "observations": "observations.json"},
+    }
+    _write_json(run_dir / "run.json", run_record)
+
+    stable_report = basic_root / "report.html"
+    stable_observations = basic_root / "observations.json"
+    _write_text(stable_report, report_html)
+    _write_json(stable_observations, observations)
+
+    # The baseline is updated only after every run artifact was written.
+    try:
+        baseline_info = commit_workspace_baseline(prepared)
+    except (WorkspaceError, OSError) as error:
+        raise BasicModeError(
+            "Basic run artifacts were written, but the local baseline could not be "
+            f"updated: {error}"
+        ) from error
+
+    summary = observations.get("summary") or {}
+    messages = [
+        f"Basic mode: {len(observations.get('rounds', []))} round(s) observed with "
+        f"'{observations.get('method')}' ({observations.get('confidence')} confidence).",
+        "No model or API calls: this report contains mechanical observations only.",
+        *_workspace_messages(observations),
+        "Report: " + str(stable_report.resolve()),
+        "Observations: " + str(stable_observations.resolve()),
+        "Run directory: " + str(run_dir.resolve()),
+    ]
+    if summary.get("rounds_with_numeric_changes"):
+        messages.append(
+            "Rounds with numeric result-table changes: "
+            + ", ".join(str(item) for item in summary["rounds_with_numeric_changes"])
+            + "."
+        )
+    for limitation in observations.get("limitations", [])[:6]:
+        messages.append(f"Note: {limitation}")
+    return {
+        "status": "observed",
+        "exit_code": 0,
+        "run_id": run_id,
+        "run_dir": str(run_dir.resolve()),
+        "report": str(stable_report.resolve()),
+        "report_run": str(report_path.resolve()),
+        "observations_path": str(stable_observations.resolve()),
+        "observations": observations,
+        "rounds": inference["rounds"],
+        "inference": inference,
+        "workspace_version": WORKSPACE_VERSION,
+        "working_state": observations.get("working_state"),
+        "since_last_run": observations.get("since_last_run"),
+        "workspace": {
+            "version": WORKSPACE_VERSION,
+            "working_state": changeset_summary(observations.get("working_state")),
+            "since_last_run": changeset_summary(observations.get("since_last_run")),
+            "baseline": {
+                "directory": baseline_info["baseline_dir"],
+                "snapshot": baseline_info["snapshot"],
+                "updated": True,
+                "run_id": baseline_info["run_id"],
+                "objects": baseline_info["objects"],
+                "object_bytes": baseline_info["object_bytes"],
+                "pruned_objects": baseline_info["pruned_objects"],
+            },
+        },
+        "messages": messages,
+    }

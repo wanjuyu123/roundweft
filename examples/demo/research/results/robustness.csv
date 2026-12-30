@@ -1,0 +1,3 @@
+spec,estimate,ci_low,ci_high,note
+prior_attainment,0.22,0.01,0.43,primary adjusted estimate
+alternative_scoring,0.35,0.12,0.58,sensitivity check

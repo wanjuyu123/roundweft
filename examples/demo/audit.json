@@ -1,0 +1,852 @@
+{
+  "schema_version": "0.7",
+  "project": {
+    "id": "retrieval-practice-demo",
+    "title": "Synthetic demo: Retrieval practice and delayed exam performance"
+  },
+  "review": {
+    "status": "ai_draft"
+  },
+  "envelope": {
+    "id": "demo-envelope",
+    "version": 1,
+    "name": "Synthetic 12-round sequence",
+    "round_ids": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "12"
+    ],
+    "round_sources": [
+      {
+        "id": "01",
+        "paths": [
+          "notes/rounds.md",
+          "results/main.csv"
+        ],
+        "note": "Opening notes and the first outcome table."
+      },
+      {
+        "id": "02",
+        "paths": [
+          "results/main.csv"
+        ],
+        "note": "Pilot estimate."
+      },
+      {
+        "id": "03",
+        "paths": [
+          "results/robustness.csv"
+        ],
+        "note": "Alternative scoring."
+      },
+      {
+        "id": "04",
+        "paths": [
+          "results/robustness.csv"
+        ],
+        "note": "Prior-attainment check."
+      },
+      {
+        "id": "05",
+        "paths": [
+          "results/main.csv"
+        ],
+        "note": "Revised main outcome."
+      },
+      {
+        "id": "06",
+        "paths": [
+          "code/analysis.py",
+          "results/main.csv"
+        ],
+        "note": "Pipeline rebuild."
+      },
+      {
+        "id": "07",
+        "paths": [
+          "notes/rounds.md"
+        ],
+        "note": "Mechanism question."
+      },
+      {
+        "id": "08",
+        "paths": [
+          "notes/rounds.md"
+        ],
+        "note": "Feedback-timing manipulation."
+      },
+      {
+        "id": "09",
+        "paths": [
+          "results/robustness.csv"
+        ],
+        "note": "Repeated specification."
+      },
+      {
+        "id": "10",
+        "paths": [
+          "results/main.csv"
+        ],
+        "note": "Follow-up outcome gap."
+      },
+      {
+        "id": "11",
+        "paths": [
+          "results/main.csv"
+        ],
+        "note": "Recovered follow-up sample."
+      },
+      {
+        "id": "12",
+        "paths": [
+          "results/robustness.csv"
+        ],
+        "note": "Alternative outcome definition."
+      }
+    ],
+    "extends_future": true
+  },
+  "goals": [
+    {
+      "id": "goal-ultimate",
+      "level": "ultimate",
+      "status": "existing",
+      "statement": "Does retrieval practice improve delayed exam performance relative to rereading?",
+      "success_conditions": [],
+      "source": "recorded_before"
+    },
+    {
+      "id": "goal-stage",
+      "level": "stage",
+      "status": "pending",
+      "statement": null,
+      "success_conditions": [],
+      "source": "researcher_defined_pending"
+    }
+  ],
+  "target_axis": {
+    "status": "not_assessed",
+    "reason": "The synthetic demo leaves success conditions unspecified; no target distance is computed."
+  },
+  "threads": [
+    {
+      "id": "T-main",
+      "name": "Retrieval practice effect"
+    },
+    {
+      "id": "T-robustness",
+      "name": "Robustness and measurement"
+    },
+    {
+      "id": "T-mechanism",
+      "name": "Mechanism: retrieval difficulty"
+    }
+  ],
+  "rounds": [
+    {
+      "id": "01",
+      "title": "Open the retrieval-practice question",
+      "primary_effect": "expand",
+      "effects": [
+        "expand"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "Opened the main thread around delayed recall after retrieval practice versus rereading.",
+      "evidence_refs": [
+        {
+          "path": "results/main.csv",
+          "locator": "columns=wave,outcome"
+        },
+        {
+          "path": "notes/rounds.md",
+          "locator": "lines=3-4"
+        }
+      ],
+      "flags": [
+        "Synthetic example for layout review."
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-main",
+          "change": "introduced",
+          "before": {
+            "evidence": "untested",
+            "scope": "Unspecified.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "after": {
+            "evidence": "untested",
+            "scope": "Delayed exam performance; no estimate yet.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "note": "The main question is opened; no estimate exists yet.",
+          "evidence_refs": [
+            {
+              "path": "results/main.csv",
+              "locator": "columns=wave,outcome"
+            },
+            {
+              "path": "notes/rounds.md",
+              "locator": "lines=3-4"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [],
+      "value_checks": []
+    },
+    {
+      "id": "02",
+      "title": "Pilot the primary outcome",
+      "primary_effect": "deepen",
+      "effects": [
+        "deepen"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "Pilot estimate favors retrieval practice on delayed recall; still a small sample.",
+      "evidence_refs": [
+        {
+          "path": "results/main.csv",
+          "locator": "wave=pilot; outcome=delayed_recall"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-main",
+          "change": "strengthened",
+          "before": {
+            "evidence": "untested",
+            "scope": "Delayed exam performance; no estimate yet.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "after": {
+            "evidence": "suggestive",
+            "scope": "Small pilot sample; delayed recall.",
+            "disposition": "proposed",
+            "maturity": "provisional"
+          },
+          "note": "A small pilot estimate favors retrieval practice, but the sample is small.",
+          "evidence_refs": [
+            {
+              "path": "results/main.csv",
+              "locator": "wave=pilot; outcome=delayed_recall"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [
+        {
+          "effect": "deepen",
+          "basis": "support_gained",
+          "claim_id": "C-main",
+          "note": "Round 01 opened the claim; the small pilot now adds suggestive support."
+        }
+      ],
+      "value_checks": [
+        {
+          "id": "V-02-1",
+          "statement": "The small pilot delayed-recall estimate is positive and its reported interval excludes zero.",
+          "note": "Synthetic value check against results/main.csv.",
+          "assertions": [
+            {
+              "path": "results/main.csv",
+              "locator": "wave=pilot; outcome=delayed_recall",
+              "field": "estimate",
+              "op": "gt",
+              "expected": 0
+            },
+            {
+              "path": "results/main.csv",
+              "locator": "wave=pilot; outcome=delayed_recall",
+              "field": "ci_low",
+              "op": "gt",
+              "expected": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "03",
+      "title": "Test an alternative scoring rule",
+      "primary_effect": "expand",
+      "effects": [
+        "expand"
+      ],
+      "thread_ids": [
+        "T-robustness"
+      ],
+      "summary": "Robustness thread opened with alternative scoring and specification checks.",
+      "evidence_refs": [
+        {
+          "path": "results/robustness.csv",
+          "locator": "spec=alternative_scoring"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-robustness",
+          "change": "introduced",
+          "before": {
+            "evidence": "untested",
+            "scope": "Unspecified.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "after": {
+            "evidence": "suggestive",
+            "scope": "Alternative scoring rule.",
+            "disposition": "proposed",
+            "maturity": "provisional"
+          },
+          "note": "The robustness thread opens with an alternative scoring check.",
+          "evidence_refs": [
+            {
+              "path": "results/robustness.csv",
+              "locator": "spec=alternative_scoring"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [],
+      "value_checks": []
+    },
+    {
+      "id": "04",
+      "title": "Adjust for prior attainment",
+      "primary_effect": "deepen",
+      "effects": [
+        "deepen"
+      ],
+      "thread_ids": [
+        "T-robustness"
+      ],
+      "summary": "The estimate shrinks after prior attainment is included, but remains positive.",
+      "evidence_refs": [
+        {
+          "path": "results/robustness.csv",
+          "locator": "spec=prior_attainment"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-robustness",
+          "change": "narrowed",
+          "before": {
+            "evidence": "suggestive",
+            "scope": "Alternative scoring rule.",
+            "disposition": "proposed",
+            "maturity": "provisional"
+          },
+          "after": {
+            "evidence": "suggestive",
+            "scope": "Prior-attainment adjustment and alternative scoring; estimate shrinks.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "note": "Controlling for prior attainment shrinks the estimate while it remains positive.",
+          "evidence_refs": [
+            {
+              "path": "results/robustness.csv",
+              "locator": "spec=prior_attainment"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [
+        {
+          "effect": "deepen",
+          "basis": "boundary_identified",
+          "claim_id": "C-robustness",
+          "note": "The prior-attainment adjustment shrinks the estimate and narrows the robustness claim to a conditional association."
+        }
+      ],
+      "value_checks": []
+    },
+    {
+      "id": "05",
+      "title": "Revise the main outcome for prior attainment",
+      "primary_effect": "correct",
+      "effects": [
+        "correct",
+        "deepen"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "The main effect is revised downward; a smaller conditional association remains.",
+      "evidence_refs": [
+        {
+          "path": "results/main.csv",
+          "locator": "wave=pilot; outcome=delayed_recall; note=adjusted for prior attainment"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-main",
+          "change": "narrowed",
+          "before": {
+            "evidence": "suggestive",
+            "scope": "Small pilot sample; delayed recall.",
+            "disposition": "proposed",
+            "maturity": "provisional"
+          },
+          "after": {
+            "evidence": "suggestive",
+            "scope": "Adjusted for prior attainment; association is smaller but still positive.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "note": "The estimate is revised downward after adjustment; a smaller conditional association remains.",
+          "evidence_refs": [
+            {
+              "path": "results/main.csv",
+              "locator": "wave=pilot; outcome=delayed_recall; note=adjusted for prior attainment"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [
+        {
+          "effect": "correct",
+          "basis": "boundary_identified",
+          "claim_id": "C-main",
+          "note": "The main claim is narrowed after prior-attainment adjustment; a smaller conditional association remains."
+        },
+        {
+          "effect": "deepen",
+          "basis": "boundary_identified",
+          "claim_id": "C-main",
+          "note": "The boundary of the existing main claim is identified, deepening the record even though the direction is corrective."
+        }
+      ],
+      "value_checks": []
+    },
+    {
+      "id": "06",
+      "title": "Clean the pipeline and rerun",
+      "primary_effect": "maintain",
+      "effects": [
+        "maintain"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "The data pipeline is rebuilt; estimates and claims are unchanged.",
+      "evidence_refs": [
+        {
+          "path": "code/analysis.py",
+          "locator": "lines=1-17"
+        },
+        {
+          "path": "results/main.csv",
+          "locator": "wave=pilot/followup; outcome=delayed_recall"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-main",
+          "change": "unchanged",
+          "before": {
+            "evidence": "suggestive",
+            "scope": "Adjusted for prior attainment; association is smaller but still positive.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "after": {
+            "evidence": "suggestive",
+            "scope": "Adjusted for prior attainment; association is smaller but still positive.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "note": "The pipeline is rebuilt; estimates and the claim state are unchanged.",
+          "evidence_refs": [
+            {
+              "path": "code/analysis.py",
+              "locator": "lines=1-17"
+            },
+            {
+              "path": "results/main.csv",
+              "locator": "wave=pilot/followup; outcome=delayed_recall"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [],
+      "value_checks": []
+    },
+    {
+      "id": "07",
+      "title": "Open the mechanism question",
+      "primary_effect": "expand",
+      "effects": [
+        "expand"
+      ],
+      "thread_ids": [
+        "T-mechanism"
+      ],
+      "summary": "Opened a mechanism thread: does retrieval difficulty drive the effect?",
+      "evidence_refs": [
+        {
+          "path": "notes/rounds.md",
+          "locator": "lines=7-8"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-mechanism",
+          "change": "introduced",
+          "before": {
+            "evidence": "untested",
+            "scope": "Unspecified.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "after": {
+            "evidence": "untested",
+            "scope": "Retrieval difficulty; no direct test yet.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "note": "The mechanism question is opened; it has no direct test yet.",
+          "evidence_refs": [
+            {
+              "path": "notes/rounds.md",
+              "locator": "lines=7-8"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [],
+      "value_checks": []
+    },
+    {
+      "id": "08",
+      "title": "Add a feedback-timing manipulation",
+      "primary_effect": "deepen",
+      "effects": [
+        "deepen"
+      ],
+      "thread_ids": [
+        "T-mechanism"
+      ],
+      "summary": "The mechanism thread gains a first test; evidence remains indirect.",
+      "evidence_refs": [
+        {
+          "path": "notes/rounds.md",
+          "locator": "lines=9-10"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-mechanism",
+          "change": "narrowed",
+          "before": {
+            "evidence": "untested",
+            "scope": "Retrieval difficulty; no direct test yet.",
+            "disposition": "proposed",
+            "maturity": "unassessed"
+          },
+          "after": {
+            "evidence": "insufficient",
+            "scope": "Feedback-timing manipulation; indirect evidence only.",
+            "disposition": "proposed",
+            "maturity": "provisional"
+          },
+          "note": "A first manipulation narrows the mechanism question, but the evidence remains indirect; this is not support for the mechanism.",
+          "evidence_refs": [
+            {
+              "path": "notes/rounds.md",
+              "locator": "lines=9-10"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [
+        {
+          "effect": "deepen",
+          "basis": "boundary_identified",
+          "claim_id": "C-mechanism",
+          "note": "The first manipulation narrows the mechanism question to indirect evidence; it does not yet support the mechanism."
+        }
+      ],
+      "value_checks": []
+    },
+    {
+      "id": "09",
+      "title": "Repeat a scoring specification",
+      "primary_effect": "spin",
+      "effects": [
+        "spin"
+      ],
+      "thread_ids": [
+        "T-robustness"
+      ],
+      "summary": "Another specification is rerun for the robustness thread without changing the claim state or evidence base.",
+      "evidence_refs": [
+        {
+          "path": "results/robustness.csv",
+          "locator": "spec=alternative_scoring"
+        }
+      ],
+      "flags": [
+        "Repeated the same specification; no new claim or evidence state."
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-robustness",
+          "change": "unchanged",
+          "before": {
+            "evidence": "suggestive",
+            "scope": "Prior-attainment adjustment and alternative scoring; estimate shrinks.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "after": {
+            "evidence": "suggestive",
+            "scope": "Prior-attainment adjustment and alternative scoring; estimate shrinks.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "note": "The same scoring specification is rerun; no claim state or evidence base changes.",
+          "evidence_refs": [
+            {
+              "path": "results/robustness.csv",
+              "locator": "spec=alternative_scoring"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [],
+      "value_checks": []
+    },
+    {
+      "id": "10",
+      "title": "Check the six-month follow-up",
+      "primary_effect": "unclear",
+      "effects": [
+        "unclear"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "The follow-up outcome is missing for too many participants; the label remains unresolved.",
+      "evidence_refs": [],
+      "claim_changes": [],
+      "effect_basis": [],
+      "value_checks": []
+    },
+    {
+      "id": "11",
+      "title": "Recover the follow-up sample",
+      "primary_effect": "deepen",
+      "effects": [
+        "deepen"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "Additional follow-up records are recovered; the main delayed-recall effect is estimated at six months.",
+      "evidence_refs": [
+        {
+          "path": "results/main.csv",
+          "locator": "wave=followup; outcome=delayed_recall"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-main",
+          "change": "strengthened",
+          "before": {
+            "evidence": "suggestive",
+            "scope": "Adjusted for prior attainment; association is smaller but still positive.",
+            "disposition": "narrowed",
+            "maturity": "provisional"
+          },
+          "after": {
+            "evidence": "supported",
+            "scope": "Six-month follow-up; recovered sample.",
+            "disposition": "active",
+            "maturity": "tested"
+          },
+          "note": "Recovered follow-up records support a six-month delayed-recall association.",
+          "evidence_refs": [
+            {
+              "path": "results/main.csv",
+              "locator": "wave=followup; outcome=delayed_recall"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [
+        {
+          "effect": "deepen",
+          "basis": "support_gained",
+          "claim_id": "C-main",
+          "note": "Recovered follow-up records add support to the existing main claim."
+        }
+      ],
+      "value_checks": []
+    },
+    {
+      "id": "12",
+      "title": "Change the outcome definition",
+      "primary_effect": "correct",
+      "effects": [
+        "correct"
+      ],
+      "thread_ids": [
+        "T-main"
+      ],
+      "summary": "A broader outcome definition attenuates the main estimate and narrows the prior claim.",
+      "evidence_refs": [
+        {
+          "path": "results/robustness.csv",
+          "locator": "spec=alternative_scoring"
+        }
+      ],
+      "claim_changes": [
+        {
+          "claim_id": "C-main",
+          "change": "narrowed",
+          "before": {
+            "evidence": "supported",
+            "scope": "Six-month follow-up; recovered sample.",
+            "disposition": "active",
+            "maturity": "tested"
+          },
+          "after": {
+            "evidence": "mixed",
+            "scope": "Broader outcome definition; estimate attenuates.",
+            "disposition": "narrowed",
+            "maturity": "tested"
+          },
+          "note": "A broader outcome definition attenuates the estimate and narrows the prior claim.",
+          "evidence_refs": [
+            {
+              "path": "results/robustness.csv",
+              "locator": "spec=alternative_scoring"
+            }
+          ]
+        }
+      ],
+      "effect_basis": [
+        {
+          "effect": "correct",
+          "basis": "boundary_identified",
+          "claim_id": "C-main",
+          "note": "A broader outcome definition attenuates the estimate and narrows the previously supported claim."
+        }
+      ],
+      "value_checks": []
+    }
+  ],
+  "claims": [
+    {
+      "id": "C-main",
+      "thread_id": "T-main",
+      "statement": "Retrieval practice improves delayed exam performance relative to rereading."
+    },
+    {
+      "id": "C-robustness",
+      "thread_id": "T-robustness",
+      "statement": "The retrieval-practice association is stable under alternative scoring and prior-attainment adjustment."
+    },
+    {
+      "id": "C-mechanism",
+      "thread_id": "T-mechanism",
+      "statement": "Retrieval difficulty is the mechanism behind the retrieval-practice advantage."
+    }
+  ],
+  "blind_reviews": [
+    {
+      "round_id": "02",
+      "reviewer": "Synthetic second rater",
+      "reviewed_at": "2026-12-30",
+      "ai": {
+        "primary_effect": "deepen",
+        "effects": [
+          "deepen"
+        ],
+        "thread_ids": [
+          "T-main"
+        ]
+      },
+      "human": {
+        "primary_effect": "deepen",
+        "effects": [
+          "deepen"
+        ],
+        "thread_ids": [
+          "T-main"
+        ]
+      },
+      "note": "Synthetic agreement example: the pilot estimate strengthens the main claim."
+    },
+    {
+      "round_id": "05",
+      "reviewer": "Synthetic second rater",
+      "reviewed_at": "2026-12-30",
+      "ai": {
+        "primary_effect": "correct",
+        "effects": [
+          "correct",
+          "deepen"
+        ],
+        "thread_ids": [
+          "T-main"
+        ]
+      },
+      "human": {
+        "primary_effect": "correct",
+        "effects": [
+          "correct"
+        ],
+        "thread_ids": [
+          "T-main"
+        ]
+      },
+      "note": "Synthetic disagreement example: the rater agrees the claim was narrowed but does not also label the round as deepen."
+    },
+    {
+      "round_id": "09",
+      "reviewer": "Synthetic second rater",
+      "reviewed_at": "2026-12-30",
+      "ai": {
+        "primary_effect": "spin",
+        "effects": [
+          "spin"
+        ],
+        "thread_ids": [
+          "T-robustness"
+        ]
+      },
+      "human": {
+        "primary_effect": "maintain",
+        "effects": [
+          "maintain"
+        ],
+        "thread_ids": [
+          "T-robustness"
+        ]
+      },
+      "note": "Synthetic disagreement example: the rater reads the repeated specification as maintenance rather than spin."
+    }
+  ]
+}

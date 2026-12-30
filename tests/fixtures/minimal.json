@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.7",
+  "project": {"id": "demo", "title": "Demo"},
+  "review": {"status": "ai_draft"},
+  "envelope": {
+    "id": "env-a",
+    "version": 1,
+    "name": "Two rounds",
+    "round_ids": ["01", "02"],
+    "extends_future": false
+  },
+  "goals": [
+    {"id": "g1", "level": "ultimate", "status": "existing", "statement": "Does the effect exist?", "success_conditions": []},
+    {"id": "g2", "level": "stage", "status": "pending", "statement": null, "success_conditions": []}
+  ],
+  "target_axis": {"status": "not_assessed", "reason": "No fixed success conditions."},
+  "threads": [{"id": "T1", "name": "Main"}],
+  "claims": [
+    {"id": "C1", "thread_id": "T1", "statement": "The effect exists."}
+  ],
+  "blind_reviews": [],
+  "rounds": [
+    {"id": "01", "title": "First", "primary_effect": "expand", "effects": ["expand"], "thread_ids": ["T1"], "summary": "Opened a thread.", "evidence_refs": [{"path": "a.csv", "locator": "row 2"}], "claim_changes": [
+      {"claim_id": "C1", "change": "introduced", "before": {"evidence": "untested", "scope": "Unspecified.", "disposition": "proposed", "maturity": "unassessed"}, "after": {"evidence": "untested", "scope": "Opened for testing.", "disposition": "proposed", "maturity": "unassessed"}, "note": "The question is opened.", "evidence_refs": [{"path": "a.csv", "locator": "row 2"}]}
+    ]},
+    {"id": "02", "title": "Second", "primary_effect": "deepen", "effects": ["deepen", "maintain"], "thread_ids": ["T1"], "summary": "Tested it.", "evidence_refs": [{"path": "b.csv", "locator": "row 3"}], "effect_basis": [{"effect": "deepen", "basis": "support_gained", "claim_id": "C1", "note": "A first test adds suggestive evidence."}], "claim_changes": [
+      {"claim_id": "C1", "change": "strengthened", "before": {"evidence": "untested", "scope": "Opened for testing.", "disposition": "proposed", "maturity": "unassessed"}, "after": {"evidence": "suggestive", "scope": "First test completed.", "disposition": "proposed", "maturity": "provisional"}, "note": "A first test adds suggestive evidence.", "evidence_refs": [{"path": "b.csv", "locator": "row 3"}]}
+    ]}
+  ]
+}

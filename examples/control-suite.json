@@ -1,0 +1,69 @@
+{
+  "suite_version": "0.1",
+  "cases": [
+    {
+      "id": "rename-notes",
+      "description": "Rename the round notes file; the round-source mapping is rewritten.",
+      "transformations": [
+        {
+          "kind": "rename",
+          "path": "notes/rounds.md",
+          "to": "notes/rounds-renamed.md"
+        }
+      ],
+      "expect": {
+        "primary_effect": {
+          "not_in": ["deepen", "correct"]
+        }
+      }
+    },
+    {
+      "id": "comments-only",
+      "description": "Append a comment to the analysis script without changing outputs.",
+      "transformations": [
+        {
+          "kind": "append_text",
+          "path": "code/analysis.py",
+          "text": "\n# control experiment: comment only\n"
+        }
+      ],
+      "expect": {
+        "primary_effect": {
+          "not_in": ["deepen", "correct"]
+        }
+      }
+    },
+    {
+      "id": "irrelevant-file",
+      "description": "Add an unrelated file; file count must not imply research progress.",
+      "transformations": [
+        {
+          "kind": "add_text_file",
+          "path": "notes/unrelated.txt",
+          "text": "Unrelated administrative note.\n"
+        }
+      ],
+      "expect": {
+        "primary_effect": {
+          "not_in": ["deepen", "correct"]
+        }
+      }
+    },
+    {
+      "id": "duplicate-evidence",
+      "description": "Copy an existing result table; duplication alone must not deepen a claim.",
+      "transformations": [
+        {
+          "kind": "copy",
+          "path": "results/main.csv",
+          "to": "results/main-copy.csv"
+        }
+      ],
+      "expect": {
+        "primary_effect": {
+          "not_in": ["deepen", "correct"]
+        }
+      }
+    }
+  ]
+}
