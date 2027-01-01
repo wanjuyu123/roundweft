@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "roundweft"
-version = "0.0.16"
+version = "0.0.17"
 description = "Local, model-optional monitoring for agent-assisted research iterations"
 readme = "README.md"
 requires-python = ">=3.11"

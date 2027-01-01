@@ -7,9 +7,10 @@ an optional reference and arbitration aid outside the acceptance path:
 2. explicit numeric/statistical relations (L3): `value_checks` + `values`;
 3. agreement across repeated or different-model audits: `compare-audits`, `repeat-audit`;
 4. known-change controls on isolated copies: `experiments`;
-5. a frozen, one-shot held-out evaluation of deterministic research-history events
-   (v0.0.16; corpus and scorer under `evaluation/heldout_v016/`), plus later-outcome
-   checks (not yet implemented as automated tools).
+5. frozen, one-shot held-out evaluations of deterministic research-history events
+   (the retained v0.0.16 benchmark under `evaluation/heldout_v016/` and the
+   format-stratified v0.0.17 corpus under `evaluation/heldout_v017/`), plus
+   later-outcome checks (not yet implemented as automated tools).
 
 Each layer answers a narrow question: whether a file is intact, whether a declared
 value matches, whether independent runs agree, or whether declared invariants hold.
@@ -255,12 +256,59 @@ adapter is `evaluation/heldout_predict_v016.py` with tests in
   labels are published, so the corpus is spent: v0.0.17 needs a fresh frozen
   revision rather than edits to `heldout-v016-r1`.
 
+## Held-out research-history evaluation (v0.0.17)
+
+The new frozen v0.0.17 evaluation measures the expanded core extractor on
+format-stratified material. The full report is
+[`heldout-v017.md`](heldout-v017.md); the corpus, scorer and README contract are
+under [`evaluation/heldout_v017/`](../evaluation/heldout_v017/README.md), and the
+core-only adapter is `evaluation/heldout_predict_v017.py`.
+
+- **Corpus and freeze.** Six synthetic projects in six domains, 44 rounds (6
+  baseline, 5 control, 33 substantive), 107 expected events across 18 types:
+  82 supported-format events and 25 unfamiliar-format events (R, YAML results,
+  XML results, LaTeX tables). Corpus fingerprint
+  `759600925736fb3d98b28aecb25556775f28cd7218eafdac5284612c79e96d1d`. A separate
+  agent froze the corpus; the lead did not read expected labels, the builder or
+  the comparison subset before scoring. Predictions were frozen at SHA-256
+  `aab3c638ee3992ebbf175cc3fe91b283749084502c0fbc2d32618096860b1461`
+  and scored once with freeze verification.
+- **Modes.** Core only, mapped directly from `round_history` outputs: no
+  adapter-side YAML/XML/LaTeX/R or JSON-status parser, and no call into the
+  v0.0.16 extended collectors. Rounds with changed unfamiliar-format files get an
+  explicit `indeterminate` entry; byte-identical or docs/log-only rounds get
+  `no_change`.
+- **Results.** Strict and lenient were identical: 83 determinate predictions, 82
+  matched, precision 0.9880, recall 0.7664, F1 0.8632, 1 false positive and 25
+  misses. Supported formats: precision 0.9877, recall 0.9756, F1 0.9816 (81
+  predicted, 80 matched, 2 missed). Unfamiliar formats: recall 0.0800 (2/25; only
+  R helper deletion and R file restoration). All five control rounds and six
+  baseline rounds were clean; 11/97 entries (11.34%) were indeterminate. The
+  supported misses were JSON `status=superseded` (no core event) and one TSV
+  `row_deleted` row-key mapping error in the adapter; the core event had the
+  correct key. The latter was found after scoring and deliberately not patched
+  on r1.
+- **Direct Codex slice.** On the label-bearing two-project comparison subset
+  (41 facts, 27 supported / 14 unfamiliar), an independent subagent ran Codex
+  (`gpt-6.3-astra`, one successful run after an approval-policy retry) on blind
+  snapshots and froze its prediction before labels were opened. Codex scored
+  41/41 (P = R = F1 = 1.0000). The frozen Roundweft core slice scored 28/41
+  (P 1.0000, R 0.6829, F1 0.8116; supported 26/27, unfamiliar 2/14) with zero
+  false positives. The comparison is single-run, slice-specific and not
+  prompt/cost-normalized; it is reported as evidence that core still lags direct
+  Codex on unfamiliar formats, not as a win.
+- **Limits.** Synthetic, 107 events and one run; the README exposes mechanism and
+  format coverage, so this is a contract acceptance, not a fully double-blind
+  study. Unfamiliar recall is the honest generalization boundary. Both corpora
+  are spent; future fixes require a new frozen revision.
+
 ## Current validation status
 
 - Deterministic tests cover locators, value checks, agreement comparison, the
   repeat-audit and experiment harnesses, the CLI, and the v0.0.16 result
-  lifecycle, result linking, restoration and Python model analysis. The full
-  suite is 1,244 tests.
+  lifecycle, result linking, restoration and Python model analysis, plus the
+  v0.0.17 JSON/Markdown/structured/narrative/digest paths. The full suite is
+  1,555 tests.
 - Live external runs so far are Codex on synthetic projects (direct `run-audit`,
   `monitor`, no-change reuse, incremental append) and one public MIT-licensed
   empirical replication project. That public run inferred 12 Git rounds and 4 claims
@@ -305,6 +353,13 @@ adapter is `evaluation/heldout_predict_v016.py` with tests in
   1.0000 and recall 0.2222 (18/81, 0 false positives, 5/5 control rounds clean);
   the extended adapter's 81/81 is a contract-following upper bound, not a core
   result. No new five-repository run was made for v0.0.16.
+- v0.0.17 adds JSON/Markdown result comparison, column-name reordering, structural
+  claims/questions/parameters, narrative candidates, homepage digest and new
+  report sections. These are covered by deterministic tests and the new
+  six-project held-out evaluation: supported-format recall 0.9756 / precision
+  0.9877, overall recall 0.7664, unfamiliar-format recall 0.0800, 0/5 control
+  false positives, 11/97 indeterminate entries. No new five-repository run was
+  made for v0.0.17.
 
 ## Limits
 
@@ -338,7 +393,7 @@ adapter is `evaluation/heldout_predict_v016.py` with tests in
   to tune v0.0.17. These figures do not estimate accuracy on real research
   projects.
 - **Validation scope.** Agreement is stability, not validity. Cross-project held-out
-  validation exists for deterministic research-history events (v0.0.16) but not
+  validation exists for deterministic research-history events (v0.0.16 and v0.0.17) but not
   for semantic labels; long-term outcome tracking is not yet automated, and unit
   tests cannot close that gap. The controlled experiment's A/C conditions each
   ran once per project, so repeat consistency exists only for B and only on those

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="520" viewBox="0 0 1280 520" role="img" aria-labelledby="title desc">
   <title id="title">Roundweft monitoring and audit workflow</title>
-<desc id="desc">Existing research artifacts are preflighted and used to infer round boundaries and a verified snapshot. A separate-context agent audits the snapshot, evidence and numeric assertions are verified, and a report surfaces progress, conflicts, coverage, and human attention items.</desc>
+<desc id="desc">Existing research artifacts, including tables, JSON/Markdown results, code and structured notes, are preflighted and used to infer round boundaries and a verified snapshot. A separate-context agent audits the snapshot, evidence and numeric assertions are verified, and a report surfaces lifecycle, digest, conflicts, coverage, and human attention items.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#405f9b"/>
@@ -16,8 +16,8 @@
       <rect x="48" y="130" width="180" height="5" rx="2" fill="#77766f"/>
       <text x="64" y="168" fill="#77766f" font-size="12" font-weight="700">01 / INPUT</text>
       <text x="64" y="198" fill="#1f2630" font-size="17" font-weight="700">Research artifacts</text>
-      <text x="64" y="225" fill="#68717c" font-size="13">code · data · notes</text>
-      <text x="64" y="246" fill="#68717c" font-size="13">results · prior outputs</text>
+      <text x="64" y="225" fill="#68717c" font-size="13">code · JSON/MD results</text>
+      <text x="64" y="246" fill="#68717c" font-size="13">claims · questions · config</text>
     </g>
     <line x1="228" y1="206" x2="245" y2="206" stroke="#405f9b" stroke-width="2" marker-end="url(#arrow)"/>
     <g>
@@ -61,8 +61,8 @@
       <rect x="1053" y="130" width="180" height="5" rx="2" fill="#a95333"/>
       <text x="1069" y="168" fill="#a95333" font-size="12" font-weight="700">06 / READ</text>
       <text x="1069" y="198" fill="#1f2630" font-size="17" font-weight="700">Report + attention</text>
-      <text x="1069" y="225" fill="#68717c" font-size="13">progress · conflicts</text>
-      <text x="1069" y="246" fill="#68717c" font-size="13">optional human review</text>
+      <text x="1069" y="225" fill="#68717c" font-size="13">lifecycle · digest</text>
+      <text x="1069" y="246" fill="#68717c" font-size="13">candidates · human review</text>
     </g>
   </g>
 

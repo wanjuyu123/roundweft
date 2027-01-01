@@ -6,6 +6,116 @@ preview: entries describe implemented and locally tested behavior, with validati
 scope noted where relevant. Download checks are described in
 [`docs/release-readiness.md`](docs/release-readiness.md).
 
+## 0.0.17 — 2027-01-01
+
+Alpha release. Focus: close the v0.0.16 core recall gap for structured research
+formats, make column reorders safe, surface narrative-change candidates with
+before/after context, synthesize a deduplicated homepage digest, and validate
+the result on a new independent frozen held-out corpus.
+
+### Added
+
+- **JSON numeric results.** `roundweft/json_results.py` compares nested JSON
+  result objects by RFC 6901 pointer and dotted field path (arrays by index),
+  with `numeric_added`, `numeric_modified`, `numeric_removed`,
+  `numeric_from_empty` and structured parse/unresolved records. Missing and
+  empty states stay separate from non-numeric parse failures. New/deleted JSON
+  files feed the lifecycle; unchanged JSON is not re-reported.
+- **Markdown result tables.** `roundweft/markdown_tables.py` extracts GFM pipe
+  tables (skipping code fences), aligns reordered columns by name, uses the
+  first column or a row order fallback, and compares numeric cells. Markdown
+  tables participate in cross-file relations and never become numeric
+  lifecycle sources. LaTeX tables remain unsupported.
+- **Structured research records.** `roundweft/structured_research.py` parses
+  `claims.json` / `questions.json` and protocol/config parameter documents
+  (JSON, TOML, a YAML subset, fenced Markdown and backticked/bold Markdown
+  parameter bullets). Claim status/statement changes, open-question
+  persistence with a new unresolved note, and parameter changes/additions/
+  removals are exposed per round and rendered in a new “结构化研究记录” section.
+  Markdown list prose without code/bold parameter markup is still skipped.
+- **Narrative change candidates.** `roundweft/narrative_changes.py` compares
+  changed note/paper lines and emits `conclusion_reversal`,
+  `result_invalidation_candidate`, `hypothesis_change_candidate`,
+  `qualifier_change_candidate` or `text_changed` candidates with before/after
+  excerpts, locators and lexical cues (antonym, negation, invalidation,
+  numeric/scope markers). It is a candidate generator, not a truth or quality
+  judge; pure formatting changes are ignored. Parameter documents are excluded
+  from narrative candidates because their changes are already reported as
+  structured parameters.
+- **Cross-format result linking.** `group_related_result_observations` extends
+  the v0.0.16 table-only grouping to JSON and Markdown sources and to
+  numeric → empty/missing (`direction=removed`) and empty/missing → numeric
+  (`direction=added`) groups, while keeping sources, candidate caveats, caps
+  and the original per-file events. Metric names for JSON strip the leading
+  `metrics.` container but keep nested dotted paths.
+- **Homepage history digest.** `roundweft/history_digest.py` synthesizes
+  per-round points from related groups, lifecycle/JSON/Markdown events,
+  restoration, model changes, claims/questions, parameters and narrative
+  candidates, with evidence paths/locators and candidate boundaries. Removed
+  values read “previously reported X became empty/missing (data missing, not
+  deleted)”; cross-format groups are shown once with all sources. The HTML
+  report adds “首页要点（由底层事件综合）” and “研究文字变化候选（前后文对照）”.
+  `HISTORY_DIGEST_KIND_LABELS` is the shared label map.
+- **Safe column reorders.** When a table header has the same unique column-name
+  set in a different order, previous rows are realigned by column name before
+  matching, so a reorder does not hide numeric changes or create column events.
+  Added/removed/duplicate columns set `comparison_incomplete` and an explicit
+  unresolved record; narratives no longer say “no numeric change” for an
+  incomplete comparison.
+- **Structural row deletion during header change.** If the stable first column
+  is unchanged and a row disappears while a column is also removed, the row is
+  still recorded as `row_deleted`; numeric comparison of the remaining columns
+  stays explicitly incomplete. Data-table TSV rows are covered.
+- **More direct levers.** Protocol Markdown bullet parameters
+  (``- `holdout_fraction`: 0.25``) and Python simple-constant assignments
+  (for example `SUBMAP_WINDOW_BASE = 8 → 12`) are recorded as the directly
+  edited key/identifier. R files are not parsed by v0.0.17.
+- **New report sections.** Shared research-history HTML adds homepage digest,
+  structured claims/questions/protocol records, narrative candidates and
+  cross-format removal/added related groups. Related groups are no longer
+  repeated in the per-round key-change list or lifecycle summary. The
+  research-history demo is regenerated for v0.0.17 in
+  [`docs/demo/history.html`](docs/demo/history.html).
+- **New frozen held-out evaluation.** [`docs/heldout-v017.md`](docs/heldout-v017.md)
+  records a one-shot evaluation on six new synthetic projects (44 rounds, 107
+  expected events, 18 types; corpus fingerprint
+  `759600925736fb3d98b28aecb25556775f28cd7218eafdac5284612c79e96d1d`):
+  strict and lenient precision **0.9880**, recall **0.7664**, F1 **0.8632**;
+  supported formats precision 0.9877 / recall **0.9756** / F1 0.9816;
+  unfamiliar formats recall **0.0800**; control rounds 5/5 clean; 11/97
+  entries (11.34%) explicitly `indeterminate`. The two supported misses are
+  JSON `result_superseded` (not yet a core event) and one TSV row-key mapping
+  error in the evaluation adapter. The v0.0.16 corpus and benchmark remain
+  untouched. On the frozen two-project comparison slice (41 facts), direct Codex
+  (`gpt-6.3-astra`, one run) scored 41/41; the frozen Roundweft core slice scored
+  28/41 (precision 1.0000, recall 0.6829, F1 0.8116; supported 26/27, unfamiliar
+  2/14). The comparison is retained as a Roundweft gap, with single-run,
+  prompt/cost and slice limitations, in the local
+  `build/heldout-v017/codex-compare/README.md` evidence bundle and
+  [`docs/heldout-v017.md`](docs/heldout-v017.md).
+- **Test suite.** The v0.0.17 full suite contains 1,555 unit and integration
+  tests.
+- **Adapter/tests.** `evaluation/heldout_predict_v017.py` maps only v0.0.17
+  core outputs (no extended YAML/XML/LaTeX/R/status parser) and marks
+  unsupported-format change rounds `indeterminate` rather than claiming
+  `no_change`. New test modules cover JSON, Markdown, structured records,
+  narrative candidates, observation linking, digest and format integration.
+
+### Changed
+
+- Research-history narratives for results now combine CSV/TSV, JSON and
+  Markdown changes, group duplicates by metric/state/value and report the
+  number of files carrying the same change.
+- Related-result groups include JSON/Markdown sources and removed/added states;
+  the HTML shows “空值/缺失（数据缺失，不是删除）” and path counts instead of
+  table counts.
+- Protocol/config parameter changes are reported as analysis-setting changes
+  without claiming they came from code when the source is a protocol document.
+- The report's reading boundary now states that column-name alignment is
+  attempted only for unique reorders, incomplete comparisons are explicit,
+  JSON/Markdown/claims/questions/protocol are candidate inputs, and YAML/XML
+  results, R, LaTeX, Parquet, PDF/Word are not parsed.
+
 ## 0.0.16 — 2027-01-01
 
 Alpha release. Focus: result-lifecycle events, cross-file related-result

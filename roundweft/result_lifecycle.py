@@ -945,6 +945,7 @@ def summarize_history_lifecycle(
     rounds_with_parse_errors: list[str] = []
     rounds_with_material_problems: list[str] = []
     rounds_with_indeterminate: list[str] = []
+    rounds_with_incomplete_comparisons: list[str] = []
     tables_compared = 0
     for round_item in rounds:
         if not isinstance(round_item, Mapping):
@@ -970,12 +971,16 @@ def summarize_history_lifecycle(
         for table in lifecycle.get("tables") or []:
             if not isinstance(table, Mapping):
                 continue
-            if table.get("status") == "compared":
+            if table.get("status") in ("compared", "reordered_compared"):
                 tables_compared += 1
             if table.get("status") == "parse_error":
                 rounds_with_parse_errors.append(rid)
             if table.get("status") == "material_unavailable":
                 rounds_with_material_problems.append(rid)
+            if table.get("status") == "comparison_incomplete" or table.get(
+                "comparison_incomplete"
+            ):
+                rounds_with_incomplete_comparisons.append(rid)
         for item in lifecycle.get("unresolved") or []:
             if not isinstance(item, Mapping):
                 continue
@@ -985,6 +990,8 @@ def summarize_history_lifecycle(
                 rounds_with_material_problems.append(rid)
             elif item.get("status") == "indeterminate":
                 rounds_with_indeterminate.append(rid)
+            elif item.get("status") == "comparison_incomplete":
+                rounds_with_incomplete_comparisons.append(rid)
         if lifecycle.get("status") in ("view_unavailable", "previous_view_unavailable"):
             rounds_without_views.append(rid)
         if any(
@@ -1006,6 +1013,9 @@ def summarize_history_lifecycle(
         "rounds_with_parse_errors": _dedupe(rounds_with_parse_errors),
         "rounds_with_material_problems": _dedupe(rounds_with_material_problems),
         "rounds_with_indeterminate": _dedupe(rounds_with_indeterminate),
+        "rounds_with_incomplete_comparisons": _dedupe(
+            rounds_with_incomplete_comparisons
+        ),
         "tables_compared": tables_compared,
         "unresolved": unresolved[:MAX_EVENTS_TOTAL],
         "unresolved_omitted": max(0, len(unresolved) - MAX_EVENTS_TOTAL),

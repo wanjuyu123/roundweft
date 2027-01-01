@@ -1,0 +1,557 @@
+{
+  "schema_version": "roundweft-heldout-comparison-subset/1",
+  "corpus_version": "heldout-v017-r1",
+  "blind": true,
+  "warning": "LABEL-BEARING: this subset lists frozen expected facts for the direct-Codex comparison. Do not read it while implementing a predictor.",
+  "selection": "Deterministic two-project subset: one supported-format project and one unfamiliar-format project; all rounds of both projects are included.",
+  "corpus_freeze_sha256": "759600925736fb3d98b28aecb25556775f28cd7218eafdac5284612c79e96d1d",
+  "expected_sha256": "a0d2901fc8d7d35a75dda3f24bca332320f7ea064494db836f80089f400977ab",
+  "counts": {
+    "projects": 2,
+    "rounds": 15,
+    "events": 41,
+    "supported_events": 27,
+    "unfamiliar_events": 14
+  },
+  "projects": [
+    {
+      "project": "mat_battery_screening",
+      "domain": "materials_science",
+      "format_track": "supported",
+      "rounds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "event_count": 27
+    },
+    {
+      "project": "lingo_diachronic_drift",
+      "domain": "computational_linguistics",
+      "format_track": "unfamiliar",
+      "rounds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "event_count": 14
+    }
+  ],
+  "facts": [
+    {
+      "event_id": "mat_battery_screening-r2-e1",
+      "project": "mat_battery_screening",
+      "round": 2,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.cv_mae"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r2-e2",
+      "project": "mat_battery_screening",
+      "round": 2,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.holdout_r2"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r2-e3",
+      "project": "mat_battery_screening",
+      "round": 2,
+      "type": "method_changed",
+      "target": {
+        "path": "protocol/screening_protocol.md",
+        "field": "holdout_fraction"
+      },
+      "format": "protocol_md",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r2-e4",
+      "project": "mat_battery_screening",
+      "round": 2,
+      "type": "cross_file_related",
+      "target": {
+        "metric": "cv_mae",
+        "paths": [
+          "report/results_table.md",
+          "results/screening.json"
+        ]
+      },
+      "format": "cross_format_json_markdown",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r2-e5",
+      "project": "mat_battery_screening",
+      "round": 2,
+      "type": "cross_file_related",
+      "target": {
+        "metric": "holdout_r2",
+        "paths": [
+          "report/results_table.md",
+          "results/screening.json"
+        ]
+      },
+      "format": "cross_format_json_markdown",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r3-e1",
+      "project": "mat_battery_screening",
+      "round": 3,
+      "type": "numeric_added",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.holdout_mape"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r3-e2",
+      "project": "mat_battery_screening",
+      "round": 3,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/summary.csv",
+        "field": "cv_mae"
+      },
+      "format": "csv",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r3-e3",
+      "project": "mat_battery_screening",
+      "round": 3,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/summary.csv",
+        "field": "holdout_r2"
+      },
+      "format": "csv",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r3-e4",
+      "project": "mat_battery_screening",
+      "round": 3,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.cv_mae"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r3-e5",
+      "project": "mat_battery_screening",
+      "round": 3,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.holdout_r2"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r3-e6",
+      "project": "mat_battery_screening",
+      "round": 3,
+      "type": "model_definition_changed",
+      "target": {
+        "path": "src/screening_model.py",
+        "model": "RandomForestRegressor"
+      },
+      "format": "python",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r5-e1",
+      "project": "mat_battery_screening",
+      "round": 5,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/summary.csv",
+        "field": "cv_mae"
+      },
+      "format": "csv",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r5-e2",
+      "project": "mat_battery_screening",
+      "round": 5,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.cv_mae"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r5-e3",
+      "project": "mat_battery_screening",
+      "round": 5,
+      "type": "method_changed",
+      "target": {
+        "path": "protocol/screening_protocol.md",
+        "field": "fault_tolerance_ev"
+      },
+      "format": "protocol_md",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r5-e4",
+      "project": "mat_battery_screening",
+      "round": 5,
+      "type": "model_replaced",
+      "target": {
+        "path": "src/screening_model.py",
+        "model": "ExtraTreesRegressor"
+      },
+      "format": "python",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r5-e5",
+      "project": "mat_battery_screening",
+      "round": 5,
+      "type": "cross_file_related",
+      "target": {
+        "metric": "cv_mae",
+        "paths": [
+          "results/screening.json",
+          "results/summary.csv"
+        ]
+      },
+      "format": "cross_format_csv_json",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r5-e6",
+      "project": "mat_battery_screening",
+      "round": 5,
+      "type": "result_superseded",
+      "target": {
+        "path": "results/legacy_screen.json",
+        "field": "metrics.rank_correlation"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r6-e1",
+      "project": "mat_battery_screening",
+      "round": 6,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.cv_mae"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r6-e2",
+      "project": "mat_battery_screening",
+      "round": 6,
+      "type": "numeric_became_empty",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.holdout_r2"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r6-e3",
+      "project": "mat_battery_screening",
+      "round": 6,
+      "type": "method_changed",
+      "target": {
+        "path": "config/screening.yaml",
+        "field": "cv_folds"
+      },
+      "format": "config_yaml",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r6-e4",
+      "project": "mat_battery_screening",
+      "round": 6,
+      "type": "model_call_changed",
+      "target": {
+        "path": "src/screening_model.py",
+        "call": "fit",
+        "model": "Ridge"
+      },
+      "format": "python",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r7-e1",
+      "project": "mat_battery_screening",
+      "round": 7,
+      "type": "numeric_from_empty",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.holdout_r2"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r7-e2",
+      "project": "mat_battery_screening",
+      "round": 7,
+      "type": "historical_result_restored",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.cv_mae"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r7-e3",
+      "project": "mat_battery_screening",
+      "round": 7,
+      "type": "rollback_candidate",
+      "target": {
+        "path": "src/screening_model.py"
+      },
+      "format": "python",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r7-e4",
+      "project": "mat_battery_screening",
+      "round": 7,
+      "type": "protocol_restored",
+      "target": {
+        "path": "protocol/screening_protocol.md"
+      },
+      "format": "protocol_md",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r8-e1",
+      "project": "mat_battery_screening",
+      "round": 8,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/screening.json",
+        "field": "metrics.cv_mae"
+      },
+      "format": "json_nested",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "mat_battery_screening-r8-e2",
+      "project": "mat_battery_screening",
+      "round": 8,
+      "type": "model_call_changed",
+      "target": {
+        "path": "src/screening_model.py",
+        "call": "predict",
+        "model": "Ridge"
+      },
+      "format": "python",
+      "format_scope": "supported"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r2-e1",
+      "project": "lingo_diachronic_drift",
+      "round": 2,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/drift_metrics.yaml",
+        "field": "metrics.cv_rmse"
+      },
+      "format": "yaml_results",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r2-e2",
+      "project": "lingo_diachronic_drift",
+      "round": 2,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/drift_metrics.yaml",
+        "field": "metrics.holdout.r2"
+      },
+      "format": "yaml_results",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r2-e3",
+      "project": "lingo_diachronic_drift",
+      "round": 2,
+      "type": "model_definition_changed",
+      "target": {
+        "path": "analysis/drift_model.R",
+        "model": "randomForest"
+      },
+      "format": "r",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r2-e4",
+      "project": "lingo_diachronic_drift",
+      "round": 2,
+      "type": "cross_file_related",
+      "target": {
+        "metric": "cv_rmse",
+        "paths": [
+          "report/drift_table.tex",
+          "results/drift_metrics.yaml"
+        ]
+      },
+      "format": "cross_format_latex_yaml",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r2-e5",
+      "project": "lingo_diachronic_drift",
+      "round": 2,
+      "type": "cross_file_related",
+      "target": {
+        "metric": "holdout.r2",
+        "paths": [
+          "report/drift_table.tex",
+          "results/drift_metrics.yaml"
+        ]
+      },
+      "format": "cross_format_latex_yaml",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r3-e1",
+      "project": "lingo_diachronic_drift",
+      "round": 3,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/drift_metrics.yaml",
+        "field": "metrics.holdout.mae"
+      },
+      "format": "yaml_results",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r3-e2",
+      "project": "lingo_diachronic_drift",
+      "round": 3,
+      "type": "method_changed",
+      "target": {
+        "path": "analysis/drift_model.R",
+        "field": "window_base"
+      },
+      "format": "r",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r5-e1",
+      "project": "lingo_diachronic_drift",
+      "round": 5,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/drift_metrics.yaml",
+        "field": "metrics.cv_rmse"
+      },
+      "format": "yaml_results",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r5-e2",
+      "project": "lingo_diachronic_drift",
+      "round": 5,
+      "type": "file_deleted",
+      "target": {
+        "path": "analysis/old_normalizer.R"
+      },
+      "format": "r",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r5-e3",
+      "project": "lingo_diachronic_drift",
+      "round": 5,
+      "type": "model_replaced",
+      "target": {
+        "path": "analysis/drift_model.R",
+        "model": "ranger"
+      },
+      "format": "r",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r6-e1",
+      "project": "lingo_diachronic_drift",
+      "round": 6,
+      "type": "numeric_modified",
+      "target": {
+        "path": "results/drift_metrics.yaml",
+        "field": "metrics.holdout.r2"
+      },
+      "format": "yaml_results",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r6-e2",
+      "project": "lingo_diachronic_drift",
+      "round": 6,
+      "type": "model_call_changed",
+      "target": {
+        "path": "analysis/drift_model.R",
+        "call": "predict",
+        "model": "lm"
+      },
+      "format": "r",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r7-e1",
+      "project": "lingo_diachronic_drift",
+      "round": 7,
+      "type": "historical_result_restored",
+      "target": {
+        "path": "results/drift_metrics.yaml",
+        "field": "metrics.cv_rmse"
+      },
+      "format": "yaml_results",
+      "format_scope": "unfamiliar"
+    },
+    {
+      "event_id": "lingo_diachronic_drift-r7-e2",
+      "project": "lingo_diachronic_drift",
+      "round": 7,
+      "type": "rollback_candidate",
+      "target": {
+        "path": "analysis/drift_model.R"
+      },
+      "format": "r",
+      "format_scope": "unfamiliar"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# Frozen corpus assets for heldout-v017-r1; hash of this file is the aggregate corpus fingerprint.
+f0387c225bf883a5a9a731a3b11fd72b43bce55b5e011bef88d5f0a63259cc65  corpus/manifest.json
+a0d2901fc8d7d35a75dda3f24bca332320f7ea064494db836f80089f400977ab  expected/expected_events.json
+26b75ca10269340fef5cafc5744ef1ff722488fcef317d0521e367bde69d4409  taxonomy.json

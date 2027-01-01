@@ -1,6 +1,6 @@
 # Public project validation: Basic on five research repositories
 
-**Status: v0.0.14 runs and v0.0.15 recheck, 2027-01-01; see the v0.0.16 scope note.**
+**Status: v0.0.14 runs and v0.0.15 recheck, 2027-01-01; see the v0.0.16 and v0.0.17 scope notes.**
 Five public repositories were cloned with full history and processed with Basic, no
 model calls, no private data, and no changes to the tracked files of the clones. The
 evaluation is observational: it checks whether Basic runs, what it reports, and how
@@ -174,6 +174,27 @@ v0.0.14 observations above and the 512 MiB history budget, repetition-candidate
 noise, non-UTF-8 CSV and residual notebook-output limits still stand; v0.0.16
 does not change them.
 
+## v0.0.17 scope
+
+v0.0.17 adds nested JSON results, Markdown result tables, structured
+claims/questions and protocol/config parameters, column-name alignment for pure
+reorders, narrative-change candidates and a homepage digest. No new
+five-repository run was made for v0.0.17; these paths are covered by the expanded
+test suite and by the new frozen format-stratified held-out evaluation
+([`heldout-v017.md`](heldout-v017.md)). On that six-project, 44-round, 107-event
+corpus the core-only adapter scored strict/lenient precision 0.9880, recall
+0.7664 and F1 0.8632; within the promised supported formats it scored precision
+0.9877 and recall 0.9756, while unfamiliar formats (R/YAML/XML/LaTeX) reached
+recall 0.0800. All five control and six baseline rounds were clean, and 11/97
+entries were explicit `indeterminate` rather than no-change claims. One
+supported TSV `row_deleted` target-key mismatch came from the evaluation
+adapter's row-key extraction, and JSON `status=superseded` is not yet a core
+event. On the two-project comparison slice (41 facts), direct Codex scored 41/41
+while the frozen Roundweft core slice scored 28/41 (supported 26/27, unfamiliar
+2/14; P 1.0000, R 0.6829). The public-repository observations, the 512 MiB budget, repetition
+noise and non-UTF-8 CSV limits are unchanged; the held-out corpus is synthetic
+and does not replace a large public-project study.
+
 ## Limits of this validation
 
 - **No ground truth for most rounds.** A commit is not a research round; README
@@ -188,8 +209,8 @@ does not change them.
   [`docs/controlled-experiment-pilot.md`](controlled-experiment-pilot.md).
 - **Version scope.** The main runs used v0.0.14 to avoid a changing development
   tree. v0.0.15 fixes and XLSX/DTA support were exercised by the recheck and by
-  unit/integration tests, not by a second full five-repository study. v0.0.16
-  adds tests and the held-out evaluation; it was not rerun on the five public
+  unit/integration tests, not by a second full five-repository study. v0.0.16 and
+  v0.0.17 add tests and held-out evaluations; neither was rerun on the five public
   repositories.
 
 Raw run artifacts, the full Chinese report, and per-run logs are in the local

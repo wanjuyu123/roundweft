@@ -530,7 +530,10 @@ def assert_history_narrative_consistent(test: unittest.TestCase, history: dict) 
             test.assertTrue(item.get("lifecycle_changed"), f"{where}: lifecycle flag missing")
         if unresolved:
             test.assertTrue(
-                "解析失败" in uncertainty_text or "材料不可用" in uncertainty_text,
+                any(
+                    term in uncertainty_text
+                    for term in ("解析失败", "材料不可用", "比较未完成")
+                ),
                 f"{where}: unresolved lifecycle items are not exposed in uncertainty text",
             )
         if any(event.get("type") == "indeterminate" for event in events):
@@ -1438,6 +1441,21 @@ class RoundHistoryPureFunctionTests(unittest.TestCase):
                     for change in threshold_changes
                 ),
                 threshold_changes,
+            )
+
+            window_changes = changes_for(
+                {"src/run.py": "SUBMAP_WINDOW_BASE = 8\n"},
+                {"src/run.py": "SUBMAP_WINDOW_BASE = 12\n"},
+            )
+            self.assertTrue(
+                any(
+                    change["kind"] == "numeric_parameter"
+                    and change["family"] == "SUBMAP_WINDOW_BASE"
+                    and "8" in change["removed"]
+                    and "12" in change["added"]
+                    for change in window_changes
+                ),
+                window_changes,
             )
 
             seed_changes = changes_for(
@@ -4582,6 +4600,151 @@ class PythonModelHistoryTests(unittest.TestCase):
         card_three = html.split('id="rh-card-03"', 1)[1].split("</article>", 1)[0]
         self.assertIn("模型静态分析", card_three)
         self.assertIn("不能证明已执行", card_three)
+
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
+class ColumnReorderTests(unittest.TestCase):
+    """Pure column reorders are aligned by column name before comparison."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="roundweft-column-reorder-")
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        project = root / "column-reorder-project"
+        project.mkdir(parents=True)
+        git(project, "init", "-q")
+        git(project, "config", "core.autocrlf", "false")
+        git(project, "config", "core.eol", "lf")
+        specs = [
+            ("Round 01: baseline", "metric,value\n" "auc,0.70\n" "f1,0.80\n"),
+            (
+                "Round 02: reorder columns and change AUC",
+                "value,metric\n" "0.56,auc\n" "0.80,f1\n",
+            ),
+            (
+                "Round 03: add a column, making comparison incomplete",
+                "value,metric,note\n" "0.56,auc,revised\n" "0.80,f1,stable\n",
+            ),
+        ]
+        for index, (message, table) in enumerate(specs, start=1):
+            write_files(
+                project,
+                {
+                    "analysis/analysis.do": LIFECYCLE_DO,
+                    "notes/research-log.md": LIFECYCLE_NOTES,
+                    "results/table.csv": table,
+                },
+            )
+            git(project, "add", "-A")
+            date = f"2026-09-0{index}T09:00:00+00:00"
+            git(
+                project,
+                "commit",
+                "-qm",
+                message,
+                env_extra={"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+            )
+        cls.audit = {
+            "project": {"id": "proj-column-reorder", "title": "Column reorder fixture"},
+            "envelope": {
+                "id": "env-column-reorder",
+                "version": 1,
+                "round_ids": ["01", "02", "03"],
+            },
+            "claims": [],
+            "rounds": [
+                {
+                    "id": f"{index:02d}",
+                    "title": spec[0],
+                    "summary": "Fixture audit summary (model interpretation).",
+                    "claim_changes": [],
+                }
+                for index, spec in enumerate(specs, start=1)
+            ],
+        }
+        cls.inference = infer_rounds(project)
+        cls.round_evidence = build_round_evidence(
+            project,
+            cls.inference["rounds"],
+            [
+                "analysis/analysis.do",
+                "notes/research-log.md",
+                "results/table.csv",
+            ],
+            root / "round-evidence",
+            project_id="proj-column-reorder",
+            envelope_id="env-column-reorder",
+            envelope_version=1,
+            snapshot_fingerprint="column-reorder-fingerprint",
+        )
+        cls.history = build_round_history(
+            audit=cls.audit,
+            round_evidence=cls.round_evidence,
+            observations=None,
+        )
+        cls.html = render_round_history_html(cls.history)
+
+    def test_reorder_is_realigned_by_column_name(self) -> None:
+        history = self.history
+        json.dumps(history, ensure_ascii=False, allow_nan=False)
+        round_two = round_by_id(history, "02")
+        self.assertEqual(len(round_two["table_changes"]), 1)
+        change = round_two["table_changes"][0]
+        self.assertEqual(change["field"], "value")
+        self.assertEqual(change["row_key"], "metric=auc")
+        self.assertEqual(change["before"], 0.7)
+        self.assertEqual(change["after"], 0.56)
+        self.assertTrue(round_two["numeric_changed"])
+        self.assertTrue(round_two["result_changed"])
+        self.assertIn("0.56", " ".join(round_two["narrative"]))
+        self.assertNotIn("未检测到数值变化", " ".join(round_two["narrative"]))
+        lifecycle = round_two["result_lifecycle"]
+        self.assertEqual(lifecycle["counts_total"], {"numeric_modified": 1})
+        main_table = [
+            item
+            for item in lifecycle["tables"]
+            if item["path"] == "results/table.csv"
+        ][0]
+        self.assertEqual(main_table["status"], "reordered_compared")
+        self.assertTrue(main_table["column_order_changed"])
+        self.assertFalse(main_table["comparison_incomplete"])
+        self.assertNotIn("column_added", lifecycle["counts_total"])
+        self.assertNotIn("column_deleted", lifecycle["counts_total"])
+        self.assertIn(
+            "列顺序发生变化，已按列名重新对齐后比较数值",
+            " ".join(round_two["uncertainty_details"]),
+        )
+        self.assertIn("0.56", self.html)
+
+    def test_non_reorder_header_change_is_marked_incomplete(self) -> None:
+        history = self.history
+        round_three = round_by_id(history, "03")
+        self.assertEqual(round_three["table_changes"], [])
+        lifecycle = round_three["result_lifecycle"]
+        main_table = [
+            item
+            for item in lifecycle["tables"]
+            if item["path"] == "results/table.csv"
+        ][0]
+        self.assertEqual(main_table["status"], "header_changed")
+        self.assertTrue(main_table["comparison_incomplete"])
+        unresolved = lifecycle["unresolved"]
+        self.assertTrue(
+            any(
+                item.get("status") == "comparison_incomplete"
+                and item.get("reason") == "header_changed"
+                for item in unresolved
+            )
+        )
+        self.assertIn("comparison_incomplete", json.dumps(lifecycle, ensure_ascii=False))
+        top = history["result_lifecycle"]
+        self.assertIn("03", top["rounds_with_incomplete_comparisons"])
+        self.assertIn("含比较未完成 1 轮", self.html)
+        self.assertIn("比较未完成", self.html)
 
     def test_narrative_matches_extracted_evidence(self) -> None:
         assert_history_narrative_consistent(self, self.history)

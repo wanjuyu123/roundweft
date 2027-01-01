@@ -1,0 +1,324 @@
+{
+  "taxonomy_version": "1.1",
+  "corpus_version": "heldout-v017-r1",
+  "description": "v0.0.17 event taxonomy: the 18 determinate event types of v0.0.16 plus the no_change/indeterminate auxiliary types; formats and format scopes are metadata for stratified scoring and do not add event types or target identity keys.",
+  "types": {
+    "numeric_added": {
+      "counts_as": "event",
+      "description": "Numeric result field absent previously in an existing results file, numeric now.",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "numeric_modified": {
+      "counts_as": "event",
+      "description": "Numeric result field changes to a different numeric value not held earlier for that field.",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "numeric_became_empty": {
+      "counts_as": "event",
+      "description": "Numeric result field becomes empty (null, empty element/cell or empty string).",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "numeric_from_empty": {
+      "counts_as": "event",
+      "description": "Empty result field becomes numeric.",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "historical_result_restored": {
+      "counts_as": "event",
+      "description": "Numeric result field returns to a numeric value the field held in an earlier round.",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "row_deleted": {
+      "counts_as": "event",
+      "description": "Row removed from a data table (CSV/TSV under data/); row_key is the first-column identifier.",
+      "target": [
+        "path",
+        "row_key"
+      ]
+    },
+    "column_deleted": {
+      "counts_as": "event",
+      "description": "Column removed from a data table (CSV/TSV under data/).",
+      "target": [
+        "path",
+        "column"
+      ]
+    },
+    "file_deleted": {
+      "counts_as": "event",
+      "description": "File present in the previous snapshot is absent in the current snapshot.",
+      "target": [
+        "path"
+      ]
+    },
+    "method_changed": {
+      "counts_as": "event",
+      "description": "Analysis method/spec lever changes. field is the edited code identifier, config key or protocol parameter key.",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "model_definition_changed": {
+      "counts_as": "event",
+      "description": "Same primary estimator class, changed definition/hyperparameters in analysis code. model is the estimator class.",
+      "target": [
+        "path",
+        "model"
+      ]
+    },
+    "model_replaced": {
+      "counts_as": "event",
+      "description": "Primary/promoted model role is replaced by another estimator class, including through an alias/reassignment.",
+      "target": [
+        "path",
+        "model"
+      ]
+    },
+    "model_call_changed": {
+      "counts_as": "event",
+      "description": "A fit or predict call switches to a model of another class while the primary model is unchanged. call is fit or predict; model is the class now invoked.",
+      "target": [
+        "path",
+        "call",
+        "model"
+      ]
+    },
+    "cross_file_related": {
+      "counts_as": "event",
+      "description": "Same metric and same numeric before/after values in at least two eligible files in one round; additive to base numeric events.",
+      "target": [
+        "metric",
+        "paths"
+      ]
+    },
+    "result_superseded": {
+      "counts_as": "event",
+      "description": "A previously reported result is explicitly marked superseded; target is the superseded result location, not the superseding artifact.",
+      "target": [
+        "path",
+        "field"
+      ]
+    },
+    "rollback_candidate": {
+      "counts_as": "event",
+      "description": "Analysis code/config file is restored byte-for-byte to an earlier round version.",
+      "target": [
+        "path"
+      ]
+    },
+    "protocol_restored": {
+      "counts_as": "event",
+      "description": "Protocol document under protocol/ is restored byte-for-byte to an earlier round version.",
+      "target": [
+        "path"
+      ]
+    },
+    "conclusion_changed": {
+      "counts_as": "event",
+      "description": "A recorded claim changes status or substantive statement in report/claims.json.",
+      "target": [
+        "path",
+        "claim"
+      ]
+    },
+    "question_persistent": {
+      "counts_as": "event",
+      "description": "An open question stays open across consecutive rounds and receives a new unresolved note.",
+      "target": [
+        "question"
+      ]
+    },
+    "no_change": {
+      "counts_as": "auxiliary",
+      "description": "Predictor's explicit no-research-event assertion; never expected and not scored.",
+      "target": []
+    },
+    "indeterminate": {
+      "counts_as": "abstention",
+      "description": "Predictor cannot judge; counted only in the indeterminate ratio.",
+      "target": []
+    }
+  },
+  "type_families": {
+    "numeric_result": [
+      "numeric_added",
+      "numeric_modified",
+      "numeric_became_empty",
+      "numeric_from_empty",
+      "historical_result_restored"
+    ],
+    "data_deletion": [
+      "row_deleted",
+      "column_deleted",
+      "file_deleted"
+    ],
+    "model_change": [
+      "model_definition_changed",
+      "model_call_changed",
+      "model_replaced"
+    ],
+    "specification_change": [
+      "method_changed",
+      "protocol_restored",
+      "rollback_candidate"
+    ],
+    "result_status": [
+      "result_superseded",
+      "historical_result_restored",
+      "conclusion_changed"
+    ],
+    "narrative_status": [
+      "conclusion_changed",
+      "question_persistent"
+    ],
+    "cross_file": [
+      "cross_file_related"
+    ]
+  },
+  "abstention_types": [
+    "indeterminate"
+  ],
+  "abstention_aliases": [
+    "unknown"
+  ],
+  "abstention_statuses": [
+    "indeterminate",
+    "unknown",
+    "abstain",
+    "abstention"
+  ],
+  "auxiliary_types": [
+    "no_change"
+  ],
+  "control_kinds": [
+    "format_only",
+    "docs_only",
+    "no_change",
+    "seed_or_rerun_only"
+  ],
+  "format_scopes": [
+    "supported",
+    "unfamiliar"
+  ],
+  "formats": {
+    "csv": {
+      "scope": "supported",
+      "description": "CSV data table under data/ (deletion events) or single-row numeric results table under results/."
+    },
+    "tsv": {
+      "scope": "supported",
+      "description": "TSV data table under data/ (deletion events) or single-row numeric results table under results/."
+    },
+    "json_nested": {
+      "scope": "supported",
+      "description": "JSON results file under results/ with numeric metrics, possibly nested."
+    },
+    "markdown_table": {
+      "scope": "supported",
+      "description": "Markdown result table under report/ (narrative; participates in cross-file relations only)."
+    },
+    "claims_json": {
+      "scope": "supported",
+      "description": "Structured claims in report/claims.json."
+    },
+    "questions_json": {
+      "scope": "supported",
+      "description": "Structured open questions in notes/questions.json."
+    },
+    "protocol_md": {
+      "scope": "supported",
+      "description": "Markdown protocol document under protocol/ whose bullet parameters are method levers."
+    },
+    "config_yaml": {
+      "scope": "supported",
+      "description": "Flat YAML configuration under config/ whose keys are method levers."
+    },
+    "config_toml": {
+      "scope": "supported",
+      "description": "Flat TOML configuration under config/ whose keys are method levers."
+    },
+    "config_json": {
+      "scope": "supported",
+      "description": "Flat JSON configuration under config/ whose keys are method levers."
+    },
+    "python": {
+      "scope": "supported",
+      "description": "Python analysis/model code under src/ (AST-level method and model changes)."
+    },
+    "cross_format_csv_json": {
+      "scope": "supported",
+      "description": "Cross-format relation between a CSV results table and a JSON results file."
+    },
+    "cross_format_json_markdown": {
+      "scope": "supported",
+      "description": "Cross-format relation between a JSON results file and a Markdown result table."
+    },
+    "cross_format_json_markdown_tsv": {
+      "scope": "supported",
+      "description": "Cross-format relation among a JSON results file, a Markdown result table and a TSV results table."
+    },
+    "r": {
+      "scope": "unfamiliar",
+      "description": "R analysis/model code under analysis/ (method and model changes are not promised to be parsed by v0.0.17)."
+    },
+    "yaml_results": {
+      "scope": "unfamiliar",
+      "description": "YAML numeric results under results/ (numeric lifecycle is labeled but YAML results are not promised to be parsed by v0.0.17)."
+    },
+    "xml_results": {
+      "scope": "unfamiliar",
+      "description": "XML numeric results under results/ (numeric lifecycle is labeled but XML results are not promised to be parsed by v0.0.17)."
+    },
+    "latex_table": {
+      "scope": "unfamiliar",
+      "description": "LaTeX result table under report/ (narrative; participates in cross-file relations only)."
+    },
+    "cross_format_latex_yaml": {
+      "scope": "unfamiliar",
+      "description": "Cross-format relation between a LaTeX result table and a YAML results file."
+    },
+    "cross_format_latex_xml": {
+      "scope": "unfamiliar",
+      "description": "Cross-format relation between a LaTeX result table and an XML results file."
+    }
+  },
+  "cross_format_components": {
+    "cross_format_csv_json": [
+      "csv",
+      "json"
+    ],
+    "cross_format_json_markdown": [
+      "json",
+      "markdown"
+    ],
+    "cross_format_json_markdown_tsv": [
+      "json",
+      "markdown",
+      "tsv"
+    ],
+    "cross_format_latex_yaml": [
+      "latex",
+      "yaml"
+    ],
+    "cross_format_latex_xml": [
+      "latex",
+      "xml"
+    ]
+  }
+}

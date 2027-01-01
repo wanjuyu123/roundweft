@@ -5,3 +5,4 @@ tests/fixtures/public_case/sensitivity-for-did/* -text
 # Keep the frozen held-out corpus byte-identical across checkouts; the scorer
 # verifies corpus.sha256 (manifest, expected labels, taxonomy) before scoring.
 evaluation/heldout_v016/** -text
+evaluation/heldout_v017/** -text

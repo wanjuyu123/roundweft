@@ -13,12 +13,14 @@ A GitHub Release contains:
 The example reports and demo projects use invented data. The public regression
 fixture has its own
 [provenance notes](../tests/fixtures/public_case/sensitivity-for-did/ORIGIN.md).
-The source tree also contains the frozen v0.0.16 held-out corpus, scorer and
-prediction adapter under `evaluation/heldout_v016/` and
-`evaluation/heldout_predict_v016.py`; scored predictions and reports are local
-`build/` artifacts, not release assets. The 11-round research-history demo
-([`docs/demo/history.html`](demo/history.html)) is regenerated for v0.0.16 with
-the new sections.
+The source tree also contains the frozen v0.0.16 benchmark under
+`evaluation/heldout_v016/` with `evaluation/heldout_predict_v016.py`, and the new
+frozen v0.0.17 held-out corpus, scorer and core-only adapter under
+`evaluation/heldout_v017/` and `evaluation/heldout_predict_v017.py`. Scored
+predictions and reports are local `build/` artifacts, not release assets. The
+v0.0.17 research-history demo ([`docs/demo/history.html`](demo/history.html))
+is regenerated with the homepage digest, structured-record and narrative
+candidate sections.
 
 ## 2. Verify a download
 
@@ -37,7 +39,7 @@ python -m roundweft monitor examples/monitor-demo --basic
 python -m roundweft monitor examples/monitor-demo --basic --state-dir build/demo-state
 ```
 
-The v0.0.16 full suite has 1,244 tests.
+The v0.0.17 full suite has 1,555 tests.
 
 Open the resulting local report. Basic records observable changes; its
 explicit-statement section compares clearly labelled headings and fields and
@@ -62,6 +64,36 @@ python -m unittest tests.test_round_history
 `test_round_history` contains the v0.0.16 `ResultLifecycleTests`,
 `ResultLifecycleAvailabilityTests`, `FileRestorationTests` and
 `PythonModelHistoryTests` integration classes.
+
+v0.0.17 format, structure and narrative coverage can be checked directly:
+
+```sh
+python -m unittest tests.test_json_results tests.test_markdown_tables tests.test_structured_research tests.test_narrative_changes tests.test_result_linking_observations tests.test_history_digest tests.test_history_formats
+python -m unittest tests.test_round_history
+```
+
+The v0.0.16 benchmark is retained unchanged. The v0.0.17 corpus is also frozen
+and was scored once:
+
+```sh
+python evaluation/heldout_predict_v017.py --runs-dir build/heldout-v017/runs
+python evaluation/heldout_v017/evaluate.py \
+  --predictions build/heldout-v017/runs/roundweft-core-v017.json \
+  --labels roundweft-core-v017 \
+  --json-out build/heldout-v017/runs/heldout_v017_report.json \
+  --summary-out build/heldout-v017/runs/heldout_v017_summary.txt
+```
+
+Prediction hashes, strict/lenient results, the supported/unfamiliar breakdown,
+error attribution and the post-score-identified TSV row-key adapter defect are
+in [`heldout-v017.md`](heldout-v017.md). Both corpora are spent; future rule
+changes require a new frozen revision, not edits to these assets.
+
+The direct-Codex comparison slice (`comparison_subset.json`, 2 projects / 15
+rounds / 41 facts) and its frozen predictions, reports and blind workspace are
+local evidence under `build/heldout-v017/codex-compare/`, not release assets.
+They are label-bearing and must not be used for future tuning. Results are
+summarized in [`heldout-v017.md`](heldout-v017.md).
 
 The held-out corpus is frozen and scored once. To verify it locally:
 

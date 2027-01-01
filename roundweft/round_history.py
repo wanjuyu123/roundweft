@@ -196,10 +196,29 @@ from .result_lifecycle import (
     summarize_history_lifecycle,
     summarize_round_lifecycle,
 )
-from .result_linking import group_related_result_changes
+from .result_linking import (
+    group_related_result_changes,
+    group_related_result_observations,
+)
 from .model_tracking import (
     MODEL_TRACKING_VERSION,
     analyze_python_models,
+)
+from .markdown_tables import compare_markdown_tables
+from .structured_research import (
+    compare_claims,
+    compare_parameters,
+    compare_questions,
+    is_claims_path,
+    is_parameter_document_path,
+    is_questions_path,
+)
+from .narrative_changes import compare_narrative_texts
+from .history_digest import build_history_digest
+from .json_results import (
+    compare_json_result_texts,
+    is_json_result_path,
+    parse_json_result_text,
 )
 
 HISTORY_VERSION = "0.1"
@@ -210,6 +229,7 @@ MAX_VIEW_FILES = 2000
 MAX_TABLE_ROWS = 5000
 MAX_TABLE_COLUMNS = 100
 MAX_TABLE_FILES_PER_ROUND = 60
+MAX_JSON_RESULT_FILES = 40
 MAX_CODE_FILES = 40
 MAX_CODE_LINES = 8000
 MAX_RESTORED_FILES_PER_ROUND = 20
@@ -362,6 +382,10 @@ EVENT_LABELS: dict[str, tuple[str, str]] = {
         "结论变化候选（需核对）",
         "Conclusion change candidate (verify)",
     ),
+    "narrative_change_candidate": (
+        "研究文字变化候选（需核对）",
+        "Narrative change candidate (verify)",
+    ),
     "replication_change": (
         "稳健性/重复设置调整",
         "Robustness / replication setting change",
@@ -381,6 +405,7 @@ _EVENT_CSS = {
     "question_or_hypothesis_change": "question",
     "conclusion_change": "conclusion",
     "conclusion_change_candidate": "conclusion",
+    "narrative_change_candidate": "question",
     "replication_change": "replication",
     "code_change": "code",
     "documentation_change": "doc",
@@ -577,6 +602,10 @@ _PARAM_KEYWORD_RE = re.compile(
     r"winsor(?:ize|ized|ising)?|trim|sample|restrict\w*|subsample|"
     r"analysis_sample|estimation_sample|filter\w*|keep\s+if|drop\s+if|"
     r"keep\s+in|drop\s+in|window|lag|horizon|period)\b"
+)
+_PY_LEVER_NAME_RE = re.compile(
+    r"(?i)(?:threshold|cutoff|cut_off|bandwidth|breakpoint|shock|winsor|"
+    r"trim|sample|restrict|subsample|filter|window|lag|horizon|period)"
 )
 _SEED_RE = re.compile(
     r"(?i)\b(?:seed|random_state|random_seed|rng|replicate|replicates|"
@@ -1509,6 +1538,7 @@ def _compare_table_pair(
     after_header = list(after_table["header"])
     before_rows = list(before_table["rows"])
     after_rows = list(after_table["rows"])
+    column_order_only = False
     result: dict[str, Any] = {
         "changes": [],
         "matched": 0,
@@ -1520,6 +1550,34 @@ def _compare_table_pair(
         "lifecycle_events": events,
         "lifecycle_unresolved": unresolved,
     }
+    if before_header != after_header:
+        # A pure column reorder can still be compared when every column name is
+        # unique and the column sets are identical.  Align the previous rows to
+        # the current column order and continue with the normal row matching.
+        # Added/removed/duplicate columns cannot be aligned reliably and remain
+        # an explicitly incomplete comparison.
+        if (
+            Counter(before_header) == Counter(after_header)
+            and len(set(before_header)) == len(before_header)
+            and len(before_header) == len(after_header)
+        ):
+            index_by_name = {
+                name: index for index, name in enumerate(before_header)
+            }
+            aligned_rows: list[tuple[list[str], int]] = []
+            alignable = True
+            for cells, line_no in before_rows:
+                if len(cells) != len(before_header):
+                    alignable = False
+                    break
+                aligned_rows.append(
+                    ([cells[index_by_name[name]] for name in after_header], line_no)
+                )
+            if alignable:
+                before_rows = aligned_rows
+                before_header = list(after_header)
+                column_order_only = True
+                result["column_order_changed"] = True
     if before_header != after_header:
         removed_columns = Counter(before_header) - Counter(after_header)
         added_columns = Counter(after_header) - Counter(before_header)
@@ -1571,6 +1629,55 @@ def _compare_table_pair(
         )
         result["status"] = "header_changed"
         result["matching"] = "none"
+        result["comparison_incomplete"] = True
+        # Row deletion is still observable when the first column is a stable
+        # key and survives the header change.  This is common for data tables
+        # where a column is removed in the same round as a row; numeric cell
+        # comparison remains incomplete, but the structural deletion is not
+        # silently dropped.
+        first_before = _field_name(before_header, 0) if before_header else ""
+        first_after = _field_name(after_header, 0) if after_header else ""
+        if first_before and first_before == first_after:
+            after_first_values = {
+                cells[0] for cells, _line in after_rows if cells
+            }
+            removed_row_pairs = [
+                (cells, line_no)
+                for cells, line_no in before_rows
+                if cells and cells[0] not in after_first_values
+            ]
+            if removed_row_pairs:
+                result["rows_removed"] = len(removed_row_pairs)
+                for cells, line_no in removed_row_pairs:
+                    events.extend(
+                        lifecycle_row_events(
+                            round_id=current_round_id,
+                            previous_round_id=previous_round_id,
+                            path=path,
+                            header=before_header,
+                            cells=cells,
+                            line=line_no,
+                            kind="deleted",
+                            row_key=_format_row_key(
+                                before_header, [0], [cells[0]]
+                            ),
+                            matching="header_changed_first_column",
+                            key_columns=[first_before],
+                            rows_before=len(before_rows),
+                            rows_after=len(after_rows),
+                        )
+                    )
+        unresolved.append(
+            {
+                "path": path,
+                "status": "comparison_incomplete",
+                "reason": "header_changed",
+                "detail": (
+                    "表头列集合不同或存在重复列名，无法可靠按列名对齐；"
+                    "已记录列增删，但未做逐行数值比较。"
+                ),
+            }
+        )
         return result
     key_columns = _pick_key_columns(after_header, before_rows, after_rows)
     changes: list[dict[str, Any]] = []
@@ -1790,12 +1897,17 @@ def _compare_table_pair(
             f"「{path}」无唯一非数值主键，{matched} 行按行序匹配"
             "（row order）；若行顺序变化，数值可能错配。"
         )
+    if column_order_only:
+        round_notes.append(
+            f"「{path}」列顺序发生变化，已按列名重新对齐后比较数值"
+            "（column order aligned）。"
+        )
     result.update(
         changes=changes,
         matched=matched,
         rows_added=rows_added,
         rows_removed=rows_removed,
-        status="compared",
+        status="reordered_compared" if column_order_only else "compared",
         matching="key" if key_columns is not None else "row_order",
         key_columns=key_names,
     )
@@ -1901,6 +2013,12 @@ def _compare_tables_for_round(
                 "rows_added": pair_result["rows_added"],
                 "rows_removed": pair_result["rows_removed"],
                 "changed_numeric_cells": len(pair_changes),
+                "comparison_incomplete": bool(
+                    pair_result.get("comparison_incomplete")
+                ),
+                "column_order_changed": bool(
+                    pair_result.get("column_order_changed")
+                ),
             }
         )
 
@@ -2022,6 +2140,688 @@ def _compare_tables_for_round(
         "lifecycle_events": lifecycle_events,
         "lifecycle_unresolved": lifecycle_unresolved,
         "lifecycle_tables": lifecycle_tables,
+    }
+
+
+def _json_result_paths(view: Mapping[str, Any] | None) -> list[str]:
+    if not isinstance(view, Mapping):
+        return []
+    return sorted(
+        path
+        for path in view.get("files", {})
+        if is_json_result_path(path)
+    )
+
+
+def _json_result_samples(parsed: Mapping[str, Any], *, limit: int = 12) -> tuple[list[str], list[dict[str, Any]], int]:
+    fields = [
+        item
+        for item in (parsed.get("fields") or [])
+        if isinstance(item, Mapping) and item.get("state") == "numeric"
+    ]
+    header = [str(item.get("field") or "") for item in fields[:limit]]
+    samples: list[dict[str, Any]] = []
+    for index, item in enumerate(fields[:limit], start=1):
+        pointer = str(item.get("pointer") or "")
+        samples.append(
+            {
+                "row_index": index,
+                "field": str(item.get("field") or ""),
+                "value": item.get("value"),
+                "value_text": str(item.get("value_text") or ""),
+                "locator": f"pointer={pointer}" if pointer else "",
+            }
+        )
+    return header, samples, len(fields)
+
+
+def _json_file_unresolved(
+    path: str,
+    parsed: Mapping[str, Any] | None,
+    *,
+    side: str,
+    fallback: str = "JSON result could not be parsed",
+) -> dict[str, Any]:
+    error = (parsed or {}).get("error") if isinstance(parsed, Mapping) else None
+    kind = str((error or {}).get("kind") or "")
+    message = str((error or {}).get("message") or fallback)
+    return {
+        "path": path,
+        "status": "material_unavailable" if kind == "too_large" else "parse_error",
+        "reason": kind or "parse_error",
+        "detail": message,
+        "side": side,
+    }
+
+
+def _compare_json_results_for_round(
+    previous_view: Mapping[str, Any],
+    current_view: Mapping[str, Any],
+    *,
+    previous_round_id: str,
+    current_round_id: str,
+    limitations: list[str],
+) -> dict[str, Any]:
+    """Compare JSON result files present in either of two adjacent views."""
+
+    previous_hashes = {
+        path: str(item.get("sha256") or "")
+        for path, item in previous_view.get("files", {}).items()
+        if isinstance(item, Mapping)
+    }
+    current_hashes = {
+        path: str(item.get("sha256") or "")
+        for path, item in current_view.get("files", {}).items()
+        if isinstance(item, Mapping)
+    }
+    previous_paths = set(_json_result_paths(previous_view))
+    current_paths = set(_json_result_paths(current_view))
+    all_paths = sorted(previous_paths | current_paths)
+    if len(all_paths) > MAX_JSON_RESULT_FILES:
+        _add_limitation(
+            limitations,
+            f"第 {current_round_id} 轮：JSON 结果文件超过 {MAX_JSON_RESULT_FILES} 个，"
+            "仅比较按路径排序的前若干个（json result file cap）。",
+        )
+        all_paths = all_paths[:MAX_JSON_RESULT_FILES]
+    removed_hashes = {
+        previous_hashes.get(path, "")
+        for path in previous_paths - current_paths
+        if previous_hashes.get(path)
+    }
+    added_hashes = {
+        current_hashes.get(path, "")
+        for path in current_paths - previous_paths
+        if current_hashes.get(path)
+    }
+    events: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    tables: list[dict[str, Any]] = []
+    new_results: list[dict[str, Any]] = []
+    deleted_results: list[dict[str, Any]] = []
+    notes: list[str] = []
+    tables_compared = 0
+    for path in all_paths:
+        in_previous = path in previous_paths
+        in_current = path in current_paths
+        if in_previous and in_current:
+            if previous_hashes.get(path) == current_hashes.get(path):
+                continue
+            previous_text = _read_view_text(
+                previous_view, path, previous_round_id, limitations
+            )
+            current_text = _read_view_text(
+                current_view, path, current_round_id, limitations
+            )
+            if previous_text is None or current_text is None:
+                unresolved.append(
+                    {
+                        "path": path,
+                        "status": "material_unavailable",
+                        "reason": "unreadable_or_capped",
+                        "detail": "JSON result file could not be read from one side.",
+                    }
+                )
+                tables.append(
+                    {
+                        "path": path,
+                        "status": "material_unavailable",
+                        "format": "json_result",
+                        "reason": "unreadable_or_capped",
+                    }
+                )
+                continue
+            comparison = compare_json_result_texts(
+                previous_text,
+                current_text,
+                path=path,
+                previous_round_id=previous_round_id,
+                current_round_id=current_round_id,
+            )
+            for event in comparison.get("events") or []:
+                if isinstance(event, Mapping):
+                    item = dict(event)
+                    item.setdefault("format", "json_result")
+                    events.append(item)
+            for item in comparison.get("unresolved") or []:
+                if isinstance(item, Mapping):
+                    record = dict(item)
+                    record.setdefault("path", path)
+                    unresolved.append(record)
+            for note in comparison.get("notes") or []:
+                if str(note).strip():
+                    notes.append(str(note))
+            if comparison.get("ok"):
+                tables_compared += 1
+                tables.append(
+                    {
+                        "path": path,
+                        "status": "compared",
+                        "format": "json_result",
+                        "fields_before": int(comparison.get("fields_before") or 0),
+                        "fields_after": int(comparison.get("fields_after") or 0),
+                        "format_type": "json",
+                    }
+                )
+            else:
+                parsed_previous = parse_json_result_text(previous_text)
+                parsed_current = parse_json_result_text(current_text)
+                error_source = parsed_current if not parsed_current.get("ok") else parsed_previous
+                status = (
+                    "material_unavailable"
+                    if (error_source.get("error") or {}).get("kind") == "too_large"
+                    else "parse_error"
+                )
+                tables.append(
+                    {
+                        "path": path,
+                        "status": status,
+                        "format": "json_result",
+                        "reason": str((error_source.get("error") or {}).get("message") or "parse_error"),
+                    }
+                )
+                if not any(
+                    isinstance(item, Mapping)
+                    and item.get("path") == path
+                    and item.get("status") == status
+                    for item in unresolved
+                ):
+                    unresolved.append(
+                        _json_file_unresolved(
+                            path, error_source, side="previous_or_current"
+                        )
+                    )
+                notes.append(f"「{path}」JSON 结果未能解析，未比较数值。")
+            if comparison.get("truncated"):
+                _add_limitation(
+                    limitations,
+                    f"第 {current_round_id} 轮：{path} 的 JSON 字段/事件超过上限，"
+                    "部分字段未比较（json result cap）。",
+                )
+        elif in_current and not in_previous:
+            hash_value = current_hashes.get(path, "")
+            if hash_value and hash_value in removed_hashes:
+                continue
+            text = _read_view_text(current_view, path, current_round_id, limitations)
+            if text is None:
+                unresolved.append(
+                    {
+                        "path": path,
+                        "status": "material_unavailable",
+                        "reason": "unreadable_or_capped",
+                        "detail": "New JSON result file could not be read.",
+                    }
+                )
+                continue
+            parsed = parse_json_result_text(text)
+            tables.append(
+                {
+                    "path": path,
+                    "status": "file_added",
+                    "format": "json_result",
+                }
+            )
+            if parsed.get("ok"):
+                header, samples, numeric_count = _json_result_samples(parsed)
+                events.extend(
+                    lifecycle_file_events(
+                        round_id=current_round_id,
+                        previous_round_id=previous_round_id,
+                        path=path,
+                        kind="added",
+                        rows=len(parsed.get("fields") or []),
+                        columns=len(header),
+                        header=header,
+                        numeric_count=numeric_count,
+                        numeric_samples=samples,
+                        parsed=True,
+                    )
+                )
+                new_results.append(
+                    {
+                        "path": path,
+                        "format": "json_result",
+                        "field_count": int(parsed.get("field_count") or 0),
+                        "numeric_value_count": numeric_count,
+                        "numeric_fields": header,
+                        "sample_values": samples,
+                        "summary": (
+                            f"新增 JSON 结果文件 {path}（{parsed.get('field_count')} 个字段，"
+                            f"{numeric_count} 个数值）"
+                        ),
+                    }
+                )
+                if parsed.get("truncated"):
+                    _add_limitation(
+                        limitations,
+                        f"第 {current_round_id} 轮：新增 JSON 结果 {path} 的字段超过上限，"
+                        "仅展示前若干字段（json result cap）。",
+                    )
+            else:
+                error_item = _json_file_unresolved(path, parsed, side="current")
+                unresolved.append(error_item)
+                events.extend(
+                    lifecycle_file_events(
+                        round_id=current_round_id,
+                        previous_round_id=previous_round_id,
+                        path=path,
+                        kind="added",
+                        parsed=False,
+                        error=str((parsed.get("error") or {}).get("message") or ""),
+                    )
+                )
+        elif in_previous and not in_current:
+            hash_value = previous_hashes.get(path, "")
+            if hash_value and hash_value in added_hashes:
+                continue
+            text = _read_view_text(
+                previous_view, path, previous_round_id, limitations
+            )
+            parsed = parse_json_result_text(text) if text is not None else {
+                "ok": False,
+                "error": {"kind": "unreadable", "message": "file could not be read"},
+            }
+            if parsed.get("ok"):
+                header, samples, numeric_count = _json_result_samples(parsed)
+                events.extend(
+                    lifecycle_file_events(
+                        round_id=current_round_id,
+                        previous_round_id=previous_round_id,
+                        path=path,
+                        kind="deleted",
+                        rows=len(parsed.get("fields") or []),
+                        columns=len(header),
+                        header=header,
+                        numeric_count=numeric_count,
+                        numeric_samples=samples,
+                        parsed=True,
+                    )
+                )
+                deleted_results.append(
+                    {
+                        "path": path,
+                        "format": "json_result",
+                        "field_count": int(parsed.get("field_count") or 0),
+                        "numeric_value_count": numeric_count,
+                        "summary": f"删除 JSON 结果文件 {path}",
+                    }
+                )
+                tables.append(
+                    {
+                        "path": path,
+                        "status": "file_deleted",
+                        "format": "json_result",
+                    }
+                )
+            else:
+                error_item = _json_file_unresolved(path, parsed, side="previous")
+                unresolved.append(error_item)
+                events.extend(
+                    lifecycle_file_events(
+                        round_id=current_round_id,
+                        previous_round_id=previous_round_id,
+                        path=path,
+                        kind="deleted",
+                        parsed=False,
+                        error=str((parsed.get("error") or {}).get("message") or ""),
+                    )
+                )
+                tables.append(
+                    {
+                        "path": path,
+                        "status": "file_deleted_unparsed",
+                        "format": "json_result",
+                        "reason": str((parsed.get("error") or {}).get("kind") or "parse_error"),
+                    }
+                )
+    return {
+        "events": events,
+        "unresolved": unresolved,
+        "tables": tables,
+        "tables_compared": tables_compared,
+        "new_results": new_results,
+        "deleted_results": deleted_results,
+        "notes": notes,
+    }
+
+
+def _extract_structured_result_values(
+    view: Mapping[str, Any],
+    round_id: str,
+    limitations: list[str],
+) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Numeric JSON result values keyed like table result states."""
+
+    values: dict[tuple[str, str, str], dict[str, Any]] = {}
+    paths = _json_result_paths(view)[:MAX_JSON_RESULT_FILES]
+    for path in paths:
+        text = _read_view_text(view, path, round_id, limitations)
+        if text is None:
+            continue
+        parsed = parse_json_result_text(text)
+        if not parsed.get("ok"):
+            continue
+        for item in parsed.get("fields") or []:
+            if not isinstance(item, Mapping) or item.get("state") != "numeric":
+                continue
+            field = str(item.get("field") or "")
+            pointer = str(item.get("pointer") or "")
+            values[(path, "", field)] = {
+                "path": path,
+                "row_key": "",
+                "field": field,
+                "value": item.get("value"),
+                "value_text": str(item.get("value_text") or ""),
+                "locator": f"pointer={pointer}" if pointer else "",
+                "matching": "field",
+                "key_columns": [],
+                "pointer": pointer,
+            }
+            if len(values) >= MAX_INTERNAL_INITIAL_VALUES:
+                _add_limitation(
+                    limitations,
+                    f"第 {round_id} 轮：JSON 结果数值超过内部上限 "
+                    f"{MAX_INTERNAL_INITIAL_VALUES} 项，其余未进入跨轮恢复状态。",
+                )
+                return values
+    return values
+
+
+_MARKDOWN_TABLE_EXTENSIONS = frozenset({"md", "markdown", "mdx"})
+
+
+def _compare_markdown_tables_for_round(
+    previous_view: Mapping[str, Any],
+    current_view: Mapping[str, Any],
+    *,
+    previous_round_id: str,
+    current_round_id: str,
+    limitations: list[str],
+) -> dict[str, Any]:
+    """Compare numeric cells in changed Markdown tables (candidate events)."""
+
+    events: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    tables: list[dict[str, Any]] = []
+    notes: list[str] = []
+    tables_compared = 0
+    paths = sorted(
+        path
+        for path in current_view.get("files", {})
+        if _ext(path) in _MARKDOWN_TABLE_EXTENSIONS
+    )
+    if len(paths) > MAX_TEXT_FILES:
+        _add_limitation(
+            limitations,
+            f"第 {current_round_id} 轮：Markdown 文件超过 {MAX_TEXT_FILES} 个，"
+            "表格比较仅检查按路径排序的前若干个（markdown table file cap）。",
+        )
+        paths = paths[:MAX_TEXT_FILES]
+    for path in paths:
+        if path not in previous_view.get("files", {}):
+            continue
+        current_item = current_view["files"][path]
+        previous_item = previous_view["files"][path]
+        if current_item.get("sha256") == previous_item.get("sha256"):
+            continue
+        previous_text = _read_view_text(
+            previous_view, path, previous_round_id, limitations
+        )
+        current_text = _read_view_text(
+            current_view, path, current_round_id, limitations
+        )
+        if previous_text is None or current_text is None:
+            unresolved.append(
+                {
+                    "path": path,
+                    "status": "material_unavailable",
+                    "reason": "unreadable_or_capped",
+                    "detail": "Markdown table file could not be read from one side.",
+                }
+            )
+            continue
+        previous_text = _trim_text_lines(
+            previous_text, previous_round_id, path, limitations
+        )
+        current_text = _trim_text_lines(
+            current_text, current_round_id, path, limitations
+        )
+        comparison = compare_markdown_tables(
+            previous_text,
+            current_text,
+            path=path,
+            previous_round_id=previous_round_id,
+            current_round_id=current_round_id,
+        )
+        if not comparison.get("ok"):
+            unresolved.append(
+                {
+                    "path": path,
+                    "status": "parse_error",
+                    "reason": "markdown_table_compare_failed",
+                    "detail": "Markdown table comparison returned not-ok.",
+                }
+            )
+            continue
+        tables_compared += int(comparison.get("tables_compared") or 0)
+        for change in comparison.get("changes") or []:
+            if not isinstance(change, Mapping):
+                continue
+            event = dict(change)
+            event.update(
+                {
+                    "round_id": current_round_id,
+                    "previous_round_id": previous_round_id,
+                    "type": "numeric_modified",
+                    "format": "markdown_table",
+                    "category": "result",
+                    "source": "markdown_table",
+                }
+            )
+            events.append(event)
+        for item in comparison.get("unresolved") or []:
+            if not isinstance(item, Mapping):
+                continue
+            record = dict(item)
+            record.setdefault("path", path)
+            record.setdefault("status", "comparison_incomplete")
+            if record.get("status") not in (
+                "parse_error",
+                "material_unavailable",
+                "comparison_incomplete",
+            ):
+                record["original_status"] = record.get("status")
+                record["status"] = "comparison_incomplete"
+            record.setdefault("detail", str(record.get("reason") or "Markdown table comparison incomplete"))
+            unresolved.append(record)
+        for note in comparison.get("notes") or []:
+            if str(note).strip():
+                notes.append(str(note))
+        for meta in comparison.get("table_metadata") or []:
+            if not isinstance(meta, Mapping):
+                continue
+            tables.append(
+                {
+                    "path": path,
+                    "status": str(meta.get("status") or "compared"),
+                    "format": "markdown_table",
+                    "table_index": meta.get("table_index"),
+                    "reason": str(meta.get("reason") or ""),
+                    "column_order_changed": bool(
+                        meta.get("column_order_changed")
+                    ),
+                }
+            )
+    return {
+        "events": events,
+        "unresolved": unresolved,
+        "tables": tables,
+        "tables_compared": tables_compared,
+        "notes": notes,
+    }
+
+
+def _compare_structured_records_for_round(
+    previous_view: Mapping[str, Any],
+    current_view: Mapping[str, Any],
+    *,
+    previous_round_id: str,
+    current_round_id: str,
+    limitations: list[str],
+    restored_paths: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Compare structured claims/questions and protocol/config parameters."""
+
+    restored = {str(path) for path in restored_paths if str(path)}
+    claims_changes: list[dict[str, Any]] = []
+    claims_added: list[Any] = []
+    claims_removed: list[Any] = []
+    structured_questions: list[dict[str, Any]] = []
+    question_changes: list[dict[str, Any]] = []
+    questions_resolved: list[Any] = []
+    questions_opened: list[Any] = []
+    parameter_changes: list[dict[str, Any]] = []
+    parameter_added: list[dict[str, Any]] = []
+    parameter_removed: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    notes: list[str] = []
+    current_paths = sorted(current_view.get("files", {}))
+    if len(current_paths) > MAX_TEXT_FILES * 2:
+        _add_limitation(
+            limitations,
+            f"第 {current_round_id} 轮：结构化文件较多，"
+            "claims/questions/参数文档仅检查按路径排序的前若干个（structured file cap）。",
+        )
+    for path in current_paths:
+        if path not in previous_view.get("files", {}):
+            continue
+        previous_item = previous_view["files"][path]
+        current_item = current_view["files"][path]
+        if previous_item.get("sha256") == current_item.get("sha256"):
+            continue
+        kind = ""
+        if is_claims_path(path):
+            kind = "claims"
+        elif is_questions_path(path):
+            kind = "questions"
+        elif is_parameter_document_path(path):
+            kind = "parameters"
+        if not kind:
+            continue
+        previous_text = _read_view_text(
+            previous_view, path, previous_round_id, limitations
+        )
+        current_text = _read_view_text(
+            current_view, path, current_round_id, limitations
+        )
+        if previous_text is None or current_text is None:
+            unresolved.append(
+                {
+                    "path": path,
+                    "status": "material_unavailable",
+                    "reason": "unreadable_or_capped",
+                    "detail": f"Structured {kind} document could not be read.",
+                }
+            )
+            continue
+        if kind == "claims":
+            comparison = compare_claims(
+                previous_text,
+                current_text,
+                path=path,
+                previous_round_id=previous_round_id,
+                current_round_id=current_round_id,
+            )
+            for item in comparison.get("changes") or []:
+                if isinstance(item, Mapping):
+                    record = dict(item)
+                    record.setdefault("path", path)
+                    record.setdefault("round_id", current_round_id)
+                    claims_changes.append(record)
+            claims_added.extend(comparison.get("added_claims") or [])
+            claims_removed.extend(comparison.get("removed_claims") or [])
+        elif kind == "questions":
+            comparison = compare_questions(
+                previous_text,
+                current_text,
+                path=path,
+                previous_round_id=previous_round_id,
+                current_round_id=current_round_id,
+            )
+            for item in comparison.get("persistent") or []:
+                if isinstance(item, Mapping):
+                    record = dict(item)
+                    record.setdefault("path", path)
+                    record.setdefault("round_id", current_round_id)
+                    structured_questions.append(record)
+            for item in comparison.get("changes") or []:
+                if isinstance(item, Mapping):
+                    record = dict(item)
+                    record.setdefault("path", path)
+                    record.setdefault("round_id", current_round_id)
+                    question_changes.append(record)
+            questions_resolved.extend(comparison.get("resolved") or [])
+            questions_opened.extend(comparison.get("opened") or [])
+        else:
+            if path in restored:
+                # A byte-identical restoration is reported as protocol_restored;
+                # do not also report its parameters as new method changes.
+                continue
+            comparison = compare_parameters(
+                previous_text,
+                current_text,
+                path=path,
+                previous_round_id=previous_round_id,
+                current_round_id=current_round_id,
+            )
+            for key, target in (
+                ("changes", parameter_changes),
+                ("added_parameters", parameter_added),
+                ("removed_parameters", parameter_removed),
+            ):
+                for item in comparison.get(key) or []:
+                    if isinstance(item, Mapping):
+                        record = dict(item)
+                        record.setdefault("path", path)
+                        record.setdefault("round_id", current_round_id)
+                        target.append(record)
+        if not comparison.get("ok"):
+            unresolved.append(
+                {
+                    "path": path,
+                    "status": "parse_error",
+                    "reason": "structured_parse_error",
+                    "detail": str(
+                        (comparison.get("error") or {}).get("message")
+                        if isinstance(comparison.get("error"), Mapping)
+                        else f"{kind} document could not be parsed"
+                    ),
+                }
+            )
+        for item in comparison.get("unresolved") or []:
+            if isinstance(item, Mapping):
+                record = dict(item)
+                record.setdefault("path", path)
+                unresolved.append(record)
+        if comparison.get("truncated"):
+            _add_limitation(
+                limitations,
+                f"第 {current_round_id} 轮：{path} 的结构化记录超过上限，"
+                f"仅比较前若干项（{kind} cap）。",
+            )
+    return {
+        "claims_changes": claims_changes,
+        "claims_added": claims_added,
+        "claims_removed": claims_removed,
+        "structured_questions": structured_questions,
+        "question_changes": question_changes,
+        "questions_resolved": questions_resolved,
+        "questions_opened": questions_opened,
+        "parameter_changes": parameter_changes,
+        "parameter_added": parameter_added,
+        "parameter_removed": parameter_removed,
+        "unresolved": unresolved,
+        "notes": notes,
     }
 
 
@@ -2787,13 +3587,23 @@ def _numeric_parameter_spec_entries(clean_line: str, ext: str) -> list[dict[str,
         return []
     keyword = _PARAM_KEYWORD_RE.search(clean_line)
     comparison = _COMPARISON_RE.search(clean_line)
-    if not keyword and not (
+    assignment = _PY_ASSIGN_RE.match(clean_line)
+    python_lever = bool(
+        ext in ("py", "pyw", "ipynb", "qmd")
+        and assignment is not None
+        and re.fullmatch(r"[A-Za-z_]\w*", assignment.group(1))
+        and _PY_LEVER_NAME_RE.search(assignment.group(1))
+    )
+    if not keyword and not python_lever and not (
         comparison is not None and _CONDITION_CONTEXT_RE.search(clean_line)
     ):
         return []
-    family = (
-        re.sub(r"\s+", "_", keyword.group(0).lower()) if keyword else "condition"
-    )
+    if python_lever:
+        family = assignment.group(1)
+    else:
+        family = (
+            re.sub(r"\s+", "_", keyword.group(0).lower()) if keyword else "condition"
+        )
     normalized = _norm_ws(clean_line)
     return [
         _spec_entry(
@@ -3418,6 +4228,9 @@ def _extract_text_changes(
     conclusion_changed = False
     limitation_changed = False
     conclusion_candidates: list[dict[str, Any]] = []
+    narrative_changes: list[dict[str, Any]] = []
+    narrative_high_signal = False
+    narrative_notes: list[str] = []
     removed_hashes = {
         item["sha256"]
         for path, item in previous_view["files"].items()
@@ -3461,6 +4274,19 @@ def _extract_text_changes(
         old_scan = (
             _analyze_text_doc(old_text, path, ext) if old_text is not None else None
         )
+        if old_text is not None:
+            narrative_result = compare_narrative_texts(
+                old_text, current_text, path=path
+            )
+            if not is_parameter_document_path(path):
+                if narrative_result.get("high_signal"):
+                    narrative_high_signal = True
+                for candidate in narrative_result.get("candidates") or []:
+                    if isinstance(candidate, Mapping):
+                        narrative_changes.append(dict(candidate))
+            for note in narrative_result.get("notes") or []:
+                if str(note).strip():
+                    narrative_notes.append(str(note))
         new_headings = current_scan["headings"]
         old_headings = old_scan["headings"] if old_scan is not None else {}
         new_titles = {
@@ -3587,6 +4413,15 @@ def _extract_text_changes(
     # Cap structural heading changes; added before removed.
     headings_changed.sort(key=lambda entry: (entry["path"], entry["line"]))
     headings_changed = headings_changed[:MAX_HEADINGS_CHANGED]
+    narrative_changes.sort(
+        key=lambda item: (
+            str(item.get("path") or ""),
+            int((item.get("before_lines") or [0])[0] or 0),
+            int((item.get("after_lines") or [0])[0] or 0),
+            str(item.get("kind") or ""),
+        )
+    )
+    narrative_changes = narrative_changes[:16]
     return {
         "notes_changed": notes_changed,
         "headings_changed": headings_changed,
@@ -3595,6 +4430,9 @@ def _extract_text_changes(
         "conclusion_candidate": bool(conclusion_candidates),
         "conclusion_candidates": conclusion_candidates[:8],
         "limitation_changed": limitation_changed,
+        "narrative_changes": narrative_changes,
+        "narrative_high_signal": narrative_high_signal,
+        "narrative_notes": narrative_notes[:8],
     }
 
 
@@ -4344,10 +5182,26 @@ def _claim_changes_for_round(
 
 
 def _change_text(change: Mapping[str, Any]) -> str:
+    row_key = str(change.get("row_key") or "")
+    field = str(change.get("field") or "")
+    target = f"{row_key} 的 {field}" if row_key else field
+    event_type = str(change.get("type") or "")
+    before_text = str(change.get("before_text") or "")
+    after_text = str(change.get("after_text") or "")
+    if event_type == "numeric_removed":
+        after_text = (
+            "不再存在"
+            if str(change.get("after_state") or "") == "absent"
+            else "空值/缺失"
+        )
+    elif event_type == "numeric_from_empty":
+        before_text = "空值/缺失"
+    elif event_type == "numeric_added":
+        before_text = before_text or "新增"
     return (
-        f"{change.get('row_key', '')} 的 {change.get('field', '')} "
-        f"{change.get('before_text') or _number_text(change.get('before'))} → "
-        f"{change.get('after_text') or _number_text(change.get('after'))}"
+        f"{target} "
+        f"{before_text or _number_text(change.get('before'))} → "
+        f"{after_text or _number_text(change.get('after'))}"
     )
 
 
@@ -4520,6 +5374,78 @@ def _model_events_brief(
     return "、".join(parts)
 
 
+_NARRATIVE_KIND_LABELS: dict[str, str] = {
+    "conclusion_reversal": "结论反转候选",
+    "result_invalidation_candidate": "结果失效候选",
+    "result_invalidation": "结果失效候选",
+    "qualifier_change_candidate": "限定条件变化候选",
+    "qualifier_change": "限定条件变化候选",
+    "hypothesis_change_candidate": "假设/研究问题调整候选",
+    "hypothesis_change": "假设/研究问题调整候选",
+    "text_changed": "文字变化候选",
+}
+
+
+def _narrative_candidates_brief(
+    candidates: Sequence[Mapping[str, Any]], *, limit: int = 2
+) -> str:
+    bits: list[str] = []
+    for candidate in candidates[:limit]:
+        if not isinstance(candidate, Mapping):
+            continue
+        kind = str(candidate.get("kind") or "text_changed")
+        label = _NARRATIVE_KIND_LABELS.get(kind, kind)
+        before = _short_text(str(candidate.get("before") or ""), 60)
+        after = _short_text(str(candidate.get("after") or ""), 60)
+        if before and after:
+            bits.append(f"{label}（“{before}” → “{after}”）")
+        else:
+            bits.append(label)
+    if len(candidates) > limit:
+        bits.append(f"等 {len(candidates)} 项")
+    return "；".join(bits)
+
+
+def _structured_claims_brief(
+    changes: Sequence[Mapping[str, Any]], *, limit: int = 2
+) -> str:
+    bits: list[str] = []
+    for change in changes[:limit]:
+        if not isinstance(change, Mapping):
+            continue
+        claim_id = str(change.get("claim_id") or change.get("id") or "claim")
+        before = str(change.get("before_status") or "")
+        after = str(change.get("after_status") or "")
+        if before or after:
+            bits.append(f"{claim_id} 状态 {before or '—'} → {after or '—'}")
+        elif change.get("change") == "statement_changed":
+            bits.append(f"{claim_id} 表述发生变化")
+        else:
+            bits.append(f"{claim_id} 发生变化")
+    if len(changes) > limit:
+        bits.append(f"等 {len(changes)} 项")
+    return "；".join(bits) or "结构化主张记录发生变化"
+
+
+def _structured_questions_brief(
+    records: Sequence[Mapping[str, Any]], *, limit: int = 2
+) -> str:
+    bits: list[str] = []
+    for record in records[:limit]:
+        if not isinstance(record, Mapping):
+            continue
+        question_id = str(record.get("question_id") or record.get("id") or "question")
+        added = record.get("added_notes") or record.get("added_unresolved_notes") or []
+        bits.append(
+            f"{question_id} 仍为 open，新增 {len(added)} 条未解决记录"
+            if added
+            else f"{question_id} 仍为 open"
+        )
+    if len(records) > limit:
+        bits.append(f"等 {len(records)} 项")
+    return "；".join(bits) or "结构化研究问题记录发生变化"
+
+
 def _method_transition_text(method_changes: Sequence[Mapping[str, Any]]) -> str:
     parts: list[str] = []
     for change in method_changes[:2]:
@@ -4539,12 +5465,7 @@ def _method_transition_text(method_changes: Sequence[Mapping[str, Any]]) -> str:
 def _numeric_headline_change(changes: Sequence[Mapping[str, Any]]) -> str:
     if not changes:
         return ""
-    first = changes[0]
-    return (
-        f"{first.get('row_key', '')} 的 {first.get('field', '')} "
-        f"{first.get('before_text') or _number_text(first.get('before'))} → "
-        f"{first.get('after_text') or _number_text(first.get('after'))}"
-    )
+    return _change_text(changes[0])
 
 
 def _is_sample_change(change: Mapping[str, Any]) -> bool:
@@ -4668,6 +5589,7 @@ def _uncertainty_brief(
     lifecycle_events: Sequence[Mapping[str, Any]] = (),
     lifecycle_unresolved: Sequence[Mapping[str, Any]] = (),
     model_changes: Sequence[Mapping[str, Any]] = (),
+    narrative_changes: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[str, list[str]]:
     """Return a one-line round-specific caveat and short supporting details."""
     row_order = any(
@@ -4677,6 +5599,11 @@ def _uncertainty_brief(
         str(event.get("type") or "") == "indeterminate"
         for event in lifecycle_events
         if isinstance(event, Mapping)
+    )
+    comparison_incomplete = any(
+        isinstance(item, Mapping)
+        and str(item.get("status") or "") == "comparison_incomplete"
+        for item in lifecycle_unresolved
     )
     if not view_available:
         summary = "历史视图不可用，未做前后比较；当前快照不能证明历史值。"
@@ -4703,6 +5630,8 @@ def _uncertainty_brief(
         summary = "尚无执行记录；按行序匹配可能错配，结果变化不能证明由代码生成。"
     elif indeterminate:
         summary = "存在无法判断的结果生命周期项；保留原文，未按修改或删除处理。"
+    elif comparison_incomplete:
+        summary = "结果表比较未完成（表头/列无法对齐）；不能判断数值是否变化。"
     elif event_type == "replication_change":
         summary = "尚无执行记录；重复/模拟次数只是设置调整，结果字段未变。"
     elif event_type == "documentation_change" and limitation_changed:
@@ -4712,6 +5641,10 @@ def _uncertainty_brief(
         )
     elif event_type == "conclusion_change_candidate":
         summary = "尚无执行记录；检测到结论变化候选，需核对原文。"
+    elif event_type == "narrative_change_candidate":
+        summary = (
+            "检测到研究文字变化候选（前后文对照）；语义未核验，需核对原文。"
+        )
     elif audit_conclusion_used:
         summary = "尚无执行记录；结论变化来自审计措辞（模型解读），未经文件核验。"
     elif event_type in ("conclusion_change", "question_or_hypothesis_change"):
@@ -4749,12 +5682,30 @@ def _uncertainty_brief(
         add("部分数值变化按行序匹配（无唯一非数值键），若行序变化可能错配。")
     if indeterminate:
         add("存在无法判断的结果生命周期项（例如数值变为非数值文本）；未按删除或修改处理。")
-    if lifecycle_unresolved:
+    if comparison_incomplete:
+        add(
+            "存在比较未完成项：表头涉及列增删或重复列名，无法可靠按列名对齐；"
+            "未做逐行数值比较。"
+        )
+    if any(
+        isinstance(item, Mapping)
+        and str(item.get("status") or "") in ("material_unavailable", "parse_error")
+        for item in lifecycle_unresolved
+    ):
         add("存在材料不可用或解析失败项；详见结果生命周期与数据限制。")
     if model_changes:
         add(
             "模型定义、别名与训练/预测调用来自 Python AST 静态分析（execution.confirmed=False）；"
             "不能证明代码已执行或结果由当前模型生成。"
+        )
+    if narrative_changes and event_type in {
+        "narrative_change_candidate",
+        "documentation_change",
+        "unknown",
+    }:
+        add(
+            "研究文字变化候选基于词形、否定/反义、限定范围与数值线索，"
+            "只提供前后文对照，不裁决结论真伪或研究质量；请核对原文。"
         )
     for note in table_notes:
         add(str(note))
@@ -4817,6 +5768,14 @@ def _headline_and_narrative(
     lifecycle_result_events: Sequence[Mapping[str, Any]] = (),
     restored_files: Sequence[Mapping[str, Any]] = (),
     model_changes: Sequence[Mapping[str, Any]] = (),
+    comparison_incomplete: bool = False,
+    json_result_events: Sequence[Mapping[str, Any]] = (),
+    markdown_table_changes: Sequence[Mapping[str, Any]] = (),
+    structured_claim_changes: Sequence[Mapping[str, Any]] = (),
+    structured_question_records: Sequence[Mapping[str, Any]] = (),
+    structured_question_changes: Sequence[Mapping[str, Any]] = (),
+    parameter_changes: Sequence[Mapping[str, Any]] = (),
+    narrative_changes: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[str, list[str]]:
     sentences: list[str] = []
     lifecycle_text = _lifecycle_brief(lifecycle_events)
@@ -4825,6 +5784,22 @@ def _headline_and_narrative(
     has_lifecycle_result = bool(lifecycle_result_events)
     has_model_changes = bool(model_changes)
     model_text = _model_events_brief(model_changes)
+    structured_numeric_events = [
+        event
+        for event in list(json_result_events) + list(markdown_table_changes)
+        if isinstance(event, Mapping)
+        and str(event.get("type") or "")
+        in {"numeric_modified", "numeric_added", "numeric_removed", "numeric_from_empty"}
+        and str(event.get("field") or "")
+    ]
+    structured_numeric_text = _lifecycle_brief(structured_numeric_events)
+    has_structured_claim_changes = bool(structured_claim_changes)
+    has_structured_questions = bool(structured_question_records)
+    narrative_high_signal = any(
+        isinstance(item, Mapping)
+        and str(item.get("kind") or "text_changed") != "text_changed"
+        for item in narrative_changes
+    )
     new_table_paths = {
         str(table.get("path") or "")
         for table in new_tables
@@ -4935,7 +5910,15 @@ def _headline_and_narrative(
         else:
             spec_text = _spec_summary(specification_changes)
             headline = f"第 {round_id} 轮：分析设定调整（{spec_text}）"
-            sentences.append(f"本轮代码中的分析设定发生变化：{spec_text}。")
+            protocol_only = bool(specification_changes) and all(
+                str(item.get("source") or "") == "protocol_parameter"
+                for item in specification_changes
+                if isinstance(item, Mapping)
+            )
+            sentences.append(
+                ("本轮协议/配置中的分析设定发生变化：" if protocol_only else "本轮代码中的分析设定发生变化：")
+                + f"{spec_text}。"
+            )
             if table_changes:
                 sentences.append(
                     f"结果表同时有 {len(table_changes)} 处数值变化，例如 {_change_text(_sort_table_changes(table_changes)[0])}。"
@@ -4973,11 +5956,64 @@ def _headline_and_narrative(
                     "方法集合本身未变，变化来自回归/分析设定；是否为实质改进需人工判断。"
                 )
     elif event_type == "result_change":
-        ordered = _sort_table_changes(result_changes)
+        ordered_table = _sort_table_changes(result_changes)
+        table_lifecycle_numeric = [
+            event
+            for event in lifecycle_events
+            if isinstance(event, Mapping)
+            and str(event.get("source") or "") == "matched_cell"
+            and str(event.get("type") or "")
+            in {"numeric_removed", "numeric_from_empty", "numeric_added"}
+        ]
+        ordered_structured = sorted(
+            structured_numeric_events,
+            key=lambda item: (
+                str(item.get("path") or ""),
+                str(item.get("field") or ""),
+                str(item.get("row_key") or ""),
+            ),
+        )
+        ordered = list(ordered_table) + table_lifecycle_numeric + ordered_structured
+        grouped_numeric: dict[tuple[Any, ...], dict[str, Any]] = {}
+        for item in ordered:
+            if not isinstance(item, Mapping):
+                continue
+            source_kind = str(item.get("source") or "table_change")
+            field = str(item.get("field") or "")
+            row_key = str(item.get("row_key") or "")
+            metric = _canonical_link_metric(field, row_key, source_kind)
+            before_state = _linkage_state(item.get("before"), item.get("before_state"))
+            after_state = _linkage_state(item.get("after"), item.get("after_state"))
+            signature = (
+                metric,
+                before_state,
+                after_state,
+                _number_text(item.get("before")) if item.get("before") is not None else "",
+                _number_text(item.get("after")) if item.get("after") is not None else "",
+            )
+            entry = grouped_numeric.setdefault(
+                signature,
+                {"item": item, "paths": [], "count": 0},
+            )
+            path = str(item.get("path") or "")
+            if path and path not in entry["paths"]:
+                entry["paths"].append(path)
+            entry["count"] += 1
+        display_groups = list(grouped_numeric.values())
+        ordered = [entry["item"] for entry in display_groups]
+        total_numeric = len(display_groups)
+        has_table_numeric = bool(result_changes) or bool(table_lifecycle_numeric)
+        source_label = (
+            "结果表/结构化结果"
+            if has_table_numeric and structured_numeric_events
+            else "结构化结果"
+            if structured_numeric_events
+            else "结果表"
+        )
         lifecycle_only = not ordered and not new_tables and has_lifecycle_result
-        if new_tables and result_changes:
+        if new_tables and total_numeric:
             headline = (
-                f"第 {round_id} 轮：结果变化（数值 {len(result_changes)} 项、"
+                f"第 {round_id} 轮：结果变化（数值 {total_numeric} 项、"
                 f"新增结果表 {len(new_tables)} 个）"
             )
         elif new_tables:
@@ -4992,14 +6028,20 @@ def _headline_and_narrative(
         elif lifecycle_only:
             headline = f"第 {round_id} 轮：结果生命周期变化（{lifecycle_text}）"
         else:
-            headline = f"第 {round_id} 轮：结果数值变化 {len(result_changes)} 项"
+            headline = f"第 {round_id} 轮：结果数值变化 {total_numeric} 项"
             if ordered:
                 headline += f"，{_numeric_headline_change(ordered[:1])}"
         if ordered:
-            examples = "；".join(_change_text(item) for item in ordered[:2])
+            examples_parts: list[str] = []
+            for entry in display_groups[:2]:
+                text = _change_text(entry["item"])
+                if len(entry["paths"]) > 1:
+                    text += f"（同一变化出现在 {len(entry['paths'])} 个文件）"
+                examples_parts.append(text)
+            examples = "；".join(examples_parts)
             sentences.append(
-                f"结果表出现 {len(result_changes)} 处数值变化：{examples}"
-                + (" 等。" if len(result_changes) > 2 else "。")
+                f"{source_label}出现 {total_numeric} 处数值变化：{examples}"
+                + (" 等。" if total_numeric > 2 else "。")
             )
         if new_tables:
             sentences.append(
@@ -5035,8 +6077,22 @@ def _headline_and_narrative(
         if notes_changed:
             sentences.append(f"笔记/论文新增文字，例如{_inline_quote(first_note, 90)}。")
     elif event_type == "conclusion_change":
-        headline = f"第 {round_id} 轮：结论文字调整"
-        if notes_changed and text_state.get("conclusion_text"):
+        headline = (
+            f"第 {round_id} 轮：结构化主张变化"
+            if has_structured_claim_changes and not notes_changed
+            else f"第 {round_id} 轮：结论文字调整"
+        )
+        if has_structured_claim_changes:
+            sentences.append(
+                "结构化主张记录发生变化："
+                + _structured_claims_brief(structured_claim_changes)
+                + "（来自 claims 文件，非模型解读）。"
+            )
+            if notes_changed:
+                sentences.append(
+                    f"论文/笔记同时新增 {len(notes_changed)} 行，例如{_inline_quote(first_note, 100)}。"
+                )
+        elif notes_changed and text_state.get("conclusion_text"):
             sentences.append(
                 f"论文/笔记的结论文字有调整，新增 {len(notes_changed)} 行，例如{_inline_quote(first_note, 100)}。"
             )
@@ -5046,6 +6102,12 @@ def _headline_and_narrative(
             ):
                 sentences.append(
                     "文字中出现撤回、不再支持或修正此前结论等表述；此处按结论文字调整记录，语义仍建议核对原文。"
+                )
+            if narrative_high_signal:
+                sentences.append(
+                    "研究文字变化候选（前后文对照）："
+                    + _narrative_candidates_brief(narrative_changes, limit=1)
+                    + "；仅为词形/否定/反义/限定线索，需核对原文。"
                 )
         elif audit_conclusion_mention:
             sentences.append(
@@ -5087,7 +6149,18 @@ def _headline_and_narrative(
             sentences.append("同时，" + "，".join(other_changes) + "。")
     elif event_type == "question_or_hypothesis_change":
         headline = f"第 {round_id} 轮：研究问题或假设表述调整"
-        if notes_changed:
+        if has_structured_questions:
+            headline = f"第 {round_id} 轮：结构化研究问题持续/更新"
+            sentences.append(
+                "结构化研究问题记录："
+                + _structured_questions_brief(structured_question_records)
+                + "（持续候选，需核对原文）。"
+            )
+            if notes_changed:
+                sentences.append(
+                    f"论文/笔记同时新增 {len(notes_changed)} 行，例如{_inline_quote(first_note, 100)}。"
+                )
+        elif notes_changed:
             sentences.append(
                 f"研究问题/假设相关文字或标题有变化，新增 {len(notes_changed)} 行，例如{_inline_quote(first_note, 100)}。"
             )
@@ -5219,17 +6292,18 @@ def _headline_and_narrative(
             sentences.append("观测记录显示有代码文件触碰，但视图内容未变。")
     elif event_type == "mixed":
         components: list[str] = []
+        numeric_total = len(result_changes) + len(structured_numeric_events)
         if methods_changed or method_changes:
             components.append(f"方法 {method_text}")
         elif specification_changes:
             components.append("分析设定调整")
-        if result_changes:
-            components.append(f"结果数值变化 {len(result_changes)} 项")
+        if numeric_total:
+            components.append(f"结果数值变化 {numeric_total} 项")
         if new_tables:
             components.append(f"新增结果表 {len(new_tables)} 个")
         if has_model_changes:
             components.append(f"模型变化（{model_text}）")
-        if not result_changes and not new_tables and has_lifecycle_result:
+        if not numeric_total and not new_tables and has_lifecycle_result:
             components.append(f"结果生命周期变化（{lifecycle_result_text}）")
         elif any(
             str(event.get("type") or "") == "indeterminate"
@@ -5245,6 +6319,14 @@ def _headline_and_narrative(
             components.append("结论文字调整")
         elif text_state.get("conclusion_candidate"):
             components.append("结论变化候选（需核对）")
+        if has_structured_claim_changes:
+            components.append("结构化主张变化")
+        if has_structured_questions:
+            components.append("结构化研究问题持续")
+        if parameter_changes:
+            components.append("协议/配置参数调整")
+        if narrative_high_signal:
+            components.append("研究文字变化候选（需核对）")
         headline = f"第 {round_id} 轮：多项变化（{'；'.join(components[:3])}）"
         sentences.append("本轮同时出现多项实质变化：" + "；".join(components) + "。")
         details: list[str] = []
@@ -5271,8 +6353,45 @@ def _headline_and_narrative(
                 + (f"、{_change_text(ordered[1])}" if len(ordered) > 1 else "")
                 + "。"
             )
-        elif has_lifecycle and not new_tables:
+        if has_lifecycle and not new_tables:
             details.append(f"结果生命周期：{lifecycle_text}。")
+        if structured_numeric_events:
+            details.append(
+                "结构化结果数值变化："
+                + "；".join(
+                    _change_text(event)
+                    for event in structured_numeric_events[:2]
+                )
+                + "。"
+            )
+        if has_structured_claim_changes:
+            details.append(
+                "结构化主张："
+                + _structured_claims_brief(structured_claim_changes)
+                + "。"
+            )
+        if has_structured_questions:
+            details.append(
+                "结构化研究问题："
+                + _structured_questions_brief(structured_question_records)
+                + "。"
+            )
+        if parameter_changes:
+            details.append(
+                "协议/配置参数："
+                + "；".join(
+                    f"{item.get('parameter')} {item.get('before_text')} → {item.get('after_text')}"
+                    for item in parameter_changes[:2]
+                    if isinstance(item, Mapping)
+                )
+                + "。"
+            )
+        if narrative_high_signal:
+            details.append(
+                "研究文字变化候选："
+                + _narrative_candidates_brief(narrative_changes)
+                + "。"
+            )
         if new_tables:
             details.append(
                 "新增结果表：" + _new_tables_summary_text(new_tables) + "。"
@@ -5312,6 +6431,15 @@ def _headline_and_narrative(
                 )
             else:
                 sentences.append("当前视图中未识别到预设方法；事件类型记为未知。")
+        elif comparison_incomplete:
+            headline = f"第 {round_id} 轮：结果表比较未完成（表头/列无法对齐）"
+            sentences.append(
+                "本轮结果表表头发生变化，涉及列增删或重复列名，无法可靠地按列名对齐；"
+                "未做逐行数值比较。"
+            )
+            sentences.append(
+                "数值是否变化暂不能判断；已记录列增删/结构事件，详见结果生命周期与不确定性列表。"
+            )
         elif (
             table_notes
             and not table_changes
@@ -5369,6 +6497,24 @@ def _headline_and_narrative(
         sentences.append(
             f"文件字节级恢复候选：{restored_bits}；仅表示内容与更早轮次一致，"
             "不代表执行、结论或研究方案语义已恢复。"
+        )
+    if (
+        narrative_high_signal
+        and event_type
+        in {
+            "narrative_change_candidate",
+            "documentation_change",
+            "unknown",
+        }
+        and not any(
+            "研究文字变化" in sentence or "文字变化候选" in sentence
+            for sentence in sentences
+        )
+    ):
+        sentences.append(
+            "研究文字变化候选："
+            + _narrative_candidates_brief(narrative_changes)
+            + "；需核对原文。"
         )
     return headline, _finalize_narrative(sentences)
 
@@ -6547,6 +7693,255 @@ def _question_persistence_spans(
 # Public builder
 
 
+_GENERIC_LINK_VALUE_FIELDS = frozenset(
+    {"value", "values", "estimate", "estimates", "score", "metric_value", "result", "val"}
+)
+
+
+def _row_key_metric_label(row_key: str) -> str:
+    values = re.findall(r"(?:^|;\s*)[^=;]+=([^;]+)", row_key or "")
+    if values:
+        label = values[-1].strip()
+        if label and not label.isdigit():
+            return label
+    if row_key and not row_key.startswith("row=") and "=" not in row_key:
+        return row_key.strip()
+    return ""
+
+
+def _canonical_link_metric(field: str, row_key: str, source: str) -> str:
+    field = str(field or "").strip()
+    row_key = str(row_key or "")
+    if source == "json_result":
+        # Cross-file metric names are relative to the JSON ``metrics``
+        # container, so nested keys keep their dotted remainder rather than
+        # being collapsed to the last segment.
+        if field.startswith("metrics."):
+            return field[len("metrics.") :]
+        return field
+    if field.casefold() in _GENERIC_LINK_VALUE_FIELDS:
+        label = _row_key_metric_label(row_key)
+        if label:
+            return label
+    return field
+
+
+def _finite_link_value(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
+
+
+def _linkage_state(value: Any, state: Any) -> str:
+    normalized = str(state or "").strip().casefold()
+    if normalized == "numeric":
+        return "numeric" if _finite_link_value(value) else "non_numeric"
+    if normalized in {"empty", "missing", "absent"}:
+        return "missing"
+    if normalized == "non_numeric":
+        return "non_numeric"
+    if _finite_link_value(value):
+        return "numeric"
+    if value is None:
+        return "missing"
+    if isinstance(value, str) and not value.strip():
+        return "missing"
+    return "non_numeric"
+
+
+def _structured_link_observations(
+    all_numeric_changes: Sequence[Mapping[str, Any]],
+    rounds_out: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build canonical observations for cross-file/state linking."""
+
+    observations: list[dict[str, Any]] = []
+    for wrapper in all_numeric_changes:
+        change = wrapper.get("change") if isinstance(wrapper, Mapping) else None
+        if not isinstance(change, Mapping) or _is_replication_change(change):
+            continue
+        field = str(change.get("field") or "")
+        row_key = str(change.get("row_key") or "")
+        path = str(change.get("path") or "")
+        if not field or not path:
+            continue
+        if not _finite_link_value(change.get("before")) or not _finite_link_value(
+            change.get("after")
+        ):
+            continue
+        metric = _canonical_link_metric(field, row_key, "table_change")
+        observations.append(
+            {
+                "round_id": str(
+                    change.get("round_id") or wrapper.get("round_id") or ""
+                ),
+                "previous_round_id": change.get("previous_round_id"),
+                "path": path,
+                "row_key": row_key,
+                "field": metric,
+                "metric": metric,
+                "original_field": field,
+                "format": _ext(path) or "table",
+                "source": "table_change",
+                "before": change.get("before"),
+                "after": change.get("after"),
+                "before_text": str(change.get("before_text") or ""),
+                "after_text": str(change.get("after_text") or ""),
+                "before_state": "numeric",
+                "after_state": "numeric",
+                "locator": str(change.get("locator") or ""),
+                "before_locator": str(change.get("before_locator") or ""),
+                "matching": str(change.get("matching") or ""),
+                "key_columns": list(change.get("key_columns") or []),
+                "certainty": "candidate_row_order"
+                if change.get("matching") == "row_order"
+                else "observed",
+            }
+        )
+    for round_item in rounds_out:
+        if not isinstance(round_item, Mapping):
+            continue
+        rid = str(round_item.get("id") or "")
+        previous = round_item.get("previous_round_id")
+        lifecycle = (
+            round_item.get("result_lifecycle")
+            if isinstance(round_item.get("result_lifecycle"), Mapping)
+            else {}
+        )
+        for event in lifecycle.get("events") or []:
+            if not isinstance(event, Mapping):
+                continue
+            if str(event.get("source") or "") != "matched_cell":
+                continue
+            event_type = str(event.get("type") or "")
+            if event_type not in {
+                "numeric_added",
+                "numeric_removed",
+                "numeric_from_empty",
+            }:
+                continue
+            field = str(event.get("field") or "")
+            path = str(event.get("path") or "")
+            row_key = str(event.get("row_key") or "")
+            if not field or not path:
+                continue
+            before_state = _linkage_state(
+                event.get("before"), event.get("before_state")
+            )
+            after_state = _linkage_state(
+                event.get("after"), event.get("after_state")
+            )
+            if before_state != "numeric" and after_state != "numeric":
+                continue
+            metric = _canonical_link_metric(field, row_key, "table_lifecycle")
+            observations.append(
+                {
+                    "round_id": rid,
+                    "previous_round_id": event.get("previous_round_id")
+                    or previous
+                    or "",
+                    "path": path,
+                    "row_key": row_key,
+                    "field": metric,
+                    "metric": metric,
+                    "original_field": field,
+                    "format": _ext(path) or "table",
+                    "source": "table_lifecycle",
+                    "before": event.get("before")
+                    if before_state == "numeric"
+                    else None,
+                    "after": event.get("after")
+                    if after_state == "numeric"
+                    else None,
+                    "before_text": str(event.get("before_text") or ""),
+                    "after_text": str(event.get("after_text") or ""),
+                    "before_state": before_state,
+                    "after_state": after_state,
+                    "locator": str(event.get("locator") or ""),
+                    "before_locator": str(event.get("before_locator") or ""),
+                    "matching": str(event.get("matching") or ""),
+                    "key_columns": list(event.get("key_columns") or []),
+                    "certainty": str(event.get("certainty") or "observed"),
+                }
+            )
+        for key, source in (
+            ("json_result_changes", "json_result"),
+            ("markdown_table_changes", "markdown_table"),
+        ):
+            for event in round_item.get(key) or []:
+                if not isinstance(event, Mapping):
+                    continue
+                event_type = str(event.get("type") or "")
+                if event_type not in {
+                    "numeric_added",
+                    "numeric_modified",
+                    "numeric_removed",
+                    "numeric_from_empty",
+                }:
+                    continue
+                field = str(event.get("field") or "")
+                path = str(event.get("path") or "")
+                row_key = str(event.get("row_key") or "")
+                if not field or not path:
+                    continue
+                before_state = _linkage_state(
+                    event.get("before"), event.get("before_state")
+                )
+                after_state = _linkage_state(
+                    event.get("after"), event.get("after_state")
+                )
+                if before_state != "numeric" and after_state != "numeric":
+                    continue
+                metric = _canonical_link_metric(field, row_key, source)
+                observations.append(
+                    {
+                        "round_id": rid,
+                        "previous_round_id": event.get("previous_round_id")
+                        or previous
+                        or "",
+                        "path": path,
+                        "row_key": row_key,
+                        "field": metric,
+                        "metric": metric,
+                        "original_field": field,
+                        "format": "markdown"
+                        if source == "markdown_table"
+                        else "json",
+                        "source": source,
+                        "before": event.get("before")
+                        if before_state == "numeric"
+                        else None,
+                        "after": event.get("after")
+                        if after_state == "numeric"
+                        else None,
+                        "before_text": str(event.get("before_text") or ""),
+                        "after_text": str(event.get("after_text") or ""),
+                        "before_state": before_state,
+                        "after_state": after_state,
+                        "locator": str(event.get("locator") or ""),
+                        "before_locator": str(event.get("before_locator") or ""),
+                        "matching": str(event.get("matching") or ""),
+                        "key_columns": list(event.get("key_columns") or []),
+                        "certainty": str(event.get("certainty") or "candidate"),
+                        "pointer": str(event.get("pointer") or ""),
+                        "table_index": event.get("table_index"),
+                    }
+                )
+    observations.sort(
+        key=lambda item: (
+            str(item.get("round_id") or ""),
+            str(item.get("path") or ""),
+            str(item.get("metric") or ""),
+            str(item.get("row_key") or ""),
+            str(item.get("original_field") or ""),
+            str(item.get("locator") or ""),
+        )
+    )
+    return observations
+
+
 def build_round_history(
     *,
     audit: Any,
@@ -6804,6 +8199,7 @@ def build_round_history(
     spec_scans: dict[str, dict[str, Any]] = {}
     round_states: dict[str, dict[str, Any]] = {}
     question_states: dict[str, dict[str, Any]] = {}
+    structured_states: dict[str, dict[tuple[str, str, str], dict[str, Any]]] = {}
     for rid, view in views.items():
         method_scans[rid] = _scan_code_methods(view, rid, limitations)
         spec_scans[rid] = _scan_code_specifications(view, rid, limitations)
@@ -6817,6 +8213,9 @@ def build_round_history(
         )
         round_states[rid] = state
         question_states[rid] = _extract_question_state(view, rid, limitations)
+        structured_states[rid] = _extract_structured_result_values(
+            view, rid, limitations
+        )
     view_hashes: dict[str, dict[str, str]] = {
         rid: {
             path: str(item.get("sha256") or "")
@@ -7105,6 +8504,24 @@ def build_round_history(
         lifecycle_events: list[dict[str, Any]] = []
         lifecycle_unresolved: list[dict[str, Any]] = []
         lifecycle_tables: list[dict[str, Any]] = []
+        json_result_changes: list[dict[str, Any]] = []
+        json_result_unresolved: list[dict[str, Any]] = []
+        new_json_results: list[dict[str, Any]] = []
+        deleted_json_results: list[dict[str, Any]] = []
+        json_result_notes: list[str] = []
+        markdown_table_changes: list[dict[str, Any]] = []
+        markdown_table_unresolved: list[dict[str, Any]] = []
+        claims_changes: list[dict[str, Any]] = []
+        claims_added: list[Any] = []
+        claims_removed: list[Any] = []
+        structured_questions: list[dict[str, Any]] = []
+        question_changes: list[dict[str, Any]] = []
+        questions_resolved: list[Any] = []
+        questions_opened: list[Any] = []
+        parameter_changes: list[dict[str, Any]] = []
+        parameter_added: list[dict[str, Any]] = []
+        parameter_removed: list[dict[str, Any]] = []
+        structured_unresolved: list[dict[str, Any]] = []
         lifecycle_status = "baseline" if is_first else "not_compared"
         if comparison == "compared" and previous_view is not None and current_view is not None:
             table_result = _compare_tables_for_round(
@@ -7162,6 +8579,160 @@ def build_round_history(
                         "columns_after": int(table.get("columns") or 0),
                     }
                 )
+            json_result = _compare_json_results_for_round(
+                previous_view,
+                current_view,
+                previous_round_id=previous_round_id or "",
+                current_round_id=rid,
+                limitations=limitations,
+            )
+            json_result_changes = [
+                dict(item)
+                for item in (json_result.get("events") or [])
+                if isinstance(item, Mapping)
+            ]
+            json_result_unresolved = [
+                dict(item)
+                for item in (json_result.get("unresolved") or [])
+                if isinstance(item, Mapping)
+            ]
+            new_json_results = [
+                dict(item)
+                for item in (json_result.get("new_results") or [])
+                if isinstance(item, Mapping)
+            ]
+            deleted_json_results = [
+                dict(item)
+                for item in (json_result.get("deleted_results") or [])
+                if isinstance(item, Mapping)
+            ]
+            json_result_notes = [
+                str(item) for item in (json_result.get("notes") or []) if str(item).strip()
+            ]
+            lifecycle_events.extend(json_result_changes)
+            lifecycle_unresolved.extend(json_result_unresolved)
+            lifecycle_tables.extend(
+                dict(item)
+                for item in (json_result.get("tables") or [])
+                if isinstance(item, Mapping)
+            )
+            tables_compared += int(json_result.get("tables_compared") or 0)
+            table_notes.extend(json_result_notes)
+            markdown_result = _compare_markdown_tables_for_round(
+                previous_view,
+                current_view,
+                previous_round_id=previous_round_id or "",
+                current_round_id=rid,
+                limitations=limitations,
+            )
+            markdown_table_changes = [
+                dict(item)
+                for item in (markdown_result.get("events") or [])
+                if isinstance(item, Mapping)
+            ]
+            markdown_table_unresolved = [
+                dict(item)
+                for item in (markdown_result.get("unresolved") or [])
+                if isinstance(item, Mapping)
+            ]
+            lifecycle_events.extend(markdown_table_changes)
+            lifecycle_unresolved.extend(markdown_table_unresolved)
+            lifecycle_tables.extend(
+                dict(item)
+                for item in (markdown_result.get("tables") or [])
+                if isinstance(item, Mapping)
+            )
+            tables_compared += int(markdown_result.get("tables_compared") or 0)
+            table_notes.extend(
+                str(item) for item in (markdown_result.get("notes") or []) if str(item).strip()
+            )
+            structured_result = _compare_structured_records_for_round(
+                previous_view,
+                current_view,
+                previous_round_id=previous_round_id or "",
+                current_round_id=rid,
+                limitations=limitations,
+                restored_paths=[
+                    str(item.get("path") or "") for item in restored_files
+                ],
+            )
+            claims_changes = [
+                dict(item)
+                for item in (structured_result.get("claims_changes") or [])
+                if isinstance(item, Mapping)
+            ]
+            claims_added = list(structured_result.get("claims_added") or [])
+            claims_removed = list(structured_result.get("claims_removed") or [])
+            structured_questions = [
+                dict(item)
+                for item in (structured_result.get("structured_questions") or [])
+                if isinstance(item, Mapping)
+            ]
+            question_changes = [
+                dict(item)
+                for item in (structured_result.get("question_changes") or [])
+                if isinstance(item, Mapping)
+            ]
+            questions_resolved = list(
+                structured_result.get("questions_resolved") or []
+            )
+            questions_opened = list(structured_result.get("questions_opened") or [])
+            parameter_changes = [
+                dict(item)
+                for item in (structured_result.get("parameter_changes") or [])
+                if isinstance(item, Mapping)
+            ]
+            parameter_added = [
+                dict(item)
+                for item in (structured_result.get("parameter_added") or [])
+                if isinstance(item, Mapping)
+            ]
+            parameter_removed = [
+                dict(item)
+                for item in (structured_result.get("parameter_removed") or [])
+                if isinstance(item, Mapping)
+            ]
+            structured_unresolved = [
+                dict(item)
+                for item in (structured_result.get("unresolved") or [])
+                if isinstance(item, Mapping)
+            ]
+
+            def _add_parameter_spec(
+                item: Mapping[str, Any], *, added: bool = False, removed: bool = False
+            ) -> None:
+                parameter = str(
+                    item.get("parameter")
+                    or item.get("key")
+                    or item.get("field")
+                    or ""
+                )
+                after_text = str(item.get("after_text") or item.get("after") or "")
+                before_text = str(item.get("before_text") or item.get("before") or "")
+                if added:
+                    before_text = before_text or "（无）"
+                if removed:
+                    after_text = after_text or "（无）"
+                specification_changes.append(
+                    {
+                        "path": str(item.get("path") or ""),
+                        "kind": "numeric_parameter",
+                        "field": parameter,
+                        "parameter": parameter,
+                        "before": before_text,
+                        "after": after_text,
+                        "before_locator": str(item.get("before_locator") or item.get("locator") or ""),
+                        "after_locator": str(item.get("locator") or ""),
+                        "source": "protocol_parameter",
+                    }
+                )
+
+            for item in parameter_changes:
+                _add_parameter_spec(item)
+            for item in parameter_added:
+                _add_parameter_spec(item, added=True)
+            for item in parameter_removed:
+                _add_parameter_spec(item, removed=True)
             problem_statuses = {
                 str(item.get("status") or "")
                 for item in lifecycle_tables
@@ -7175,6 +8746,7 @@ def build_round_history(
                 "parse_error",
                 "material_unavailable",
                 "file_deleted_unparsed",
+                "comparison_incomplete",
             }
             if not lifecycle_tables:
                 lifecycle_status = "no_tables"
@@ -7233,6 +8805,8 @@ def build_round_history(
         text_limitation = False
         text_conclusion_candidates: list[dict[str, Any]] = []
         text_conclusion_candidate = False
+        narrative_changes: list[dict[str, Any]] = []
+        narrative_high_signal = False
         if comparison == "compared" and previous_view is not None and current_view is not None:
             text_result = _extract_text_changes(
                 previous_view,
@@ -7252,6 +8826,12 @@ def build_round_history(
             text_conclusion_candidate = bool(
                 text_result.get("conclusion_candidate")
             )
+            narrative_changes = [
+                dict(item)
+                for item in (text_result.get("narrative_changes") or [])
+                if isinstance(item, Mapping)
+            ]
+            narrative_high_signal = bool(text_result.get("narrative_high_signal"))
         elif is_first and view_available and current_view is not None:
             notes_changed, _ = _extract_initial_notes(current_view, rid, limitations)
 
@@ -7333,6 +8913,24 @@ def build_round_history(
             for event in lifecycle_numeric_events
             if event.get("source") == "matched_cell"
         ]
+        json_numeric_events = [
+            event
+            for event in json_result_changes
+            if str(event.get("type") or "")
+            in {
+                "numeric_added",
+                "numeric_modified",
+                "numeric_removed",
+                "numeric_from_empty",
+                "historical_result_restored",
+            }
+            and str(event.get("source") or "") == "json_result"
+        ]
+        markdown_numeric_events = [
+            event
+            for event in markdown_table_changes
+            if str(event.get("type") or "") == "numeric_modified"
+        ]
         lifecycle_result_events = [
             event
             for event in lifecycle_events
@@ -7355,7 +8953,12 @@ def build_round_history(
             or lifecycle_replication_events
         )
         method_signal = methods_changed or specification_changed
-        numeric_changed = bool(table_changes) or bool(lifecycle_cell_numeric_events)
+        numeric_changed = (
+            bool(table_changes)
+            or bool(lifecycle_cell_numeric_events)
+            or bool(json_numeric_events)
+            or bool(markdown_numeric_events)
+        )
         sample_changed = bool(sample_changes) or bool(lifecycle_sample_events)
         result_changed = (
             bool(result_changes)
@@ -7386,6 +8989,20 @@ def build_round_history(
             documentation_changed = bool(
                 notes_changed or headings_changed or doc_files_touched
             )
+            structured_claim_changed = bool(claims_changes)
+            structured_question_changed = bool(structured_questions)
+            parameter_changed = bool(
+                parameter_changes or parameter_added or parameter_removed
+            )
+            narrative_candidate = (
+                narrative_high_signal
+                and not (
+                    conclusion_changed
+                    or conclusion_candidate
+                    or question_changed
+                    or limitation_changed
+                )
+            )
             substantive: list[str] = []
             if method_signal:
                 substantive.append("method_change")
@@ -7395,12 +9012,14 @@ def build_round_history(
                 substantive.append("result_change")
             if sample_changed:
                 substantive.append("sample_change")
-            if question_changed:
+            if question_changed or structured_question_changed:
                 substantive.append("question_or_hypothesis_change")
-            if conclusion_changed:
+            if conclusion_changed or structured_claim_changed:
                 substantive.append("conclusion_change")
             elif conclusion_candidate:
                 substantive.append("conclusion_change_candidate")
+            if narrative_candidate and not substantive:
+                substantive.append("narrative_change_candidate")
             if len(substantive) >= 2:
                 event_type = "mixed"
                 event_basis = ["multiple_substantive_changes"]
@@ -7416,6 +9035,12 @@ def build_round_history(
                     event_basis.append("new_result_table")
                 if replication_changed:
                     event_basis.append("replication_setting_change")
+                if structured_claim_changed:
+                    event_basis.append("structured_claims")
+                if structured_question_changed:
+                    event_basis.append("structured_questions")
+                if parameter_changed:
+                    event_basis.append("protocol_parameters")
             elif len(substantive) == 1:
                 event_type = substantive[0]
                 event_basis = [event_type]
@@ -7435,6 +9060,18 @@ def build_round_history(
                     event_basis.append("replication_setting_change")
                 if event_type == "conclusion_change_candidate":
                     event_basis.append("conclusion_prose_candidate")
+                if event_type == "narrative_change_candidate":
+                    event_basis.append("narrative_candidate")
+                if structured_claim_changed:
+                    event_basis.append("structured_claims")
+                if structured_question_changed:
+                    event_basis.append("structured_questions")
+                if parameter_changed:
+                    event_basis.append("protocol_parameters")
+                if json_result_changes:
+                    event_basis.append("json_results")
+                if markdown_table_changes:
+                    event_basis.append("markdown_tables")
             elif replication_changed:
                 event_type = "replication_change"
                 event_basis = ["replication_setting_change"]
@@ -7488,6 +9125,19 @@ def build_round_history(
             event_basis = list(event_basis)
             if "model_static_analysis" not in event_basis:
                 event_basis.append("model_static_analysis")
+        for basis_name, present in (
+            ("json_results", bool(json_result_changes)),
+            ("markdown_tables", bool(markdown_table_changes)),
+            ("protocol_parameters", bool(parameter_changes or parameter_added or parameter_removed)),
+        ):
+            if present and not is_first:
+                event_basis = list(event_basis)
+                if basis_name not in event_basis:
+                    event_basis.append(basis_name)
+        if narrative_high_signal and not is_first:
+            event_basis = list(event_basis)
+            if "narrative_candidate" not in event_basis:
+                event_basis.append("narrative_candidate")
         # ----- narrative and headline -------------------------------------
         text_state = {
             "question_changed": question_changed,
@@ -7602,6 +9252,11 @@ def build_round_history(
                     f"{MAX_REPEATED_VALUE_SAMPLES} 项，examples 仅保留前若干项"
                     "（repeated example cap）。",
                 )
+        lifecycle_comparison_incomplete = any(
+            isinstance(item, Mapping)
+            and str(item.get("status") or "") == "comparison_incomplete"
+            for item in lifecycle_unresolved
+        )
         headline, narrative = _headline_and_narrative(
             round_id=rid,
             is_first=is_first,
@@ -7653,6 +9308,14 @@ def build_round_history(
             lifecycle_result_events=lifecycle_result_events,
             restored_files=restored_files,
             model_changes=model_changes,
+            comparison_incomplete=lifecycle_comparison_incomplete,
+            json_result_events=json_result_changes,
+            markdown_table_changes=markdown_table_changes,
+            structured_claim_changes=claims_changes,
+            structured_question_records=structured_questions,
+            structured_question_changes=question_changes,
+            parameter_changes=parameter_changes + parameter_added + parameter_removed,
+            narrative_changes=narrative_changes,
         )
         if rollback_candidate:
             headline = "回退候选：" + headline
@@ -7834,6 +9497,7 @@ def build_round_history(
             lifecycle_events=lifecycle_events,
             lifecycle_unresolved=lifecycle_unresolved,
             model_changes=model_changes,
+            narrative_changes=narrative_changes,
         )
 
         # ----- evidence refs ----------------------------------------------
@@ -7927,6 +9591,54 @@ def build_round_history(
                         "model_event": str(event.get("type") or ""),
                         "model": str(event.get("model") or ""),
                     },
+                )
+        for item in claims_changes:
+            if len(evidence_refs) >= MAX_EVIDENCE_REFS:
+                break
+            path = str(item.get("path") or "")
+            locator = str(item.get("locator") or item.get("previous_locator") or "")
+            if path and locator:
+                add_ref(
+                    path,
+                    locator,
+                    "structured_claim",
+                    {"claim_id": str(item.get("claim_id") or "")},
+                )
+        for item in structured_questions:
+            if len(evidence_refs) >= MAX_EVIDENCE_REFS:
+                break
+            path = str(item.get("path") or "")
+            locator = str(item.get("locator") or item.get("previous_locator") or "")
+            if path and locator:
+                add_ref(
+                    path,
+                    locator,
+                    "structured_question",
+                    {"question_id": str(item.get("question_id") or "")},
+                )
+        for item in parameter_changes + parameter_added + parameter_removed:
+            if len(evidence_refs) >= MAX_EVIDENCE_REFS:
+                break
+            path = str(item.get("path") or "")
+            locator = str(item.get("locator") or item.get("before_locator") or "")
+            if path and locator:
+                add_ref(
+                    path,
+                    locator,
+                    "protocol_parameter",
+                    {"parameter": str(item.get("parameter") or item.get("key") or "")},
+                )
+        for item in narrative_changes[:4]:
+            if len(evidence_refs) >= MAX_EVIDENCE_REFS:
+                break
+            path = str(item.get("path") or "")
+            locator = str(item.get("after_locator") or item.get("before_locator") or "")
+            if path and locator:
+                add_ref(
+                    path,
+                    locator,
+                    "narrative_candidate",
+                    {"kind": str(item.get("kind") or "")},
                 )
 
         lifecycle_pending[rid] = {
@@ -8035,6 +9747,38 @@ def build_round_history(
             "rollback_targets": rollback_targets,
             "repeated_attempts": repeated_attempts,
             "restored_files": restored_files,
+            "json_result_changes": json_result_changes,
+            "json_result_unresolved": json_result_unresolved,
+            "new_json_results": new_json_results,
+            "deleted_json_results": deleted_json_results,
+            "markdown_table_changes": markdown_table_changes,
+            "markdown_table_unresolved": markdown_table_unresolved,
+            "claims_changes": claims_changes,
+            "claims_added": claims_added,
+            "claims_removed": claims_removed,
+            "structured_questions": structured_questions,
+            "question_changes": question_changes,
+            "questions_resolved": questions_resolved,
+            "questions_opened": questions_opened,
+            "parameter_changes": parameter_changes,
+            "parameter_added": parameter_added,
+            "parameter_removed": parameter_removed,
+            "structured_unresolved": structured_unresolved,
+            "narrative_changes": narrative_changes,
+            "narrative_high_signal": bool(narrative_high_signal),
+            "claims_questions": {
+                "claims": {
+                    "changes": claims_changes,
+                    "added_claims": claims_added,
+                    "removed_claims": claims_removed,
+                },
+                "questions": {
+                    "persistent": structured_questions,
+                    "changes": question_changes,
+                    "resolved": questions_resolved,
+                    "opened": questions_opened,
+                },
+            },
             "model_analysis": model_analysis,
             "model_changes": model_changes,
             "model_changed": bool(model_changed),
@@ -8109,10 +9853,11 @@ def build_round_history(
                 path = str(event.get("path") or "")
                 row_key = str(event.get("row_key") or "")
                 after = event.get("after")
+                allow_empty_row_key = str(event.get("source") or "") == "json_result"
                 if (
                     not field
                     or not path
-                    or not row_key
+                    or (not row_key and not allow_empty_row_key)
                     or not isinstance(after, (int, float))
                     or isinstance(after, bool)
                 ):
@@ -8123,17 +9868,17 @@ def build_round_history(
                     earlier_round = rounds_out[earlier_index]
                     earlier_id = str(earlier_round.get("id") or "")
                     earlier_state = round_states.get(earlier_id)
-                    if (
-                        not isinstance(earlier_state, Mapping)
-                        or earlier_state.get("available") is False
-                    ):
-                        continue
                     values = (
                         earlier_state.get("values")
-                        if isinstance(earlier_state.get("values"), Mapping)
+                        if isinstance(earlier_state, Mapping)
+                        and earlier_state.get("available") is not False
+                        and isinstance(earlier_state.get("values"), Mapping)
                         else {}
                     )
                     candidate = values.get((path, row_key, field))
+                    if not isinstance(candidate, Mapping):
+                        structured = structured_states.get(earlier_id) or {}
+                        candidate = structured.get((path, row_key, field))
                     if not isinstance(candidate, Mapping):
                         continue
                     value = candidate.get("value")
@@ -8214,9 +9959,10 @@ def build_round_history(
     )
 
     # --- cross-file related result candidates -----------------------------
-    related_results = group_related_result_changes(
-        [dict(wrapper["change"]) for wrapper in all_numeric_changes]
+    linkage_observations = _structured_link_observations(
+        all_numeric_changes, rounds_out
     )
+    related_results = group_related_result_observations(linkage_observations)
     for round_entry in rounds_out:
         rid = str(round_entry.get("id") or "")
         round_entry["related_result_groups"] = [
@@ -8227,9 +9973,10 @@ def build_round_history(
     if related_results["groups"]:
         _add_limitation(
             limitations,
-            "跨文件关联结果（related_results）只在同一轮、同一指标名且 before/after 数值相同"
-            "（容差 1e-9）且至少涉及两张结果表时成组；相同指标名与相同前后值可能来自独立实验，"
-            "仅作为关联展示候选，未确认同源，未合并或删除 table_changes；"
+            "跨文件关联结果（related_results）只在同一轮、同一指标名且前后状态/数值相同"
+            "（数值容差 1e-9）且至少涉及两个路径时成组；来源可包括 CSV/TSV/XLSX/DTA 表、"
+            "JSON 结果与 Markdown 表格；相同指标名与相同前后值/状态可能来自独立实验，"
+            "仅作为关联展示候选，未确认同源，未合并或删除原始变化记录；"
             "long-format 表中不同行键的同值关联更弱，需人工核对。",
         )
     related_meta = related_results.get("meta") or {}
@@ -8477,7 +10224,7 @@ def build_round_history(
         }
         for item in rounds_out
     ]
-    return {
+    history = {
         "history_version": HISTORY_VERSION,
         "available": available,
         "views_available": bool(views),
@@ -8494,6 +10241,26 @@ def build_round_history(
         "related_results": related_results,
         "restored_files": all_restored_files,
         "model_tracking": model_tracking,
+        "structured_research": {
+            "json_result_events": sum(
+                len(item.get("json_result_changes") or []) for item in rounds_out
+            ),
+            "markdown_table_changes": sum(
+                len(item.get("markdown_table_changes") or []) for item in rounds_out
+            ),
+            "claims_changes": sum(
+                len(item.get("claims_changes") or []) for item in rounds_out
+            ),
+            "structured_questions": sum(
+                len(item.get("structured_questions") or []) for item in rounds_out
+            ),
+            "parameter_changes": sum(
+                len(item.get("parameter_changes") or []) for item in rounds_out
+            ),
+            "narrative_changes": sum(
+                len(item.get("narrative_changes") or []) for item in rounds_out
+            ),
+        },
         "question_persistence": question_spans,
         "question_and_conclusion_changes": question_and_conclusion_changes,
         "evidence_summary": evidence_summary,
@@ -8508,6 +10275,8 @@ def build_round_history(
             "claim_changes_omitted": claim_changes_omitted,
         },
     }
+    history["history_digest"] = build_history_digest(history)
+    return history
 
 
 # ---------------------------------------------------------------------------

@@ -54,9 +54,11 @@ renderer: old observation records and the public offline demo without round view
 keep their previous markup. Unrecognized text is reported as a candidate (for
 example "结论变化候选（需核对原文）") rather than being asserted as unchanged;
 only identical selected views are described as unchanged within that scope.
-v0.0.16 adds result lifecycle, cross-file related results, file restoration
-candidates and the models/calls view to this shared section; the
-[research-history demo](demo/history.html) shows the 11-round v0.0.16 output.
+v0.0.16 added result lifecycle, cross-file related results, file restoration
+candidates and the models/calls view to this shared section; v0.0.17 adds the
+homepage digest, JSON/Markdown result comparison, structured claims/questions and
+protocol/config parameters, and before/after narrative-change candidates. The
+[research-history demo](demo/history.html) shows the 12-round v0.0.17 output.
 
 The report opens with a short reading note about confirmed numeric changes and
 the most recent rounds. Record metadata and statistical definitions are available
@@ -65,16 +67,18 @@ comparison, repetition candidates, explicit-statement changes, and limits remain
 explicit sections. New statement/fact surfaces use bilingual Chinese/English
 labels; the rest of the local report is Chinese-first with some English labels.
 
-![Basic mode report for a synthetic three-round study](assets/basic-report-demo.png)
+![Top of the Basic mode report for the synthetic v0.0.17 research-history demo](assets/basic-report-demo.png)
 
-The screenshot is a top crop from a synthetic project (invented numbers) showing
-the report layout, key matching, and matching warnings. The full synthetic offline
-report at [`demo/index.html`](demo/index.html) also shows the current-working-state
-and since-last-run views. The real public regression numbers are reported below.
+The screenshot is a top crop from the synthetic v0.0.17 demo (invented numbers)
+showing the report header, homepage digest and cross-format evidence links. The
+full synthetic offline report at [`demo/index.html`](demo/index.html) also shows
+the current-working-state and since-last-run views; the 12-round research-history
+demo is at [`demo/history.html`](demo/history.html). The real public regression
+numbers are reported below.
 
 ## Modes and the shared observation layer
 
-v0.0.16 implements the deterministic observation layer and the optional semantic layer:
+v0.0.17 implements the deterministic observation layer and the optional semantic layer:
 
 | Capability | Basic (`monitor --basic`) | Semantic (`monitor --agent/--runner`) |
 |---|:---:|:---:|
@@ -135,7 +139,8 @@ they are identified in `summary.inventory_only_round_ids` and the report's
 limitations.
 
 The research-history output is written separately to `runs/<id>/round-history.json`;
-the v0.0.16 lifecycle, related-result, restoration and model fields are documented
+the v0.0.16 lifecycle, related-result, restoration and model fields plus the
+v0.0.17 JSON/Markdown, structured-record, narrative and digest fields are documented
 under [Research history](monitor.md#research-history-homepage). The observation
 record version remains `0.2`.
 
@@ -211,11 +216,13 @@ changed rows for round 09. The inferred key is shown in the report and stored in
 the record so readers can inspect the alignment assumption; `--table-key` can
 override it.
 
-## Result lifecycle, related results, restoration and Python models
+## Result lifecycle, structured formats, related results, restoration and Python models
 
-v0.0.16 adds four deterministic outputs to the research-history section. They are
-shared with Semantic mode and rendered by `round_history_report.py`; full field
-definitions, caps and caveats are under
+v0.0.16 added result lifecycle, related results, restoration and Python model outputs;
+v0.0.17 adds JSON/Markdown result comparison, structured claims/questions/protocol
+parameters, narrative-change candidates and a homepage digest. They are shared with
+Semantic mode and rendered by `round_history_report.py`; full field definitions, caps
+and caveats are under
 [Research history](monitor.md#research-history-homepage) and
 [Result lifecycle](monitor.md#result-lifecycle).
 
@@ -228,28 +235,32 @@ definitions, caps and caveats are under
   result; a number becoming non-numeric text is `indeterminate`. Missing
   historical views, unreadable files, oversized tables and read-budget limits are
   `material_unavailable`; malformed content is `parse_error`; only an absent row,
-  column or file in an available parsed view is a deletion. A changed header
-  (including a column reorder) records column additions/deletions, if any, and
-  does no row-by-row comparison; a pure reorder produces no column events.
+  column or file in an available parsed view is a deletion. A pure column reorder
+  with unique column names is aligned by name and compared normally
+  (`reordered_compared`). Added/removed/duplicate columns set an explicit
+  `comparison_incomplete` and skip numeric row comparison; if the stable first column
+  survives, a removed row is still reported as `row_deleted`.
   Matched-cell numeric events are per cell; row,
   column and file events carry numeric summaries and are not per-cell events.
   `historical_result_restored` is a candidate based on a value matching an
   earlier non-adjacent round within `1e-9`. Caps: 120 events per round, 240
   top-level events, 6 value samples per event and 24 notes per round.
 - **Cross-file related results** (top-level `related_results`, per-round
-  `related_result_groups`): same-round and same-previous-round changes sharing a
-  field and the same before/after values within `1e-9`, spanning at least two
-  distinct paths. Every source is retained (up to 24 per group); groups are
-  capped at 20 and are candidates only, because equal values may come from
-  independent experiments. `table_changes` is never merged or reduced. Groups
-  whose field is `value`/`values` with differing row keys are flagged
-  `long_format`.
+  `related_result_groups`): same-round changes sharing a canonical metric and the
+  same before/after values within `1e-9`, spanning at least two distinct paths.
+  v0.0.17 sources include JSON results and single-row Markdown tables in addition to
+  CSV/TSV/Excel/DTA tables; JSON metric names keep nested dotted paths. Every source
+  is retained (up to 24 per group); groups are capped at 20 and are candidates only,
+  because equal values may come from independent experiments. `table_changes` is
+  never merged or reduced. Groups whose metric is `value`/`values` with differing row
+  keys are flagged `long_format`.
 - **File restoration candidates** (`rounds[*].restored_files`, top-level
   `restored_files`): files whose bytes match an earlier non-adjacent round and
   differ from the previous round. Code/config files are labelled `code`;
   protocol-style paths are labelled `protocol`; documentation and other
-  restorations are not counted. Capped at 20 files per round. Restoration does
-  not suppress method or model events.
+  restorations are not counted. Capped at 20 files per round. Core restoration
+  candidates do not suppress method or model events; the v0.0.17 held-out adapter
+  applies the evaluation contract's precedence rule separately.
 - **Python models and calls** (per-round `model_analysis` and `model_changes`,
   top-level `model_tracking`): AST static analysis of `.py` source reports
   `model_definition_changed`, `model_replaced`, `model_call_changed`,
@@ -262,15 +273,27 @@ definitions, caps and caveats are under
   (no cross-file, R or dynamic analysis). Caps: 20 files per round (changed
   paths first), 24 events per round, 120 top-level events and 40 entities per
   list.
+- **Structured records and narrative candidates.** `report/claims.json` claim
+  status/statement changes, `notes/questions.json` open-question persistence (a new
+  unresolved note while open on both sides) and protocol/config parameter changes
+  (Markdown backticked/bold bullets, fenced blocks, JSON, TOML, YAML subset) are
+  read structurally. Changed note/paper lines also produce before/after narrative
+  candidates (conclusion reversal, result invalidation, hypothesis/qualifier change)
+  with lexical cues and locators; these are prompts to read the source, not truth
+  judgments. A new homepage digest synthesizes the round's points with evidence
+  links and de-duplicates related groups and repeated numeric changes.
 
 Research-history table comparison uses a different row-key rule from the
 observation layer above: the shortest non-empty prefix of non-numeric columns
 unique on both sides, otherwise row order only when header and row count match
 (marked `candidate_row_order`), otherwise content-multiset row additions and
-deletions without numeric comparison. JSON result objects, Markdown report
-tables, structured claim/question files and protocol parameter files are not
-parsed by the v0.0.16 core extractor; the frozen held-out evaluation measured
-that scope gap ([`heldout-v016.md`](heldout-v016.md)).
+deletions without numeric comparison. v0.0.17 parses nested JSON results under
+`results/`, single-row Markdown result tables under `report/`, and structured
+claim/question/protocol/config files. YAML/XML results, LaTeX tables and R analysis
+code remain outside the core range; the v0.0.17 held-out evaluation reports them
+separately and shows the supported-format versus unfamiliar-format gap
+([`heldout-v017.md`](heldout-v017.md)); the v0.0.16 benchmark is retained
+([`heldout-v016.md`](heldout-v016.md)).
 
 ## Public regression case: round 09 of `sensitivity-for-did`
 

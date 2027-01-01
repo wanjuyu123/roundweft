@@ -223,22 +223,31 @@ When a Basic or Semantic run has per-round views, the report opens with "研究�
 history" before the mechanical/audit-led overview. A deterministic, model-free pass
 compares adjacent historical views and the audit record:
 
+- a **homepage digest** (`history_digest`) synthesized from the underlying round
+  events: related cross-file groups, lifecycle/JSON/Markdown changes, restorations,
+  model changes, structured claims/questions/parameters and narrative candidates,
+  each with an evidence path/locator, candidate boundary and de-duplication
+  (removed values read “became empty/missing; data missing, not deleted”);
 - recent round cards: event label, date/commit, a short narrative, method or
   specification changes, numeric before/after values, newly added result tables, notes
   excerpts, result-lifecycle/related-result/restoration/model indicators when detected,
+  structured claims/questions and parameter changes, narrative candidates,
   earlier-round rollback/repeated-attempt/supersession/question-persistence indicators,
   a concise "尚无法确认" line and evidence links;
 - full timeline, key result changes table, newly added result tables, claim/conclusion
-  evolution, and an evidence-consistency summary;
+  evolution, structured research records (claims/questions/protocol parameters),
+  before/after narrative-change candidates, and an evidence-consistency summary;
 - an earlier-round comparison section ("更早轮次对照：回退、重复尝试、结果替代与问题持续") with tables for
   rollback targets, repeated attempts, chained numeric supersession and persistent
   question/hypothesis spans, each with candidate caveats and evidence locators;
-- a reading-boundary block: method/specification labels come from code text patterns;
-  numeric changes come from parsed table comparisons (CSV/TSV/TAB; XLSX/XLSM first
-  worksheet with cached formula values; Stata DTA 117/118); result lifecycle, related
-  groups, restoration candidates and model events are deterministic candidates
-  (model events are Python-AST-only); natural-language excerpts are candidates; code
-  and result changes do not establish execution or generation.
+- a reading-boundary block: method/specification labels come from code text patterns
+  and structured protocol/config parameters; numeric changes come from parsed table
+  comparisons (CSV/TSV/TAB; XLSX/XLSM first worksheet with cached formula values;
+  Stata DTA 117/118), nested JSON result objects and Markdown result tables; result
+  lifecycle, related groups, restoration candidates, structured records, narrative
+  candidates and model events are deterministic candidates (model events are
+  Python-AST-only; narrative cues are lexical); natural-language excerpts are
+  candidates; code and result changes do not establish execution or generation.
 
 Event states are separate: confirmed changes, confirmed identical selected views (only
 when the view hashes match), conclusion-change candidates, rollback candidates, unknown,
@@ -299,11 +308,29 @@ The v0.0.16 additions are additive too: top-level `result_lifecycle`, `related_r
 [Byte-level restoration candidates](#byte-level-restoration-candidates) and
 [Python model tracking](#python-model-tracking).
 
+The v0.0.17 additions are also additive: per-round `json_result_changes`,
+`json_result_unresolved`, `new_json_results`, `deleted_json_results`,
+`markdown_table_changes`, `markdown_table_unresolved`, `claims_changes`,
+`claims_added`, `claims_removed`, `structured_questions`, `question_changes`,
+`parameter_changes`, `parameter_added`, `parameter_removed`, `narrative_changes`,
+`narrative_high_signal` and `claims_questions`; top-level `structured_research`
+counts and `history_digest`. JSON results are matched by RFC 6901 pointer/dotted
+field; Markdown tables are narrative mirrors and participate only in cross-file
+relation targets. Structured claims/questions and protocol/config parameters are
+read from files, not inferred from prose; narrative candidates carry before/after
+excerpts, line locators and lexical cues. The shared HTML adds “首页要点（由底层事件
+综合）”, “结构化研究记录（claims / questions / protocol）” and “研究文字变化候选
+（前后文对照）”. The README's reading boundary and the validation page state the
+remaining YAML/XML/LaTeX/R and supersession gaps.
+
 Cross-round numeric comparison reads CSV/TSV/TAB (comma/tab separated; UTF-8 with
 optional BOM, UTF-16 with BOM), XLSX/XLSM (first worksheet only; formulas use cached
 values; macros are ignored; a formula cell without a cached value is empty), and Stata
 DTA 117/118 (variable names as the header, observations as rows; missing values become
-empty; value labels and display formats are ignored). Row locators are
+empty; value labels and display formats are ignored). v0.0.17 also reads nested JSON
+result objects under `results/` (the `metrics` container, dotted field names and JSON
+Pointers) and single-row GFM Markdown tables under `report/` (numeric matrix tables
+only; Markdown tables never produce numeric lifecycle events). Row locators are
 `row=<1-based physical line>` for delimited text (header = line 1),
 `row=<1-based physical worksheet row>` for XLSX/XLSM, and
 `row=<1-based observation number>` for DTA. XLSX blank rows skipped by the reader keep
@@ -356,12 +383,18 @@ problem. Only an absent row, column or file in an available and parsed view is r
 as deleted. A numeric cell that becomes empty or `NA` is `numeric_removed` and marked as
 missing data, not as a deleted result.
 
-A changed header — including a pure column reorder — sets `header_changed` and
-`matching="none"` and does no row-by-row numeric comparison. Header names are compared
-as a multiset, so column additions/deletions are recorded and a pure reorder produces no
-column events. Matched-cell numeric events (`numeric_modified`, `numeric_removed`, `numeric_from_empty`, and
-`numeric_added` from a non-numeric cell) are one event per cell. Structural events are
-one event per row, column or file and may carry a companion numeric summary event with
+When the header has the same **unique** column-name set in a different order, previous
+rows are aligned by column name and the normal row/numeric comparison continues
+(`status="reordered_compared"`, `column_order_changed=true`); a pure reorder produces no
+column events. Added, removed or duplicate columns set `status="header_changed"`,
+`matching="none"` and `comparison_incomplete=true`, record column additions/deletions
+and do no row-by-row numeric comparison; an unresolved `comparison_incomplete` record
+is added and the narrative says so explicitly. If the stable first column is unchanged
+while a column is removed, row deletion is still recorded from that first column, but
+the remaining columns are not numerically compared. Matched-cell numeric events
+(`numeric_modified`, `numeric_removed`, `numeric_from_empty`, and `numeric_added` from a
+non-numeric cell) are one event per cell. Structural events are one event per row,
+column or file and may carry a companion numeric summary event with
 `numeric_value_count`, `numeric_fields` and up to six `sample_values`. The two
 granularities are not additive: do not sum a deleted row's summary count and its
 individual cells. Narratives and the HTML table label these structural summaries
@@ -372,7 +405,23 @@ cell becoming empty.
 matches the same `(path, row_key, field)` in an earlier non-adjacent available round
 within `1e-9`, an additional candidate event names the `target_round_id` and
 `target_locator`. Row-order matches are marked `candidate_row_order`; the event does
-not claim that the study design, protocol or conclusion returned.
+not claim that the study design, protocol or conclusion returned. A field transition
+from numeric to a value held in an earlier round is labelled `historical_result_restored`
+by the v0.0.17 held-out contract; `empty → numeric` remains `numeric_from_empty` even if
+the numeric value appeared earlier. Raw JSON/table lifecycle output can retain both the
+historical candidate and the underlying `numeric_modified` for the same field; the
+held-out adapter applies this precedence and the homepage digest de-duplicates them.
+Consumers that count raw events directly should apply the same rule.
+
+JSON result events use `source="json_result"`, `pointer=/metrics/...`, a dotted
+`field="metrics...."` and `format="json_result"`; array elements use their index path.
+Markdown table changes are kept in `markdown_table_changes` and are also mirrored into
+`result_lifecycle.events` with `source="markdown_table"` for report visibility; the
+v0.0.17 held-out scoring contract treats narrative tables as relation sources only,
+not as numeric lifecycle events, so its adapter filters those mirrored events out.
+Data-table row/column deletion events are restricted to `data/` CSV/TSV; row keys are
+the first-column value. A deleted result file is `file_deleted` and is not expanded
+into field-level `numeric_removed` events.
 
 Lifecycle output is capped at 120 events per round and 240 top-level events, with up to
 24 notes per round and 6 value samples per event; per-round events are retained when
@@ -380,24 +429,37 @@ the top level truncates. The HTML section renders the same events and caveats.
 
 ### Cross-file related-result candidates
 
-`related_results` groups numeric `table_changes` entries from the same round and previous
-round when they share the same `field` and the same `before` and `after` values within
-`1e-9`, and the group contains at least two distinct `path` values. A group is a display
-candidate, not a claim that one experiment produced the changes: equal values can come
-from independent analyses. Every input entry is a source; `sources` keeps up to 24 per
-group, while `source_count`, `path_count` and `paths` describe all sources. Entries are
-never merged into or removed from `table_changes`, and `candidate` is always `true`.
-Groups are capped at 20, and truncation is recorded in group fields, `meta` and
-`limitations`.
+`related_results` groups result observations from the same round when they share a
+canonical metric name and the same before/after state and values within `1e-9`, and the
+group contains at least two distinct `path` values. v0.0.17 sources include CSV/TSV
+result tables (and the earlier Excel/DTA parsers), JSON result objects and single-row
+Markdown report tables; metric names strip the JSON `metrics.` container but keep nested
+dotted paths. v0.0.17 observation groups also support numeric→empty/missing
+(`direction="removed"`) and empty/missing→numeric (`direction="added"`) as display
+candidates with before/after state; they are not cross-file numeric-change matches when
+one side is not numeric. The v0.0.17 held-out scoring contract counts only
+`numeric → numeric` groups with the same before/after values as `cross_file_related`,
+and every structured participant also receives its own base numeric event.
 
-Each group carries `group_id`, `round_id`, `previous_round_id`, `field`, `before`/`after`
-and text, `direction`, `paths`, `path_count`, `source_count`, `sources`,
-`sources_truncated`, `sources_omitted`, `candidate`, `basis`, `long_format` and a caveat
-`note`. Per-round `related_result_groups` mirrors the groups for that round; the report
-adds “跨文件关联结果” and shows every retained source with its path, row key and
-locator. When the field is `value`/`values` and the group's row keys differ (as in
-long-format `statistic,value` tables), the group is flagged `long_format=True` and its
-note warns that equal numeric changes in different rows need not be the same metric.
+A group is a display candidate, not a claim that one experiment produced the changes:
+equal values can come from independent analyses. Every input entry is a source;
+`sources` keeps up to 24 per group, while `source_count`, `path_count` and `paths`
+describe all sources. Entries are never merged into or removed from `table_changes`,
+and `candidate` is always `true`. Groups are capped at 20, and truncation is recorded
+in group fields, `meta` and `limitations`.
+
+Each group carries `group_id`, `round_id`, `previous_round_id`, `metric`/`field`,
+`before`/`after` and text, `before_state`/`after_state`, `direction`, `paths`,
+`path_count`, `source_count`, `sources`, `sources_truncated`, `sources_omitted`,
+`candidate`, `basis`, `long_format` and a caveat `note`. Per-round
+`related_result_groups` mirrors the groups for that round; the report adds
+“跨文件关联结果” and shows every retained source with its path, row key and locator.
+For removed/added groups the HTML displays “空值/缺失（数据缺失，不是删除）” for the
+missing side. When the metric is `value`/`values` and the group's row keys differ (as
+in long-format `statistic,value` tables), the group is flagged `long_format=True` and
+its note warns that equal numeric changes in different rows need not be the same
+metric. Related groups are de-duplicated from the per-round key-change list and
+lifecycle summary, but every original event remains in its own field.
 
 ### Byte-level restoration candidates
 
@@ -413,7 +475,10 @@ The list is capped at 20 files per round.
 
 Restoration is byte equality only. It does not establish that the file was executed or
 that methods, conclusions or study plans returned, and it does not suppress method or
-model events for the same round; those remain separate candidates. The report adds
+model events for the same round; those remain separate candidates in the core history.
+The v0.0.17 held-out contract sets a precedence rule (a byte-restored code/config or
+protocol path suppresses method/model/parameter labels on that path for that round);
+the held-out adapter applies that rule when mapping to scored events. The report adds
 “文件恢复候选”.
 
 ### Python model tracking
@@ -455,9 +520,12 @@ The HTML renderer lives in `roundweft/round_history_report.py`;
 `roundweft.round_history.render_round_history_html` remains a compatibility export.
 Extraction is split across `roundweft/round_history.py` (comparison, methods,
 narratives and aggregation), `result_lifecycle.py`, `result_linking.py`,
-`model_tracking.py` and `python_static.py`. Locally generated v0.0.16 Basic and
-Semantic reports both use the shared renderer for the result-lifecycle, related-result,
-file-restoration and models/calls sections.
+`model_tracking.py` and `python_static.py` (v0.0.16), plus `json_results.py`,
+`markdown_tables.py`, `structured_research.py`, `narrative_changes.py` and
+`history_digest.py` (v0.0.17). Locally generated v0.0.17 Basic and Semantic reports
+both use the shared renderer for the homepage digest, structured records, narrative
+candidates, result lifecycle, related results, file restoration and models/calls
+sections.
 
 These fields are deterministic candidates from selected file views. They do not
 establish code execution, which code produced a result, duplicate work, error, a
@@ -469,13 +537,15 @@ are listed with each validation report.
 
 `round-history.json` is saved with each run; Semantic runs also save
 `round-observations.json`. It carries `result_lifecycle`, `related_results`,
-`restored_files` and `model_tracking` alongside the earlier history fields, with
-per-round `model_analysis` and `related_result_groups`. Model audit titles/summaries
-are labelled as model interpretation and secondary to the deterministic facts. Audit
-sections (claims, evolution, verification, protocol, ledger) remain below the
-research-history section. The v0.0.16 held-out evaluation measured this extractor on a
-frozen five-project corpus; see [`heldout-v016.md`](heldout-v016.md) for precision,
-recall, format gaps and reuse rules.
+`restored_files`, `model_tracking`, `structured_research` and `history_digest` alongside
+the earlier history fields, with per-round `model_analysis`, `related_result_groups`,
+JSON/Markdown changes and structured/narrative records. Model audit
+titles/summaries are labelled as model interpretation and secondary to the
+deterministic facts. Audit sections (claims, evolution, verification, protocol, ledger)
+remain below the research-history section. The retained v0.0.16 held-out evaluation
+([`heldout-v016.md`](heldout-v016.md)) and the new v0.0.17 format-stratified evaluation
+([`heldout-v017.md`](heldout-v017.md)) report precision, recall, format gaps and reuse
+rules; r1 corpora are spent and must not be tuned against.
 
 ## Round inference
 

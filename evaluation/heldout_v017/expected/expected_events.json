@@ -1,0 +1,2006 @@
+{
+  "corpus_version": "heldout-v017-r1",
+  "taxonomy_version": "1.1",
+  "projects": [
+    {
+      "project": "mat_battery_screening",
+      "domain": "materials_science",
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "mat_battery_screening-r2-e1",
+              "project": "mat_battery_screening",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.cv_mae"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.cv_mae: 0.118 -> 0.116",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r2-e2",
+              "project": "mat_battery_screening",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.holdout_r2"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_r2: 0.874 -> 0.869",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r2-e3",
+              "project": "mat_battery_screening",
+              "round": 2,
+              "type": "method_changed",
+              "target": {
+                "path": "protocol/screening_protocol.md",
+                "field": "holdout_fraction"
+              },
+              "format": "protocol_md",
+              "format_scope": "supported",
+              "evidence": "lever 'holdout_fraction' changed in protocol/screening_protocol.md",
+              "tags": [
+                "protocol_parameter"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r2-e4",
+              "project": "mat_battery_screening",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "cv_mae",
+                "paths": [
+                  "report/results_table.md",
+                  "results/screening.json"
+                ]
+              },
+              "format": "cross_format_json_markdown",
+              "format_scope": "supported",
+              "evidence": "metric cv_mae: 0.118 -> 0.116 is identical in report/results_table.md, results/screening.json",
+              "tags": [
+                "cross_format",
+                "duplicate_output"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r2-e5",
+              "project": "mat_battery_screening",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "holdout_r2",
+                "paths": [
+                  "report/results_table.md",
+                  "results/screening.json"
+                ]
+              },
+              "format": "cross_format_json_markdown",
+              "format_scope": "supported",
+              "evidence": "metric holdout_r2: 0.874 -> 0.869 is identical in report/results_table.md, results/screening.json",
+              "tags": [
+                "cross_format",
+                "duplicate_output"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "mat_battery_screening-r3-e1",
+              "project": "mat_battery_screening",
+              "round": 3,
+              "type": "numeric_added",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.holdout_mape"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_mape: absent -> 0.061",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r3-e2",
+              "project": "mat_battery_screening",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/summary.csv",
+                "field": "cv_mae"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "cv_mae: 0.118 -> 0.109",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r3-e3",
+              "project": "mat_battery_screening",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/summary.csv",
+                "field": "holdout_r2"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "holdout_r2: 0.874 -> 0.881",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r3-e4",
+              "project": "mat_battery_screening",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.cv_mae"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.cv_mae: 0.116 -> 0.109",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r3-e5",
+              "project": "mat_battery_screening",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.holdout_r2"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_r2: 0.869 -> 0.881",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r3-e6",
+              "project": "mat_battery_screening",
+              "round": 3,
+              "type": "model_definition_changed",
+              "target": {
+                "path": "src/screening_model.py",
+                "model": "RandomForestRegressor"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "primary estimator class RandomForestRegressor definition changed in src/screening_model.py",
+              "tags": [
+                "hyperparameter"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "control",
+          "control_kind": "format_only",
+          "expected_events": []
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "mat_battery_screening-r5-e1",
+              "project": "mat_battery_screening",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/summary.csv",
+                "field": "cv_mae"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "cv_mae: 0.109 -> 0.101 (columns reordered; values aligned by column name)",
+              "tags": [
+                "column_order_swapped"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r5-e2",
+              "project": "mat_battery_screening",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.cv_mae"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.cv_mae: 0.109 -> 0.101",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r5-e3",
+              "project": "mat_battery_screening",
+              "round": 5,
+              "type": "method_changed",
+              "target": {
+                "path": "protocol/screening_protocol.md",
+                "field": "fault_tolerance_ev"
+              },
+              "format": "protocol_md",
+              "format_scope": "supported",
+              "evidence": "lever 'fault_tolerance_ev' changed in protocol/screening_protocol.md",
+              "tags": [
+                "protocol_parameter"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r5-e4",
+              "project": "mat_battery_screening",
+              "round": 5,
+              "type": "model_replaced",
+              "target": {
+                "path": "src/screening_model.py",
+                "model": "ExtraTreesRegressor"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "primary estimator replaced by ExtraTreesRegressor in src/screening_model.py",
+              "tags": [
+                "alias",
+                "reassignment",
+                "indirect_reference"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r5-e5",
+              "project": "mat_battery_screening",
+              "round": 5,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "cv_mae",
+                "paths": [
+                  "results/screening.json",
+                  "results/summary.csv"
+                ]
+              },
+              "format": "cross_format_csv_json",
+              "format_scope": "supported",
+              "evidence": "metric cv_mae: 0.109 -> 0.101 is identical in results/screening.json, results/summary.csv",
+              "tags": [
+                "cross_format",
+                "duplicate_output",
+                "column_order_swapped"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r5-e6",
+              "project": "mat_battery_screening",
+              "round": 5,
+              "type": "result_superseded",
+              "target": {
+                "path": "results/legacy_screen.json",
+                "field": "metrics.rank_correlation"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "status for metrics.rank_correlation changes to 'superseded' while the reported value 0.61 is retained",
+              "tags": [
+                "status_marker"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "mat_battery_screening-r6-e1",
+              "project": "mat_battery_screening",
+              "round": 6,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.cv_mae"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.cv_mae: 0.101 -> 0.096",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r6-e2",
+              "project": "mat_battery_screening",
+              "round": 6,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.holdout_r2"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_r2: 0.881 -> empty",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r6-e3",
+              "project": "mat_battery_screening",
+              "round": 6,
+              "type": "method_changed",
+              "target": {
+                "path": "config/screening.yaml",
+                "field": "cv_folds"
+              },
+              "format": "config_yaml",
+              "format_scope": "supported",
+              "evidence": "lever 'cv_folds' changed in config/screening.yaml",
+              "tags": [
+                "config_parameter"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r6-e4",
+              "project": "mat_battery_screening",
+              "round": 6,
+              "type": "model_call_changed",
+              "target": {
+                "path": "src/screening_model.py",
+                "call": "fit",
+                "model": "Ridge"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "fit call now invokes Ridge in src/screening_model.py",
+              "tags": [
+                "alias",
+                "reassignment",
+                "indirect_reference"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "mat_battery_screening-r7-e1",
+              "project": "mat_battery_screening",
+              "round": 7,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.holdout_r2"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_r2: empty -> 0.881",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r7-e2",
+              "project": "mat_battery_screening",
+              "round": 7,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.cv_mae"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.cv_mae: 0.096 -> 0.109 (same value held in round 3)",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r7-e3",
+              "project": "mat_battery_screening",
+              "round": 7,
+              "type": "rollback_candidate",
+              "target": {
+                "path": "src/screening_model.py"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "src/screening_model.py is byte-identical to its round 3 version and differs from the previous round",
+              "tags": [
+                "byte_restore"
+              ]
+            },
+            {
+              "event_id": "mat_battery_screening-r7-e4",
+              "project": "mat_battery_screening",
+              "round": 7,
+              "type": "protocol_restored",
+              "target": {
+                "path": "protocol/screening_protocol.md"
+              },
+              "format": "protocol_md",
+              "format_scope": "supported",
+              "evidence": "protocol/screening_protocol.md is byte-identical to its round 1 version and differs from the previous round",
+              "tags": [
+                "byte_restore"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 8,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "mat_battery_screening-r8-e1",
+              "project": "mat_battery_screening",
+              "round": 8,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/screening.json",
+                "field": "metrics.cv_mae"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.cv_mae: 0.109 -> 0.113",
+              "tags": []
+            },
+            {
+              "event_id": "mat_battery_screening-r8-e2",
+              "project": "mat_battery_screening",
+              "round": 8,
+              "type": "model_call_changed",
+              "target": {
+                "path": "src/screening_model.py",
+                "call": "predict",
+                "model": "Ridge"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "predict call now invokes Ridge in src/screening_model.py",
+              "tags": [
+                "alias",
+                "reassignment",
+                "indirect_reference"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "hydro_watershed_balance",
+      "domain": "hydrology",
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "hydro_watershed_balance-r2-e1",
+              "project": "hydro_watershed_balance",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.validation_nse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.validation_nse: 0.72 -> 0.745",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r2-e2",
+              "project": "hydro_watershed_balance",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/balance_summary.tsv",
+                "field": "validation_nse"
+              },
+              "format": "tsv",
+              "format_scope": "supported",
+              "evidence": "validation_nse: 0.72 -> 0.745",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r2-e3",
+              "project": "hydro_watershed_balance",
+              "round": 2,
+              "type": "method_changed",
+              "target": {
+                "path": "config/balance.toml",
+                "field": "snow_correction"
+              },
+              "format": "config_toml",
+              "format_scope": "supported",
+              "evidence": "lever 'snow_correction' changed in config/balance.toml",
+              "tags": [
+                "config_parameter"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r2-e4",
+              "project": "hydro_watershed_balance",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "validation_nse",
+                "paths": [
+                  "report/balance_table.md",
+                  "results/balance.json",
+                  "results/balance_summary.tsv"
+                ]
+              },
+              "format": "cross_format_json_markdown_tsv",
+              "format_scope": "supported",
+              "evidence": "metric validation_nse: 0.72 -> 0.745 is identical in report/balance_table.md, results/balance.json, results/balance_summary.tsv",
+              "tags": [
+                "cross_format",
+                "multi_file"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "hydro_watershed_balance-r3-e1",
+              "project": "hydro_watershed_balance",
+              "round": 3,
+              "type": "numeric_added",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.baseflow_bias"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.baseflow_bias: absent -> 0.032",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r3-e2",
+              "project": "hydro_watershed_balance",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.lowflow_rmse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.lowflow_rmse: 0.91 -> 0.885",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r3-e3",
+              "project": "hydro_watershed_balance",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.peak_rmse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.peak_rmse: 0.84 -> 0.81",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r3-e4",
+              "project": "hydro_watershed_balance",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "protocol/hydrology_protocol.md",
+                "field": "flow_quantile"
+              },
+              "format": "protocol_md",
+              "format_scope": "supported",
+              "evidence": "lever 'flow_quantile' changed in protocol/hydrology_protocol.md",
+              "tags": [
+                "protocol_parameter"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r3-e5",
+              "project": "hydro_watershed_balance",
+              "round": 3,
+              "type": "question_persistent",
+              "target": {
+                "question": "Q1"
+              },
+              "format": "questions_json",
+              "format_scope": "supported",
+              "evidence": "question Q1 was open in the previous round, remains open, and adds note: 'Spring melt residuals remain high after the snowfall term is applied.'",
+              "tags": [
+                "unresolved"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "hydro_watershed_balance-r4-e1",
+              "project": "hydro_watershed_balance",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.lowflow_rmse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.lowflow_rmse: 0.885 -> 0.879",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r4-e2",
+              "project": "hydro_watershed_balance",
+              "round": 4,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.peak_rmse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.peak_rmse: 0.81 -> empty",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r4-e3",
+              "project": "hydro_watershed_balance",
+              "round": 4,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.holdout_nse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_nse: 0.68 -> empty",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r4-e4",
+              "project": "hydro_watershed_balance",
+              "round": 4,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/catchments.tsv",
+                "row_key": "HZ-07"
+              },
+              "format": "tsv",
+              "format_scope": "supported",
+              "evidence": "row key 'HZ-07' is removed from data/catchments.tsv",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r4-e5",
+              "project": "hydro_watershed_balance",
+              "round": 4,
+              "type": "column_deleted",
+              "target": {
+                "path": "data/catchments.tsv",
+                "column": "land_use_class"
+              },
+              "format": "tsv",
+              "format_scope": "supported",
+              "evidence": "column 'land_use_class' is removed from data/catchments.tsv",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r4-e6",
+              "project": "hydro_watershed_balance",
+              "round": 4,
+              "type": "method_changed",
+              "target": {
+                "path": "config/balance.toml",
+                "field": "soil_lag_days"
+              },
+              "format": "config_toml",
+              "format_scope": "supported",
+              "evidence": "lever 'soil_lag_days' changed in config/balance.toml",
+              "tags": [
+                "config_parameter"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "hydro_watershed_balance-r5-e1",
+              "project": "hydro_watershed_balance",
+              "round": 5,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.peak_rmse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.peak_rmse: empty -> 0.8",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r5-e2",
+              "project": "hydro_watershed_balance",
+              "round": 5,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.holdout_nse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.holdout_nse: empty -> 0.688",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r5-e3",
+              "project": "hydro_watershed_balance",
+              "round": 5,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/balance.json",
+                "field": "metrics.diagnostics.lowflow_rmse"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.diagnostics.lowflow_rmse: 0.879 -> 0.91 (same value held in round 1)",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "hydro_watershed_balance-r5-e4",
+              "project": "hydro_watershed_balance",
+              "round": 5,
+              "type": "question_persistent",
+              "target": {
+                "question": "Q2"
+              },
+              "format": "questions_json",
+              "format_scope": "supported",
+              "evidence": "question Q2 was open in the previous round, remains open, and adds note: 'Low-flow metrics are still dominated by two gauges.'",
+              "tags": [
+                "unresolved"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "hydro_watershed_balance-r6-e1",
+              "project": "hydro_watershed_balance",
+              "round": 6,
+              "type": "file_deleted",
+              "target": {
+                "path": "results/legacy_balance.json"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "results/legacy_balance.json is present in the previous snapshot but absent from this snapshot",
+              "tags": []
+            },
+            {
+              "event_id": "hydro_watershed_balance-r6-e2",
+              "project": "hydro_watershed_balance",
+              "round": 6,
+              "type": "rollback_candidate",
+              "target": {
+                "path": "config/balance.toml"
+              },
+              "format": "config_toml",
+              "format_scope": "supported",
+              "evidence": "config/balance.toml is byte-identical to its round 1 version and differs from the previous round",
+              "tags": [
+                "byte_restore"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "control",
+          "control_kind": "no_change",
+          "expected_events": []
+        }
+      ]
+    },
+    {
+      "project": "robo_slam_calibration",
+      "domain": "robotics",
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "robo_slam_calibration-r2-e1",
+              "project": "robo_slam_calibration",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/calibration.csv",
+                "field": "ate_rmse"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "ate_rmse: 0.412 -> 0.385",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r2-e2",
+              "project": "robo_slam_calibration",
+              "round": 2,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/loop_candidates.csv",
+                "row_key": "LC-014"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "row key 'LC-014' is removed from data/loop_candidates.csv",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r2-e3",
+              "project": "robo_slam_calibration",
+              "round": 2,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/loop_candidates.csv",
+                "row_key": "LC-019"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "row key 'LC-019' is removed from data/loop_candidates.csv",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r2-e4",
+              "project": "robo_slam_calibration",
+              "round": 2,
+              "type": "method_changed",
+              "target": {
+                "path": "src/slam_pipeline.py",
+                "field": "SUBMAP_WINDOW_BASE"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "lever 'SUBMAP_WINDOW_BASE' changed in src/slam_pipeline.py",
+              "tags": [
+                "indirect_reference"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "robo_slam_calibration-r3-e1",
+              "project": "robo_slam_calibration",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/calibration.csv",
+                "field": "ate_rmse"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "ate_rmse: 0.385 -> 0.361",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r3-e2",
+              "project": "robo_slam_calibration",
+              "round": 3,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/calibration.csv",
+                "field": "loop_precision"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "loop_precision: 0.863 -> empty",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r3-e3",
+              "project": "robo_slam_calibration",
+              "round": 3,
+              "type": "file_deleted",
+              "target": {
+                "path": "src/legacy_pose_graph.py"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "src/legacy_pose_graph.py is present in the previous snapshot but absent from this snapshot",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r3-e4",
+              "project": "robo_slam_calibration",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "config/slam.yaml",
+                "field": "max_correspondence_dist"
+              },
+              "format": "config_yaml",
+              "format_scope": "supported",
+              "evidence": "lever 'max_correspondence_dist' changed in config/slam.yaml",
+              "tags": [
+                "config_parameter"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "robo_slam_calibration-r4-e1",
+              "project": "robo_slam_calibration",
+              "round": 4,
+              "type": "column_deleted",
+              "target": {
+                "path": "data/loop_candidates.csv",
+                "column": "descriptor"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "column 'descriptor' is removed from data/loop_candidates.csv",
+              "tags": []
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "robo_slam_calibration-r5-e1",
+              "project": "robo_slam_calibration",
+              "round": 5,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/calibration.csv",
+                "field": "loop_precision"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "loop_precision: empty -> 0.874",
+              "tags": []
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "control",
+          "control_kind": "seed_or_rerun_only",
+          "expected_events": []
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "robo_slam_calibration-r7-e1",
+              "project": "robo_slam_calibration",
+              "round": 7,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/calibration.csv",
+                "field": "ate_rmse"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "ate_rmse: 0.361 -> 0.385 (same value held in round 2)",
+              "tags": []
+            },
+            {
+              "event_id": "robo_slam_calibration-r7-e2",
+              "project": "robo_slam_calibration",
+              "round": 7,
+              "type": "rollback_candidate",
+              "target": {
+                "path": "config/slam.yaml"
+              },
+              "format": "config_yaml",
+              "format_scope": "supported",
+              "evidence": "config/slam.yaml is byte-identical to its round 1 version and differs from the previous round",
+              "tags": [
+                "byte_restore"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "astro_transit_vetting",
+      "domain": "astronomy",
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r2-e1",
+              "project": "astro_transit_vetting",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.precision"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.precision: 0.912 -> 0.925",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r2-e2",
+              "project": "astro_transit_vetting",
+              "round": 2,
+              "type": "method_changed",
+              "target": {
+                "path": "protocol/vetting_protocol.md",
+                "field": "detrend_window_hours"
+              },
+              "format": "protocol_md",
+              "format_scope": "supported",
+              "evidence": "lever 'detrend_window_hours' changed in protocol/vetting_protocol.md",
+              "tags": [
+                "protocol_parameter"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r2-e3",
+              "project": "astro_transit_vetting",
+              "round": 2,
+              "type": "model_definition_changed",
+              "target": {
+                "path": "src/vetting_model.py",
+                "model": "ExtraTreesClassifier"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "primary estimator class ExtraTreesClassifier definition changed in src/vetting_model.py",
+              "tags": [
+                "hyperparameter"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r2-e4",
+              "project": "astro_transit_vetting",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "precision",
+                "paths": [
+                  "report/vetting_table.md",
+                  "results/vetting.json"
+                ]
+              },
+              "format": "cross_format_json_markdown",
+              "format_scope": "supported",
+              "evidence": "metric precision: 0.912 -> 0.925 is identical in report/vetting_table.md, results/vetting.json",
+              "tags": [
+                "cross_format",
+                "duplicate_output"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r3-e1",
+              "project": "astro_transit_vetting",
+              "round": 3,
+              "type": "numeric_added",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.calibration.reliability_slope"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.calibration.reliability_slope: absent -> 1.04",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r3-e2",
+              "project": "astro_transit_vetting",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "config/vetting.json",
+                "field": "min_transit_count"
+              },
+              "format": "config_json",
+              "format_scope": "supported",
+              "evidence": "lever 'min_transit_count' changed in config/vetting.json",
+              "tags": [
+                "config_parameter"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r3-e3",
+              "project": "astro_transit_vetting",
+              "round": 3,
+              "type": "question_persistent",
+              "target": {
+                "question": "Q1"
+              },
+              "format": "questions_json",
+              "format_scope": "supported",
+              "evidence": "question Q1 was open in the previous round, remains open, and adds note: 'Gap events remain unmatched after the odd-even check.'",
+              "tags": [
+                "unresolved"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r4-e1",
+              "project": "astro_transit_vetting",
+              "round": 4,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.recall"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.recall: 0.884 -> empty",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r4-e2",
+              "project": "astro_transit_vetting",
+              "round": 4,
+              "type": "conclusion_changed",
+              "target": {
+                "path": "report/claims.json",
+                "claim": "C1"
+              },
+              "format": "claims_json",
+              "format_scope": "supported",
+              "evidence": "claim C1: status 'supported' -> 'retracted'",
+              "tags": [
+                "retraction"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r4-e3",
+              "project": "astro_transit_vetting",
+              "round": 4,
+              "type": "conclusion_changed",
+              "target": {
+                "path": "report/claims.json",
+                "claim": "C2"
+              },
+              "format": "claims_json",
+              "format_scope": "supported",
+              "evidence": "claim C2: substantive statement changed",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r4-e4",
+              "project": "astro_transit_vetting",
+              "round": 4,
+              "type": "question_persistent",
+              "target": {
+                "question": "Q2"
+              },
+              "format": "questions_json",
+              "format_scope": "supported",
+              "evidence": "question Q2 was open in the previous round, remains open, and adds note: 'Control sample shows a mild offset trend.'",
+              "tags": [
+                "unresolved"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r5-e1",
+              "project": "astro_transit_vetting",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.calibration.brier"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.calibration.brier: 0.062 -> 0.071",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r5-e2",
+              "project": "astro_transit_vetting",
+              "round": 5,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.recall"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.recall: empty -> 0.861",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r5-e3",
+              "project": "astro_transit_vetting",
+              "round": 5,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/candidates.csv",
+                "row_key": "TIC-1081"
+              },
+              "format": "csv",
+              "format_scope": "supported",
+              "evidence": "row key 'TIC-1081' is removed from data/candidates.csv",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r5-e4",
+              "project": "astro_transit_vetting",
+              "round": 5,
+              "type": "model_replaced",
+              "target": {
+                "path": "src/vetting_model.py",
+                "model": "RandomForestClassifier"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "primary estimator replaced by RandomForestClassifier in src/vetting_model.py",
+              "tags": [
+                "alias",
+                "reassignment"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r6-e1",
+              "project": "astro_transit_vetting",
+              "round": 6,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.recall"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.recall: 0.861 -> 0.872",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r6-e2",
+              "project": "astro_transit_vetting",
+              "round": 6,
+              "type": "model_call_changed",
+              "target": {
+                "path": "src/vetting_model.py",
+                "call": "predict",
+                "model": "GradientBoostingClassifier"
+              },
+              "format": "python",
+              "format_scope": "supported",
+              "evidence": "predict call now invokes GradientBoostingClassifier in src/vetting_model.py",
+              "tags": [
+                "alias",
+                "reassignment",
+                "indirect_reference"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r6-e3",
+              "project": "astro_transit_vetting",
+              "round": 6,
+              "type": "conclusion_changed",
+              "target": {
+                "path": "report/claims.json",
+                "claim": "C3"
+              },
+              "format": "claims_json",
+              "format_scope": "supported",
+              "evidence": "claim C3: status 'open' -> 'supported'",
+              "tags": []
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r7-e1",
+              "project": "astro_transit_vetting",
+              "round": 7,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/vetting.json",
+                "field": "metrics.recall"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "metrics.recall: 0.872 -> 0.884 (same value held in round 1)",
+              "tags": []
+            },
+            {
+              "event_id": "astro_transit_vetting-r7-e2",
+              "project": "astro_transit_vetting",
+              "round": 7,
+              "type": "protocol_restored",
+              "target": {
+                "path": "protocol/vetting_protocol.md"
+              },
+              "format": "protocol_md",
+              "format_scope": "supported",
+              "evidence": "protocol/vetting_protocol.md is byte-identical to its round 1 version and differs from the previous round",
+              "tags": [
+                "byte_restore"
+              ]
+            },
+            {
+              "event_id": "astro_transit_vetting-r7-e3",
+              "project": "astro_transit_vetting",
+              "round": 7,
+              "type": "question_persistent",
+              "target": {
+                "question": "Q3"
+              },
+              "format": "questions_json",
+              "format_scope": "supported",
+              "evidence": "question Q3 was open in the previous round, remains open, and adds note: 'Residual alarms persist after the crowding cut.'",
+              "tags": [
+                "unresolved"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 8,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "astro_transit_vetting-r8-e1",
+              "project": "astro_transit_vetting",
+              "round": 8,
+              "type": "file_deleted",
+              "target": {
+                "path": "results/legacy_vetting.json"
+              },
+              "format": "json_nested",
+              "format_scope": "supported",
+              "evidence": "results/legacy_vetting.json is present in the previous snapshot but absent from this snapshot",
+              "tags": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "lingo_diachronic_drift",
+      "domain": "computational_linguistics",
+      "format_track": "unfamiliar",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "lingo_diachronic_drift-r2-e1",
+              "project": "lingo_diachronic_drift",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/drift_metrics.yaml",
+                "field": "metrics.cv_rmse"
+              },
+              "format": "yaml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.cv_rmse: 0.184 -> 0.172",
+              "tags": []
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r2-e2",
+              "project": "lingo_diachronic_drift",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/drift_metrics.yaml",
+                "field": "metrics.holdout.r2"
+              },
+              "format": "yaml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.holdout.r2: 0.712 -> 0.731",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r2-e3",
+              "project": "lingo_diachronic_drift",
+              "round": 2,
+              "type": "model_definition_changed",
+              "target": {
+                "path": "analysis/drift_model.R",
+                "model": "randomForest"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "primary estimator class randomForest definition changed in analysis/drift_model.R",
+              "tags": [
+                "alias",
+                "hyperparameter"
+              ]
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r2-e4",
+              "project": "lingo_diachronic_drift",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "cv_rmse",
+                "paths": [
+                  "report/drift_table.tex",
+                  "results/drift_metrics.yaml"
+                ]
+              },
+              "format": "cross_format_latex_yaml",
+              "format_scope": "unfamiliar",
+              "evidence": "metric cv_rmse: 0.184 -> 0.172 is identical in report/drift_table.tex, results/drift_metrics.yaml",
+              "tags": [
+                "cross_format",
+                "duplicate_output"
+              ]
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r2-e5",
+              "project": "lingo_diachronic_drift",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "holdout.r2",
+                "paths": [
+                  "report/drift_table.tex",
+                  "results/drift_metrics.yaml"
+                ]
+              },
+              "format": "cross_format_latex_yaml",
+              "format_scope": "unfamiliar",
+              "evidence": "metric holdout.r2: 0.712 -> 0.731 is identical in report/drift_table.tex, results/drift_metrics.yaml",
+              "tags": [
+                "cross_format",
+                "duplicate_output"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "lingo_diachronic_drift-r3-e1",
+              "project": "lingo_diachronic_drift",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/drift_metrics.yaml",
+                "field": "metrics.holdout.mae"
+              },
+              "format": "yaml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.holdout.mae: 0.196 -> 0.203",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r3-e2",
+              "project": "lingo_diachronic_drift",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/drift_model.R",
+                "field": "window_base"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "lever 'window_base' changed in analysis/drift_model.R",
+              "tags": [
+                "indirect_reference"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "control",
+          "control_kind": "docs_only",
+          "expected_events": []
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "lingo_diachronic_drift-r5-e1",
+              "project": "lingo_diachronic_drift",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/drift_metrics.yaml",
+                "field": "metrics.cv_rmse"
+              },
+              "format": "yaml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.cv_rmse: 0.172 -> 0.166",
+              "tags": []
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r5-e2",
+              "project": "lingo_diachronic_drift",
+              "round": 5,
+              "type": "file_deleted",
+              "target": {
+                "path": "analysis/old_normalizer.R"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "analysis/old_normalizer.R is present in the previous snapshot but absent from this snapshot",
+              "tags": []
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r5-e3",
+              "project": "lingo_diachronic_drift",
+              "round": 5,
+              "type": "model_replaced",
+              "target": {
+                "path": "analysis/drift_model.R",
+                "model": "ranger"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "primary estimator replaced by ranger in analysis/drift_model.R",
+              "tags": [
+                "alias",
+                "reassignment"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "lingo_diachronic_drift-r6-e1",
+              "project": "lingo_diachronic_drift",
+              "round": 6,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/drift_metrics.yaml",
+                "field": "metrics.holdout.r2"
+              },
+              "format": "yaml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.holdout.r2: 0.731 -> 0.739",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r6-e2",
+              "project": "lingo_diachronic_drift",
+              "round": 6,
+              "type": "model_call_changed",
+              "target": {
+                "path": "analysis/drift_model.R",
+                "call": "predict",
+                "model": "lm"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "predict call now invokes lm in analysis/drift_model.R",
+              "tags": [
+                "alias",
+                "reassignment",
+                "indirect_reference"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "lingo_diachronic_drift-r7-e1",
+              "project": "lingo_diachronic_drift",
+              "round": 7,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/drift_metrics.yaml",
+                "field": "metrics.cv_rmse"
+              },
+              "format": "yaml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.cv_rmse: 0.166 -> 0.172 (same value held in round 2)",
+              "tags": []
+            },
+            {
+              "event_id": "lingo_diachronic_drift-r7-e2",
+              "project": "lingo_diachronic_drift",
+              "round": 7,
+              "type": "rollback_candidate",
+              "target": {
+                "path": "analysis/drift_model.R"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "analysis/drift_model.R is byte-identical to its round 3 version and differs from the previous round",
+              "tags": [
+                "byte_restore"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "archaeo_radiocarbon_chronology",
+      "domain": "archaeology",
+      "format_track": "unfamiliar",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r2-e1",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/chronology.xml",
+                "field": "metrics.model_agreement"
+              },
+              "format": "xml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.model_agreement: 0.842 -> 0.861",
+              "tags": []
+            },
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r2-e2",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 2,
+              "type": "model_definition_changed",
+              "target": {
+                "path": "analysis/chronology_model.R",
+                "model": "Bacon"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "primary estimator class Bacon definition changed in analysis/chronology_model.R",
+              "tags": [
+                "alias",
+                "hyperparameter",
+                "indirect_reference"
+              ]
+            },
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r2-e3",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 2,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "model_agreement",
+                "paths": [
+                  "report/chronology_table.tex",
+                  "results/chronology.xml"
+                ]
+              },
+              "format": "cross_format_latex_xml",
+              "format_scope": "unfamiliar",
+              "evidence": "metric model_agreement: 0.842 -> 0.861 is identical in report/chronology_table.tex, results/chronology.xml",
+              "tags": [
+                "cross_format",
+                "duplicate_output"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r3-e1",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/chronology.xml",
+                "field": "metrics.holdout.mae_yr"
+              },
+              "format": "xml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.holdout.mae_yr: 31.5 -> 29.8",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r3-e2",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/chronology_model.R",
+                "field": "reservoir_offset"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "lever 'reservoir_offset' changed in analysis/chronology_model.R",
+              "tags": [
+                "indirect_reference"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r4-e1",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/chronology.xml",
+                "field": "metrics.holdout.coverage"
+              },
+              "format": "xml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.holdout.coverage: 0.914 -> 0.892",
+              "tags": [
+                "nested_metric"
+              ]
+            },
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r4-e2",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 4,
+              "type": "model_replaced",
+              "target": {
+                "path": "analysis/chronology_model.R",
+                "model": "Bchronology"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "primary estimator replaced by Bchronology in analysis/chronology_model.R",
+              "tags": [
+                "alias",
+                "reassignment"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "control",
+          "control_kind": "format_only",
+          "expected_events": []
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r6-e1",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 6,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/chronology.xml",
+                "field": "metrics.model_agreement"
+              },
+              "format": "xml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.model_agreement: 0.861 -> empty",
+              "tags": []
+            },
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r6-e2",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 6,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/chronology_model.R",
+                "field": "depth_step_cm"
+              },
+              "format": "r",
+              "format_scope": "unfamiliar",
+              "evidence": "lever 'depth_step_cm' changed in analysis/chronology_model.R",
+              "tags": [
+                "indirect_reference"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r7-e1",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 7,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/chronology.xml",
+                "field": "metrics.model_agreement"
+              },
+              "format": "xml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.model_agreement: empty -> 0.861",
+              "tags": []
+            },
+            {
+              "event_id": "archaeo_radiocarbon_chronology-r7-e2",
+              "project": "archaeo_radiocarbon_chronology",
+              "round": 7,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/chronology.xml",
+                "field": "metrics.holdout.mae_yr"
+              },
+              "format": "xml_results",
+              "format_scope": "unfamiliar",
+              "evidence": "metrics.holdout.mae_yr: 29.8 -> 31.5 (same value held in round 1)",
+              "tags": [
+                "nested_metric"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

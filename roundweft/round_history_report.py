@@ -40,6 +40,7 @@ from .round_history import (
     _spec_phrase,
     _visible_spec_changes,
 )
+from .history_digest import HISTORY_DIGEST_KIND_LABELS
 
 
 # ---------------------------------------------------------------------------
@@ -215,11 +216,48 @@ def _render_key_change_items(round_item: Mapping[str, Any]) -> str:
             + ("（本轮代码未改动）" if round_item.get("code_changed") is False else "")
             + "。</li>"
         )
+    related_groups = [
+        item
+        for item in (round_item.get("related_result_groups") or [])
+        if isinstance(item, Mapping)
+    ]
+
+    def _covered_by_related(change: Mapping[str, Any]) -> bool:
+        path = str(change.get("path") or "")
+        if not path:
+            return False
+        before = change.get("before")
+        after = change.get("after")
+        before_state = str(change.get("before_state") or ("numeric" if isinstance(before, (int, float)) and not isinstance(before, bool) else ""))
+        after_state = str(change.get("after_state") or ("numeric" if isinstance(after, (int, float)) and not isinstance(after, bool) else ""))
+        for group in related_groups:
+            paths = {str(item) for item in (group.get("paths") or [])}
+            if path not in paths:
+                continue
+            if group.get("before_state") != before_state or group.get("after_state") != after_state:
+                continue
+            if before_state == "numeric":
+                other = group.get("before")
+                if not isinstance(before, (int, float)) or not isinstance(other, (int, float)):
+                    continue
+                if abs(float(before) - float(other)) > 1e-9:
+                    continue
+            if after_state == "numeric":
+                other = group.get("after")
+                if not isinstance(after, (int, float)) or not isinstance(other, (int, float)):
+                    continue
+                if abs(float(after) - float(other)) > 1e-9:
+                    continue
+            return True
+        return False
+
     table_changes = round_item.get("table_changes") if isinstance(round_item.get("table_changes"), list) else []
     display_table_changes = [
         change
         for change in table_changes
-        if isinstance(change, Mapping) and not _is_replication_change(change)
+        if isinstance(change, Mapping)
+        and not _is_replication_change(change)
+        and not _covered_by_related(change)
     ]
     replication_display_changes = [
         change
@@ -317,23 +355,16 @@ def _render_key_change_items(round_item: Mapping[str, Any]) -> str:
         if isinstance(round_item.get("result_lifecycle"), Mapping)
         else {}
     )
-    lifecycle_counts = (
-        lifecycle.get("counts_total")
-        if isinstance(lifecycle.get("counts_total"), Mapping)
-        else {}
-    )
-    lifecycle_events = [
+    lifecycle_events_all = [
         item
         for item in (lifecycle.get("events") or [])
         if isinstance(item, Mapping)
     ]
-    if lifecycle_counts or lifecycle_events:
+    lifecycle_events = [
+        item for item in lifecycle_events_all if not _covered_by_related(item)
+    ]
+    if lifecycle_events:
         lifecycle_summary = _lifecycle_brief(lifecycle_events, limit=99)
-        if lifecycle_counts and not lifecycle_summary:
-            lifecycle_summary = "、".join(
-                f"{LIFECYCLE_EVENT_LABELS.get(str(key), (str(key),))[0]} {value}"
-                for key, value in sorted(lifecycle_counts.items())
-            )
         extra_events = [
             item
             for item in lifecycle_events
@@ -359,11 +390,20 @@ def _render_key_change_items(round_item: Mapping[str, Any]) -> str:
     if related_groups:
         related_bits: list[str] = []
         for group in related_groups[:2]:
+            before_text = str(
+                group.get("before_text") or _number_text(group.get("before"))
+            )
+            after_text = str(
+                group.get("after_text") or _number_text(group.get("after"))
+            )
+            if group.get("after") is None:
+                after_text = "空值/缺失"
+            if group.get("before") is None:
+                before_text = "空值/缺失"
             related_bits.append(
                 f'{group.get("field")} '
-                f'{group.get("before_text") or _number_text(group.get("before"))} → '
-                f'{group.get("after_text") or _number_text(group.get("after"))}'
-                f'（{group.get("path_count")} 张表、{group.get("source_count")} 个来源）'
+                f'{before_text} → {after_text}'
+                f'（{group.get("path_count")} 个路径、{group.get("source_count")} 个来源）'
             )
         if len(related_groups) > 2:
             related_bits.append(f"等 {len(related_groups)} 组")
@@ -911,12 +951,14 @@ _LIFECYCLE_STATUS_LABELS = {
     "partial": "部分比较（含解析/材料问题）",
     "not_compared": "未比较",
     "compared": "已比较",
+    "reordered_compared": "列重排后按名比较",
 }
 
 _LIFECYCLE_UNRESOLVED_LABELS = {
     "material_unavailable": "材料不可用",
     "parse_error": "解析失败",
     "indeterminate": "无法判断",
+    "comparison_incomplete": "比较未完成",
 }
 
 MAX_RENDERED_LIFECYCLE_EVENTS = 40
@@ -926,6 +968,278 @@ def _lifecycle_count(value: Any) -> int:
     if isinstance(value, list):
         return sum(1 for item in value if isinstance(item, str) and item.strip())
     return 0
+
+
+_DIGEST_KIND_LABELS = dict(HISTORY_DIGEST_KIND_LABELS)
+
+
+def _render_digest_section(history: Mapping[str, Any]) -> str:
+    """Render synthesized home-page points with evidence links."""
+
+    digest = (
+        history.get("history_digest")
+        if isinstance(history.get("history_digest"), Mapping)
+        else {}
+    )
+    items = [
+        item for item in (digest.get("items") or []) if isinstance(item, Mapping)
+    ]
+    if not items:
+        return (
+            '<p class="rh-muted">尚未生成首页要点；完整事件见下方时间线与各专题章节。</p>'
+        )
+    rows: list[str] = []
+    for item in items[:20]:
+        rid = str(item.get("round_id") or "")
+        kind = str(item.get("kind") or "")
+        summary = str(item.get("summary") or "").strip()
+        detail = str(item.get("detail") or "").strip()
+        boundary = str(item.get("boundary") or "").strip()
+        evidence = [
+            entry
+            for entry in (item.get("evidence") or [])
+            if isinstance(entry, Mapping) and entry.get("path")
+        ]
+        evidence_html = "；".join(
+            f'<code>{_esc(entry.get("path"))}</code>'
+            + (
+                f' <span class="rh-source">{_esc(entry.get("locator"))}</span>'
+                if entry.get("locator")
+                else ""
+            )
+            for entry in evidence[:4]
+        )
+        candidate_html = (
+            ' <span class="rh-chip rh-chip-warn">候选</span>'
+            if item.get("candidate")
+            else ""
+        )
+        rows.append(
+            '<li class="rh-digest-item">'
+            f'<div><span class="rh-chip rh-chip-scope">{_esc(_DIGEST_KIND_LABELS.get(kind, kind))}</span> '
+            + (
+                f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a> '
+                if rid
+                else ""
+            )
+            + f"{candidate_html}</div>"
+            f'<div class="rh-digest-summary">{_esc(summary)}</div>'
+            + (
+                f'<div class="rh-prev-note">{_esc(_short_text(detail, 260))}</div>'
+                if detail
+                else ""
+            )
+            + (
+                f'<div class="rh-source">{_esc(_short_text(boundary, 200))}</div>'
+                if boundary
+                else ""
+            )
+            + (
+                f'<div class="rh-prev-note">证据：{evidence_html}</div>'
+                if evidence_html
+                else ""
+            )
+            + "</li>"
+        )
+    omitted = int(digest.get("omitted") or 0)
+    more = (
+        f'<p class="rh-prev-note">另有 {_esc(omitted)} 条要点因展示上限未列出。</p>'
+        if omitted
+        else ""
+    )
+    return (
+        '<ul class="rh-digest-list">'
+        + "".join(rows)
+        + "</ul>"
+        + more
+    )
+
+
+def _render_narrative_section(history: Mapping[str, Any]) -> str:
+    """Render before/after narrative change candidates."""
+
+    rounds = [
+        item
+        for item in (history.get("rounds") or [])
+        if isinstance(item, Mapping)
+    ]
+    rows: list[str] = []
+    total = 0
+    for round_item in rounds:
+        rid = round_item.get("id")
+        candidates = [
+            item
+            for item in (round_item.get("narrative_changes") or [])
+            if isinstance(item, Mapping)
+        ]
+        if not candidates:
+            continue
+        total += len(candidates)
+        for candidate in candidates[:4]:
+            kind = str(candidate.get("kind") or "text_changed")
+            label = {
+                "conclusion_reversal": "结论反转候选",
+                "result_invalidation_candidate": "结果失效候选",
+                "hypothesis_change_candidate": "假设/研究问题调整候选",
+                "qualifier_change_candidate": "限定条件变化候选",
+                "text_changed": "文字变化",
+            }.get(kind, kind)
+            before = str(candidate.get("before") or "")
+            after = str(candidate.get("after") or "")
+            cues = [
+                str(cue) for cue in (candidate.get("cues") or []) if str(cue).strip()
+            ]
+            cues_html = " ".join(
+                f'<span class="rh-chip">{_esc(cue)}</span>' for cue in cues[:6]
+            )
+            before_html = (
+                f'<div class="rh-narrative-before"><span class="rh-prev-note">'
+                f'上一轮 {_esc(candidate.get("before_locator") or "")}</span><br />'
+                f'{_esc(_short_text(before, 360))}</div>'
+                if before
+                else ""
+            )
+            after_html = (
+                f'<div class="rh-narrative-after"><span class="rh-prev-note">'
+                f'本轮 {_esc(candidate.get("after_locator") or "")}</span><br />'
+                f'{_esc(_short_text(after, 360))}</div>'
+                if after
+                else ""
+            )
+            rows.append(
+                '<li class="rh-narrative-candidate">'
+                f'<div><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a> '
+                f'<span class="rh-chip rh-chip-warn">{_esc(label)}</span> '
+                '<span class="rh-chip">候选，需核对原文</span> '
+                f'<span class="rh-source">{_esc(candidate.get("path"))}</span></div>'
+                f"{before_html}{after_html}"
+                + (f'<div class="rh-prev-note">线索：{cues_html}</div>' if cues_html else "")
+                + "</li>"
+            )
+        if len(candidates) > 4:
+            rows.append(
+                f'<li class="rh-more">第 {_esc(rid)} 轮另有 {len(candidates) - 4} 条文字候选见数据文件。</li>'
+            )
+    if not rows:
+        return (
+            '<p class="rh-muted">未提取到研究文字变化候选；'
+            "这不等同于研究文字或结论没有变化。</p>"
+        )
+    return (
+        '<p class="rh-muted">以下是普通笔记/论文文字的前后文对照候选，'
+        "基于词形、否定/反义、限定范围与数值线索；不是对结论真伪、研究质量或因果关系的判断。"
+        "系统保留原文与定位，请对照下方原始上下文。</p>"
+        f'<ul class="rh-narrative-list">{"".join(rows)}</ul>'
+    )
+
+
+def _render_structured_section(history: Mapping[str, Any]) -> str:
+    """Render structured claims, questions and protocol/config parameters."""
+
+    rounds = [
+        item
+        for item in (history.get("rounds") or [])
+        if isinstance(item, Mapping)
+    ]
+    rows: list[str] = []
+    for round_item in rounds:
+        rid = round_item.get("id")
+        claims = [
+            item
+            for item in (round_item.get("claims_changes") or [])
+            if isinstance(item, Mapping)
+        ]
+        for claim in claims:
+            cid = str(claim.get("claim_id") or "")
+            before_status = str(claim.get("before_status") or "")
+            after_status = str(claim.get("after_status") or "")
+            before_statement = str(claim.get("before_statement") or "")
+            after_statement = str(claim.get("after_statement") or "")
+            change = str(claim.get("change") or "")
+            statement_html = ""
+            if before_statement != after_statement and (before_statement or after_statement):
+                statement_html = (
+                    f'<div class="rh-prev-note">表述：{_esc(_short_text(before_statement, 140))}'
+                    f' → {_esc(_short_text(after_statement, 140))}</div>'
+                )
+            rows.append(
+                '<li class="rh-structured-item">'
+                f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a> '
+                f'<span class="rh-chip">结构化主张</span> '
+                f'<span class="rh-indicator">{_esc(cid)}</span> '
+                f"{_esc(change)}"
+                + (
+                    f'：<span class="rh-before">{_esc(before_status or "—")}</span>'
+                    '<span class="rh-arrow" aria-hidden="true">→</span>'
+                    f'<span class="rh-after">{_esc(after_status or "—")}</span>'
+                    if before_status or after_status
+                    else ""
+                )
+                + f' <span class="rh-source">{_esc(claim.get("path"))} · {_esc(claim.get("locator"))}</span>'
+                + statement_html
+                + "</li>"
+            )
+        for question in round_item.get("structured_questions") or []:
+            if not isinstance(question, Mapping):
+                continue
+            qid = str(question.get("question_id") or "")
+            added = [
+                _short_text(str(note), 120)
+                for note in (question.get("added_notes") or [])
+                if str(note).strip()
+            ]
+            rows.append(
+                '<li class="rh-structured-item">'
+                f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a> '
+                '<span class="rh-chip rh-chip-warn">研究问题持续</span> '
+                f'<span class="rh-indicator">{_esc(qid)}</span> '
+                f"仍为 open；新增 {len(added)} 条未解决记录"
+                + (f'：{_esc("；".join(added[:2]))}' if added else "")
+                + f' <span class="rh-source">{_esc(question.get("path"))} · {_esc(question.get("locator"))}</span>'
+                + "</li>"
+            )
+        for key, label in (
+            ("parameter_changes", "参数调整"),
+            ("parameter_added", "新增参数"),
+            ("parameter_removed", "移除参数"),
+        ):
+            for parameter in round_item.get(key) or []:
+                if not isinstance(parameter, Mapping):
+                    continue
+                name = str(parameter.get("parameter") or parameter.get("key") or "")
+                before_text = str(parameter.get("before_text") or parameter.get("before") or "（无）")
+                after_text = str(parameter.get("after_text") or parameter.get("after") or "（无）")
+                rows.append(
+                    '<li class="rh-structured-item">'
+                    f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a> '
+                    f'<span class="rh-chip">协议/配置{_esc(label)}</span> '
+                    f'<span class="rh-indicator">{_esc(name)}</span> '
+                    f'<span class="rh-before">{_esc(_short_text(before_text, 80))}</span>'
+                    '<span class="rh-arrow" aria-hidden="true">→</span>'
+                    f'<span class="rh-after">{_esc(_short_text(after_text, 80))}</span> '
+                    f'<span class="rh-source">{_esc(parameter.get("path"))} · {_esc(parameter.get("locator"))}</span>'
+                    "</li>"
+                )
+        for item in round_item.get("structured_unresolved") or []:
+            if not isinstance(item, Mapping):
+                continue
+            rows.append(
+                '<li class="rh-structured-item">'
+                f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a> '
+                '<span class="rh-chip rh-chip-warn">结构化记录未解析</span> '
+                f'<code>{_esc(item.get("path"))}</code> · '
+                f'{_esc(_short_text(str(item.get("reason") or item.get("detail") or ""), 140))}</li>'
+            )
+    if not rows:
+        return (
+            '<p class="rh-muted">未检测到结构化 claims / questions 或协议参数变化。'
+            "未附这些文件的研究项目不会产生此类记录。</p>"
+        )
+    return (
+        '<p class="rh-muted">来自结构化 claims/questions 文件与协议/配置文档，'
+        "是文件事实而非模型解读；问题持续与参数变化均为候选，需核对原文。</p>"
+        f'<ul class="rh-structured-list">{"".join(rows)}</ul>'
+    )
 
 
 def _render_lifecycle_section(history: Mapping[str, Any]) -> str:
@@ -954,6 +1268,9 @@ def _render_lifecycle_section(history: Mapping[str, Any]) -> str:
     parse_error_rounds = _lifecycle_count(lifecycle.get("rounds_with_parse_errors"))
     material_rounds = _lifecycle_count(lifecycle.get("rounds_with_material_problems"))
     indeterminate_rounds = _lifecycle_count(lifecycle.get("rounds_with_indeterminate"))
+    incomplete_rounds = _lifecycle_count(
+        lifecycle.get("rounds_with_incomplete_comparisons")
+    )
     no_view_rounds = _lifecycle_count(lifecycle.get("rounds_without_views"))
     tables_compared = int(lifecycle.get("tables_compared") or 0)
 
@@ -1003,6 +1320,10 @@ def _render_lifecycle_section(history: Mapping[str, Any]) -> str:
     if indeterminate_rounds:
         status_chips.append(
             f'<span class="rh-chip rh-chip-warn">含无法判断 {_esc(indeterminate_rounds)} 轮</span>'
+        )
+    if incomplete_rounds:
+        status_chips.append(
+            f'<span class="rh-chip rh-chip-warn">含比较未完成 {_esc(incomplete_rounds)} 轮</span>'
         )
     parts.append(f'<div class="rh-chips">{"".join(status_chips)}</div>')
 
@@ -1209,6 +1530,18 @@ def _render_related_results_section(history: Mapping[str, Any]) -> str:
             group.get("before_text") or _number_text(group.get("before"))
         )
         after_text = str(group.get("after_text") or _number_text(group.get("after")))
+        direction = str(group.get("direction") or "")
+        before_state = str(group.get("before_state") or "")
+        after_state = str(group.get("after_state") or "")
+        if direction == "removed" or (
+            before_state == "numeric" and after_state in {"empty", "missing", "absent"}
+        ):
+            after_text = "空值/缺失（数据缺失，不是删除）"
+        elif direction == "added" or (
+            before_state in {"empty", "missing", "absent"}
+            and after_state == "numeric"
+        ):
+            before_text = "空值/缺失"
         paths = [
             str(path) for path in (group.get("paths") or []) if str(path).strip()
         ]
@@ -2360,6 +2693,13 @@ _RH_STYLE = """
 .rh-chip-bad { color: var(--rh-red); border-color: #e4bdb5; background: var(--rh-red-soft); }
 .rh-chip-warn { color: var(--rh-amber); border-color: #ead6b4; background: var(--rh-amber-soft); }
 .rh-chip-scope { color: var(--rh-accent); border-color: #b9d3cf; background: var(--rh-accent-soft); }
+.rh-digest-list, .rh-narrative-list, .rh-structured-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.rh-digest-item, .rh-narrative-candidate, .rh-structured-item { border: 1px solid var(--rh-line); border-radius: 8px; padding: 9px 11px; background: var(--rh-panel); line-height: 1.55; }
+.rh-digest-item { border-left: 3px solid var(--rh-accent); }
+.rh-digest-summary { font-weight: 600; margin: 4px 0; color: var(--rh-ink-soft); }
+.rh-narrative-before, .rh-narrative-after { margin: 5px 0; padding: 6px 9px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.rh-narrative-before { background: #f7f4ee; border-left: 3px solid #b9aa90; }
+.rh-narrative-after { background: var(--rh-accent-soft); border-left: 3px solid var(--rh-accent); }
 .rh-links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 .rh-links a { white-space: nowrap; }
 .rh-badge {
@@ -2594,9 +2934,11 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
         "它们都不证明研究意图、研究质量或结论发生变化，涉及判断的条目需核对原文。",
         "结果生命周期只在相邻且均可用的历史视图间比较：数值转为空值/缺失按数据缺失记录，"
         "行/列/文件删除只在可用且已解析的视图中确认；历史结果恢复只表示数值回到更早非相邻轮次"
-        "出现过的值；表头变化时只记录列增删，不对共有列做逐行数值比较。",
-        "跨文件关联结果只是同一轮、同一指标名且 before/after 数值相同的展示候选：相同数值可能"
-        "来自独立实验，候选分组不合并 table_changes，也不表示同一实验或同一数据来源。",
+        "出现过的值；表头仅列顺序变化且列名唯一、集合一致时按列名对齐后比较，"
+        "列增删或重复列名则标记比较未完成而不做逐行数值比较。",
+        "跨文件关联结果只是同一轮、同一指标名且 before/after 数值或缺失状态相同的展示候选："
+        "相同数值可能来自独立实验，候选分组不合并原始变化记录，也不表示同一实验、"
+        "同一代码或同一数据来源；来源可包括表格、JSON 结果与 Markdown 表。",
         "文件恢复候选只按字节哈希识别“与更早非相邻轮次完全一致且不同于上一轮”的代码/配置或"
         "方案文件；恢复只表示内容一致，不自动抑制方法/模型变化事件，也不证明执行、结论"
         "或研究判断恢复。",
@@ -2604,6 +2946,14 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
         "只解析源码，不导入或执行被分析代码；execution.confirmed 恒为 false；"
         "未识别到模型、模型已定义或模型被调用均不能证明模型实际执行或结果来源；"
         "每轮最多检查 20 个 Python 文件（变更路径优先），动态构造与无法解析的接收者保留为不确定项。",
+        "JSON 数值结果按 JSON Pointer 匹配；嵌套对象与数组按下标路径展开，数组重排会表现为"
+        "对应位置的修改；JSON 字段、Markdown 表格、协议/配置参数和结构化 claims/questions "
+        "是 v0.0.17 新增输入，缺失/解析失败计入未解决项；YAML/XML 数值结果、R 分析、"
+        "Parquet、PDF/Word、LaTeX 表格不解析。",
+        "Markdown 表格数值变化是候选：叙述表可能镜像结构化结果，因而与 JSON/CSV 重复出现；"
+        "跨文件关联会尽量合并展示，但原始证据仍分别保留。",
+        "研究文字变化候选来自行级文本对照与词形/否定/反义/限定范围/数值线索，"
+        "只提供前后文与定位，不是对结论真伪、研究质量或因果关系的判断；纯格式变化不报告。",
     ]
     boundary_html = "".join(f"<li>{_esc(item)}</li>" for item in boundaries)
     limitation_items = [
@@ -2648,6 +2998,9 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
         '<p class="rh-lead">'
         + lead
         + "</p>"
+        '<div class="rh-section-title"><h3>首页要点（由底层事件综合）</h3>'
+        '<span class="rh-kicker">deduplicated · evidence-linked · candidates marked</span></div>'
+        f"{_render_digest_section(history)}"
         f'<div class="rh-section-title"><h3>{_esc(recent_heading)}</h3>'
         '<span class="rh-kicker">recent rounds · chronological</span></div>'
         f"{recent_cards_html}"
@@ -2667,6 +3020,9 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
         '<div class="rh-section-title"><h3>模型与调用（Python AST 静态分析）</h3>'
         '<span class="rh-kicker">defined · called · execution not confirmed</span></div>'
         f"{_render_model_section(history)}"
+        '<div class="rh-section-title"><h3>结构化研究记录（claims / questions / protocol）</h3>'
+        '<span class="rh-kicker">structured files · not model interpretation</span></div>'
+        f"{_render_structured_section(history)}"
         '<div class="rh-section-title"><h3>关键结果变化</h3>'
         '<span class="rh-kicker">numeric before → after · result tables first</span></div>'
         f"{_render_key_results(key_changes, initial_results, new_tables)}"
@@ -2676,6 +3032,9 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
         "回答“本轮是否回到更早某轮”“是否重复过更早的方法”“同一数值是否被后续更新”“问题文字是否持续”"
         "四个机械问题；它们是可复核的候选信号，不是对研究动机、结论或质量的判断。</p>"
         f"{_render_history_depth_section(history)}"
+        '<div class="rh-section-title"><h3>研究文字变化候选（前后文对照）</h3>'
+        '<span class="rh-kicker">before → after · lexical cues · verify the source</span></div>'
+        f"{_render_narrative_section(history)}"
         '<div class="rh-section-title"><h3>研究问题与结论演化</h3>'
         '<span class="rh-kicker">audit claim_changes · model interpretation</span></div>'
         '<p class="rh-muted">以下来自审计记录：是审计模型对主张状态与措辞的判断，'

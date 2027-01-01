@@ -1,0 +1,664 @@
+{
+  "schema_version": "roundweft-heldout-corpus/1",
+  "corpus_version": "heldout-v017-r1",
+  "round_semantics": "full_snapshot_after_round",
+  "path_conventions": "Project-relative forward-slash paths. Full UTF-8 text snapshots after each round; absence means deletion. Baseline is round 1 with no predecessor.",
+  "format_track": {
+    "supported": [
+      "mat_battery_screening",
+      "hydro_watershed_balance",
+      "robo_slam_calibration",
+      "astro_transit_vetting"
+    ],
+    "unfamiliar": [
+      "lingo_diachronic_drift",
+      "archaeo_radiocarbon_chronology"
+    ]
+  },
+  "projects": [
+    {
+      "project": "mat_battery_screening",
+      "domain": "materials_science",
+      "title": "Solid-state sulfide electrolyte additive screening",
+      "description": "Synthetic surrogate screening of sulfide electrolyte additives with nested/CSV/Markdown results, Python model changes and protocol/config levers.",
+      "languages": [
+        "en"
+      ],
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.05\n- `holdout_fraction`: 0.20\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 5\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\nbase_model = RandomForestRegressor(n_estimators=240, max_depth=7, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"active\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.118,\n    \"holdout_r2\": 0.874,\n    \"holdout_mae\": 0.132\n  }\n}\n",
+            "results/summary.csv": "run,cv_mae,holdout_r2,holdout_mae\nscreening,0.118,0.874,0.132\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.118 | 0.874 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 2,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.05\n- `holdout_fraction`: 0.25\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 5\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\nbase_model = RandomForestRegressor(n_estimators=240, max_depth=7, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"active\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.116,\n    \"holdout_r2\": 0.869,\n    \"holdout_mae\": 0.132\n  }\n}\n",
+            "results/summary.csv": "run,cv_mae,holdout_r2,holdout_mae\nscreening,0.118,0.874,0.132\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 3,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.05\n- `holdout_fraction`: 0.25\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 5\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\nbase_model = RandomForestRegressor(n_estimators=420, max_depth=9, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"active\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.109,\n    \"holdout_r2\": 0.881,\n    \"holdout_mae\": 0.132,\n    \"holdout_mape\": 0.061\n  }\n}\n",
+            "results/summary.csv": "run,cv_mae,holdout_r2,holdout_mae\nscreening,0.109,0.881,0.132\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 4,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.05\n- `holdout_fraction`: 0.25\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 5\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\n# NOTE: estimator settings live in this module, not in the YAML config.\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\n# Hyperparameters for the promoted surrogate.\nbase_model = RandomForestRegressor(n_estimators=420, max_depth=9, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"active\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.109,\n    \"holdout_r2\": 0.881,\n    \"holdout_mae\": 0.132,\n    \"holdout_mape\": 0.061\n  }\n}\n",
+            "results/summary.csv": "run,cv_mae,holdout_r2,holdout_mae\nscreening,0.109,0.881,0.132\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 5,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.08\n- `holdout_fraction`: 0.25\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 5\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\n# NOTE: estimator settings live in this module, not in the YAML config.\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\n# Hyperparameters for the promoted surrogate.\nbase_model = ExtraTreesRegressor(n_estimators=420, max_depth=9, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"superseded\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.101,\n    \"holdout_r2\": 0.881,\n    \"holdout_mae\": 0.132,\n    \"holdout_mape\": 0.061\n  }\n}\n",
+            "results/summary.csv": "run,holdout_mae,cv_mae,holdout_r2\nscreening,0.132,0.101,0.881\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 6,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.08\n- `holdout_fraction`: 0.25\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 7\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\n# NOTE: estimator settings live in this module, not in the YAML config.\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\n# Hyperparameters for the promoted surrogate.\nbase_model = ExtraTreesRegressor(n_estimators=420, max_depth=9, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = fallback_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"superseded\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.096,\n    \"holdout_r2\": null,\n    \"holdout_mae\": 0.132,\n    \"holdout_mape\": 0.061\n  }\n}\n",
+            "results/summary.csv": "run,holdout_mae,cv_mae,holdout_r2\nscreening,0.132,0.101,0.881\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 7,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.05\n- `holdout_fraction`: 0.20\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 7\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\nbase_model = RandomForestRegressor(n_estimators=420, max_depth=9, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"superseded\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.109,\n    \"holdout_r2\": 0.881,\n    \"holdout_mae\": 0.132,\n    \"holdout_mape\": 0.061\n  }\n}\n",
+            "results/summary.csv": "run,holdout_mae,cv_mae,holdout_r2\nscreening,0.132,0.101,0.881\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        },
+        {
+          "round": 8,
+          "files": {
+            "README.md": "# Sulfide electrolyte additive screening\n\nSynthetic project that screens sulfide solid-electrolyte additives with a\ntree-ensemble surrogate trained on DFT-derived descriptors.\n\n- `protocol/screening_protocol.md` records screening protocol parameters.\n- `config/screening.yaml` holds the surrogate configuration.\n- `src/screening_model.py` defines the surrogate estimator and call sites.\n- `results/` holds machine-readable numerical results and a legacy comparison.\n- `report/results_table.md` mirrors headline metrics for readers.\n\nAll data and values are synthetic.\n",
+            "docs/descriptor_notes.md": "# Descriptor notes\n\nDescriptors combine formation energy, lithium-ion migration barrier and\nsulfide-polyanion coordination statistics. Values are illustrative and were\nnot computed from a real materials database.\n",
+            "protocol/screening_protocol.md": "# Additive screening protocol\n\n## Scope\n\nSulfide electrolyte additives are ranked by predicted holdout activity from a\nsurrogate trained on core descriptors. This document is illustrative and the\nproject is synthetic.\n\n## Parameters\n\n- `cycle_window`: 4\n- `fault_tolerance_ev`: 0.05\n- `holdout_fraction`: 0.20\n- `descriptor_set`: core\n",
+            "config/screening.yaml": "# Screening configuration\ndescriptor_set: core\ncv_folds: 7\nridge_alpha: 0.8\n",
+            "src/screening_model.py": "\"\"\"Surrogate screening model for sulfide electrolyte additives.\"\"\"\nfrom sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor\nfrom sklearn.linear_model import Ridge\n\nDESCRIPTOR_FLOOR = 0.08\n\nbase_model = RandomForestRegressor(n_estimators=420, max_depth=9, random_state=19)\nfallback_model = Ridge(alpha=0.6, random_state=19)\nprimary_model = base_model\ntrainer = primary_model\npredictor = fallback_model\n\n\ndef train_model(x_train, y_train):\n    \"\"\"Fit the designated training estimator.\"\"\"\n    trainer.fit(x_train, y_train)\n\n\ndef export_scores(x_holdout):\n    \"\"\"Predict holdout activities with the designated predictor.\"\"\"\n    return predictor.predict(x_holdout)\n",
+            "results/legacy_screen.json": "{\n  \"analysis\": \"legacy_screen\",\n  \"metrics\": {\n    \"rank_correlation\": 0.61\n  },\n  \"status\": {\n    \"rank_correlation\": \"superseded\"\n  }\n}\n",
+            "results/screening.json": "{\n  \"analysis\": \"additive_screening\",\n  \"metrics\": {\n    \"cv_mae\": 0.113,\n    \"holdout_r2\": 0.881,\n    \"holdout_mae\": 0.132,\n    \"holdout_mape\": 0.061\n  }\n}\n",
+            "results/summary.csv": "run,holdout_mae,cv_mae,holdout_r2\nscreening,0.132,0.101,0.881\n",
+            "report/results_table.md": "# Headline screening metrics\n\n| run | cv_mae | holdout_r2 | holdout_mae |\n| --- | ---: | ---: | ---: |\n| screening | 0.116 | 0.869 | 0.132 |\n"
+          }
+        }
+      ]
+    },
+    {
+      "project": "hydro_watershed_balance",
+      "domain": "hydrology",
+      "title": "Watershed nitrate export water balance",
+      "description": "Synthetic catchment nitrate balance with nested JSON diagnostics, mirrored TSV/Markdown results, TOML configuration rollback and persistent open questions.",
+      "languages": [
+        "en"
+      ],
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.75\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 4\nsnow_correction = 1.08\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.72,\n    \"holdout_nse\": 0.68,\n    \"diagnostics\": {\n      \"peak_rmse\": 0.84,\n      \"lowflow_rmse\": 0.91\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.72\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.72 | 0.68 | 0.84 | 0.91 |\n",
+            "results/legacy_balance.json": "{\n  \"analysis\": \"legacy_balance\",\n  \"metrics\": {\n    \"legacy_nse\": 0.61\n  }\n}\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tland_use_class\tnitrate_kg_ha\nHZ-03\t182.4\tarable\t14.2\nHZ-07\t96.8\tpasture\t11.5\nHZ-11\t241.0\tforest\t6.9\nHZ-14\t133.6\tarable\t12.8\nHZ-19\t74.2\tpasture\t9.7\nHZ-23\t208.5\tforest\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": []\n}\n"
+          }
+        },
+        {
+          "round": 2,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.75\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 4\nsnow_correction = 1.14\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.745,\n    \"holdout_nse\": 0.68,\n    \"diagnostics\": {\n      \"peak_rmse\": 0.84,\n      \"lowflow_rmse\": 0.91\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.745\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.745 | 0.68 | 0.84 | 0.91 |\n",
+            "results/legacy_balance.json": "{\n  \"analysis\": \"legacy_balance\",\n  \"metrics\": {\n    \"legacy_nse\": 0.61\n  }\n}\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tland_use_class\tnitrate_kg_ha\nHZ-03\t182.4\tarable\t14.2\nHZ-07\t96.8\tpasture\t11.5\nHZ-11\t241.0\tforest\t6.9\nHZ-14\t133.6\tarable\t12.8\nHZ-19\t74.2\tpasture\t9.7\nHZ-23\t208.5\tforest\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Does the snow correction double-count spring melt?\"\n      ]\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "round": 3,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.80\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 4\nsnow_correction = 1.14\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.745,\n    \"holdout_nse\": 0.68,\n    \"diagnostics\": {\n      \"peak_rmse\": 0.81,\n      \"lowflow_rmse\": 0.885,\n      \"baseflow_bias\": 0.032\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.745\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.745 | 0.68 | 0.84 | 0.91 |\n",
+            "results/legacy_balance.json": "{\n  \"analysis\": \"legacy_balance\",\n  \"metrics\": {\n    \"legacy_nse\": 0.61\n  }\n}\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tland_use_class\tnitrate_kg_ha\nHZ-03\t182.4\tarable\t14.2\nHZ-07\t96.8\tpasture\t11.5\nHZ-11\t241.0\tforest\t6.9\nHZ-14\t133.6\tarable\t12.8\nHZ-19\t74.2\tpasture\t9.7\nHZ-23\t208.5\tforest\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Does the snow correction double-count spring melt?\",\n        \"Spring melt residuals remain high after the snowfall term is applied.\"\n      ]\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "round": 4,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.80\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 6\nsnow_correction = 1.14\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.745,\n    \"holdout_nse\": null,\n    \"diagnostics\": {\n      \"peak_rmse\": null,\n      \"lowflow_rmse\": 0.879,\n      \"baseflow_bias\": 0.032\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.745\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.745 | 0.68 | 0.84 | 0.91 |\n",
+            "results/legacy_balance.json": "{\n  \"analysis\": \"legacy_balance\",\n  \"metrics\": {\n    \"legacy_nse\": 0.61\n  }\n}\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tnitrate_kg_ha\nHZ-03\t182.4\t14.2\nHZ-11\t241.0\t6.9\nHZ-14\t133.6\t12.8\nHZ-19\t74.2\t9.7\nHZ-23\t208.5\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Does the snow correction double-count spring melt?\",\n        \"Spring melt residuals remain high after the snowfall term is applied.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Should the low-flow window be reported separately?\"\n      ]\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "round": 5,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.80\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 6\nsnow_correction = 1.14\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.745,\n    \"holdout_nse\": 0.688,\n    \"diagnostics\": {\n      \"peak_rmse\": 0.8,\n      \"lowflow_rmse\": 0.91,\n      \"baseflow_bias\": 0.032\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.745\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.745 | 0.68 | 0.84 | 0.91 |\n",
+            "results/legacy_balance.json": "{\n  \"analysis\": \"legacy_balance\",\n  \"metrics\": {\n    \"legacy_nse\": 0.61\n  }\n}\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tnitrate_kg_ha\nHZ-03\t182.4\t14.2\nHZ-11\t241.0\t6.9\nHZ-14\t133.6\t12.8\nHZ-19\t74.2\t9.7\nHZ-23\t208.5\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Does the snow correction double-count spring melt?\",\n        \"Spring melt residuals remain high after the snowfall term is applied.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Should the low-flow window be reported separately?\",\n        \"Low-flow metrics are still dominated by two gauges.\"\n      ]\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "round": 6,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.80\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 4\nsnow_correction = 1.08\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.745,\n    \"holdout_nse\": 0.688,\n    \"diagnostics\": {\n      \"peak_rmse\": 0.8,\n      \"lowflow_rmse\": 0.91,\n      \"baseflow_bias\": 0.032\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.745\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.745 | 0.68 | 0.84 | 0.91 |\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tnitrate_kg_ha\nHZ-03\t182.4\t14.2\nHZ-11\t241.0\t6.9\nHZ-14\t133.6\t12.8\nHZ-19\t74.2\t9.7\nHZ-23\t208.5\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Does the snow correction double-count spring melt?\",\n        \"Spring melt residuals remain high after the snowfall term is applied.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Should the low-flow window be reported separately?\",\n        \"Low-flow metrics are still dominated by two gauges.\"\n      ]\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "round": 7,
+          "files": {
+            "README.md": "# Watershed nitrate export balance\n\nSynthetic monthly water and nitrate balance for six gauged sub-catchments.\n\n- `protocol/hydrology_protocol.md` records calibration parameters.\n- `config/balance.toml` holds process levers.\n- `results/balance.json` holds nested diagnostics and is mirrored in a\n  Markdown table and a one-row TSV summary.\n- `results/legacy_balance.json` is a retained legacy artifact.\n- `data/catchments.tsv` is the catchment frame.\n- `notes/questions.json` keeps open calibration questions.\n",
+            "docs/model_notes.md": "# Model notes\n\nSnow accumulation follows a degree-day scheme; soil storage uses a short\nlag. All series and values are synthetic.\n",
+            "protocol/hydrology_protocol.md": "# Watershed nitrate balance protocol\n\n## Scope\n\nMonthly water and nitrate export are balanced across gauged sub-catchments.\nThis document is illustrative and the project is synthetic.\n\n## Parameters\n\n- `warmup_days`: 45\n- `flow_quantile`: 0.80\n- `calibration_years`: 6\n- `snow_scheme`: degree_day\n",
+            "config/balance.toml": "# Balance configuration\nsoil_lag_days = 4\nsnow_correction = 1.08\nrecession_floor = 0.02\ncv_folds = 6\n",
+            "results/balance.json": "{\n  \"analysis\": \"nitrate_export_balance\",\n  \"metrics\": {\n    \"validation_nse\": 0.745,\n    \"holdout_nse\": 0.688,\n    \"diagnostics\": {\n      \"peak_rmse\": 0.8,\n      \"lowflow_rmse\": 0.91,\n      \"baseflow_bias\": 0.032\n    }\n  }\n}\n",
+            "results/balance_summary.tsv": "run\tvalidation_nse\tholdout_nse\nbalance\t0.745\t0.68\n",
+            "report/balance_table.md": "# Watershed balance metrics\n\n| run | validation_nse | holdout_nse | diagnostics.peak_rmse | diagnostics.lowflow_rmse |\n| --- | ---: | ---: | ---: | ---: |\n| balance | 0.745 | 0.68 | 0.84 | 0.91 |\n",
+            "data/catchments.tsv": "catchment_id\tarea_km2\tnitrate_kg_ha\nHZ-03\t182.4\t14.2\nHZ-11\t241.0\t6.9\nHZ-14\t133.6\t12.8\nHZ-19\t74.2\t9.7\nHZ-23\t208.5\t7.4\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Does the snow correction double-count spring melt?\",\n        \"Spring melt residuals remain high after the snowfall term is applied.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Should the low-flow window be reported separately?\",\n        \"Low-flow metrics are still dominated by two gauges.\"\n      ]\n    }\n  ]\n}\n"
+          }
+        }
+      ]
+    },
+    {
+      "project": "robo_slam_calibration",
+      "domain": "robotics",
+      "title": "LiDAR-inertial SLAM loop-closure calibration",
+      "description": "Synthetic SLAM calibration with CSV numeric lifecycle, data row/column deletion, Python/ YAML levers and configuration rollback.",
+      "languages": [
+        "en"
+      ],
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 1.20\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 8\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "src/legacy_pose_graph.py": "\"\"\"Legacy pose-graph helper retained only for reference.\"\"\"\n\nLEGACY_DAMPING = 0.25\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,descriptor,nb_matches\nLC-006,0.418,radial_gap,14\nLC-011,0.462,ring_overlap,19\nLC-014,0.391,radial_gap,11\nLC-019,0.437,plane_ratio,17\nLC-023,0.405,ring_overlap,13\nLC-031,0.451,radial_gap,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.412,0.863,0.92\n",
+            "logs/run.log": "[2027-01-01T09:10:00Z] calibration run 01 seed=4103 status=ok\n"
+          }
+        },
+        {
+          "round": 2,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 1.20\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 12\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "src/legacy_pose_graph.py": "\"\"\"Legacy pose-graph helper retained only for reference.\"\"\"\n\nLEGACY_DAMPING = 0.25\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,descriptor,nb_matches\nLC-006,0.418,radial_gap,14\nLC-011,0.462,ring_overlap,19\nLC-023,0.405,ring_overlap,13\nLC-031,0.451,radial_gap,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.385,0.863,0.92\n",
+            "logs/run.log": "[2027-01-01T09:10:00Z] calibration run 01 seed=4103 status=ok\n"
+          }
+        },
+        {
+          "round": 3,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 0.95\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 12\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,descriptor,nb_matches\nLC-006,0.418,radial_gap,14\nLC-011,0.462,ring_overlap,19\nLC-023,0.405,ring_overlap,13\nLC-031,0.451,radial_gap,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.361,,0.92\n",
+            "logs/run.log": "[2027-01-01T09:10:00Z] calibration run 01 seed=4103 status=ok\n"
+          }
+        },
+        {
+          "round": 4,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 0.95\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 12\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,nb_matches\nLC-006,0.418,14\nLC-011,0.462,19\nLC-023,0.405,13\nLC-031,0.451,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.361,,0.92\n",
+            "logs/run.log": "[2027-01-01T09:10:00Z] calibration run 01 seed=4103 status=ok\n"
+          }
+        },
+        {
+          "round": 5,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 0.95\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 12\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,nb_matches\nLC-006,0.418,14\nLC-011,0.462,19\nLC-023,0.405,13\nLC-031,0.451,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.361,0.874,0.92\n",
+            "logs/run.log": "[2027-01-01T09:10:00Z] calibration run 01 seed=4103 status=ok\n"
+          }
+        },
+        {
+          "round": 6,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 0.95\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 12\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,nb_matches\nLC-006,0.418,14\nLC-011,0.462,19\nLC-023,0.405,13\nLC-031,0.451,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.361,0.874,0.92\n",
+            "logs/run.log": "[2027-01-01T09:40:00Z] calibration run 06 seed=4103 status=rerun-ok\n[2027-01-01T09:40:02Z] artefacts unchanged; calibration replayed from cached inputs\n"
+          }
+        },
+        {
+          "round": 7,
+          "files": {
+            "README.md": "# LiDAR-inertial SLAM loop-closure calibration\n\nSynthetic tuning project for loop-closure acceptance in a LiDAR-inertial\nSLAM pipeline.\n\n- `config/slam.yaml` holds calibration levers.\n- `src/slam_pipeline.py` derives a submap window from a base stride.\n- `data/loop_candidates.csv` is the candidate loop table.\n- `results/calibration.csv` is the one-row calibration result table.\n- `logs/run.log` records calibration runs.\n",
+            "docs/calibration_notes.md": "# Calibration notes\n\nLoop candidates are scored by scan overlap and plane consistency. Values are\nsynthetic and no sensor data are included.\n",
+            "config/slam.yaml": "# LiDAR-inertial SLAM calibration\nvoxel_size_m: 0.35\nmax_correspondence_dist: 1.20\nicp_iterations: 30\n",
+            "src/slam_pipeline.py": "\"\"\"Loop-closure calibration helpers for the LiDAR-inertial SLAM pipeline.\"\"\"\n\nSUBMAP_WINDOW_BASE = 12\nSUBMAP_WINDOW = SUBMAP_WINDOW_BASE * 2\nROBUST_KERNEL = \"huber\"\nKEYFRAME_STRIDE = 5\n\n\ndef submap_bounds(keyframe_index):\n    \"\"\"Return the inclusive keyframe bounds for a local submap.\"\"\"\n    half_window = SUBMAP_WINDOW // 2\n    return keyframe_index - half_window, keyframe_index + half_window\n\n\ndef robust_weight(residual):\n    \"\"\"Return a Huber-style weight for a loop-closure residual.\"\"\"\n    return 1.0 if abs(residual) <= 1.5 else 1.5 / abs(residual)\n",
+            "data/loop_candidates.csv": "candidate_id,loop_score,nb_matches\nLC-006,0.418,14\nLC-011,0.462,19\nLC-023,0.405,13\nLC-031,0.451,16\n",
+            "results/calibration.csv": "run,ate_rmse,loop_precision,map_drift_pct\ncalibration,0.385,0.874,0.92\n",
+            "logs/run.log": "[2027-01-01T09:40:00Z] calibration run 06 seed=4103 status=rerun-ok\n[2027-01-01T09:40:02Z] artefacts unchanged; calibration replayed from cached inputs\n"
+          }
+        }
+      ]
+    },
+    {
+      "project": "astro_transit_vetting",
+      "domain": "astronomy",
+      "title": "Transit candidate vetting for a synthetic survey",
+      "description": "Synthetic transit-vetting pipeline with nested JSON metrics, Markdown mirror, claim retraction, persistent questions, protocol restoration and Python model changes.",
+      "languages": [
+        "en"
+      ],
+      "format_track": "supported",
+      "rounds": [
+        {
+          "round": 1,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 12\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 2,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = ExtraTreesClassifier(n_estimators=300, max_depth=9, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.912,\n    \"recall\": 0.884,\n    \"calibration\": {\n      \"brier\": 0.062,\n      \"ece\": 0.027\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.912 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"supported\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for eight of nine candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"open\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": []\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1081,980,10.6,0.044\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 2,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 9\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 2,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = ExtraTreesClassifier(n_estimators=500, max_depth=12, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": 0.884,\n    \"calibration\": {\n      \"brier\": 0.062,\n      \"ece\": 0.027\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"supported\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for eight of nine candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"open\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1081,980,10.6,0.044\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 3,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 9\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 3,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = ExtraTreesClassifier(n_estimators=500, max_depth=12, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": 0.884,\n    \"calibration\": {\n      \"brier\": 0.062,\n      \"ece\": 0.027,\n      \"reliability_slope\": 1.04\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"supported\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for eight of nine candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"open\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\",\n        \"Gap events remain unmatched after the odd-even check.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Compare centroid offsets against the bright-star control sample.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1081,980,10.6,0.044\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 4,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 9\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 3,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = ExtraTreesClassifier(n_estimators=500, max_depth=12, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": null,\n    \"calibration\": {\n      \"brier\": 0.062,\n      \"ece\": 0.027,\n      \"reliability_slope\": 1.04\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"retracted\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for nine of ten candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"open\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\",\n        \"Gap events remain unmatched after the odd-even check.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Compare centroid offsets against the bright-star control sample.\",\n        \"Control sample shows a mild offset trend.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1081,980,10.6,0.044\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 5,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 9\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 3,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = RandomForestClassifier(n_estimators=220, max_depth=8, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = primary_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": 0.861,\n    \"calibration\": {\n      \"brier\": 0.071,\n      \"ece\": 0.027,\n      \"reliability_slope\": 1.04\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"retracted\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for nine of ten candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"open\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\",\n        \"Gap events remain unmatched after the odd-even check.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Compare centroid offsets against the bright-star control sample.\",\n        \"Control sample shows a mild offset trend.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 6,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 9\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 3,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = RandomForestClassifier(n_estimators=220, max_depth=8, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = fallback_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": 0.872,\n    \"calibration\": {\n      \"brier\": 0.071,\n      \"ece\": 0.027,\n      \"reliability_slope\": 1.04\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"retracted\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for nine of ten candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"supported\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\",\n        \"Gap events remain unmatched after the odd-even check.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Compare centroid offsets against the bright-star control sample.\",\n        \"Control sample shows a mild offset trend.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q3\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Check whether the crowding index drives the residual false alarms.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 7,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 12\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 3,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = RandomForestClassifier(n_estimators=220, max_depth=8, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = fallback_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/legacy_vetting.json": "{\n  \"analysis\": \"legacy_vetting\",\n  \"metrics\": {\n    \"legacy_flag_rate\": 0.173\n  }\n}\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": 0.884,\n    \"calibration\": {\n      \"brier\": 0.071,\n      \"ece\": 0.027,\n      \"reliability_slope\": 1.04\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"retracted\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for nine of ten candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"supported\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\",\n        \"Gap events remain unmatched after the odd-even check.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Compare centroid offsets against the bright-star control sample.\",\n        \"Control sample shows a mild offset trend.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q3\",\n      \"status\": \"open\",\n      \"notes\": [\n        \"Check whether the crowding index drives the residual false alarms.\",\n        \"Residual alarms persist after the crowding cut.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1098,1105,11.9,0.039\n"
+          }
+        },
+        {
+          "round": 8,
+          "files": {
+            "README.md": "# Transit candidate vetting\n\nSynthetic vetting pipeline for planet-like transit candidates.\n\n- `protocol/vetting_protocol.md` records vetting parameters.\n- `config/vetting.json` holds classifier-adjacent vetting levers.\n- `src/vetting_model.py` defines the vetting classifier and call sites.\n- `results/vetting.json` holds nested metrics; `report/vetting_table.md`\n  mirrors headline values.\n- `report/claims.json` and `notes/questions.json` record conclusions and\n  open questions.\n- `data/candidates.csv` is the candidate table.\n",
+            "docs/vetting_notes.md": "# Vetting notes\n\nOdd-even and centroid checks are applied before classifier training. All\ncandidates and values are synthetic; no telescope data are included.\n",
+            "protocol/vetting_protocol.md": "# Transit vetting protocol\n\n## Scope\n\nCandidates are vetted with odd-even depth tests, centroid offsets and a\ndetrended transit search. This project is synthetic.\n\n## Parameters\n\n- `snr_threshold`: 7.5\n- `odd_even_sigma`: 3.0\n- `duty_cycle_max`: 0.12\n- `detrend_window_hours`: 12\n",
+            "config/vetting.json": "{\n  \"min_transit_count\": 3,\n  \"centroid_sigma\": 4.5,\n  \"max_odd_even_sigma\": 3.0\n}\n",
+            "src/vetting_model.py": "\"\"\"Transit-vetting classifier for candidate prioritisation.\"\"\"\nfrom sklearn.ensemble import (\n    ExtraTreesClassifier,\n    GradientBoostingClassifier,\n    RandomForestClassifier,\n)\n\nTHRESHOLD_SIGMA = 3.2\n\nbase_model = RandomForestClassifier(n_estimators=220, max_depth=8, random_state=41)\nfallback_model = GradientBoostingClassifier(n_estimators=120, max_depth=3, random_state=41)\nprimary_model = base_model\ntrainer = primary_model\npredictor = fallback_model\n\n\ndef train_vetter(features, labels):\n    \"\"\"Fit the designated vetting classifier.\"\"\"\n    trainer.fit(features, labels)\n\n\ndef predict_flags(features):\n    \"\"\"Predict candidate vetting flags with the designated predictor.\"\"\"\n    return predictor.predict(features)\n",
+            "results/vetting.json": "{\n  \"analysis\": \"transit_vetting\",\n  \"metrics\": {\n    \"precision\": 0.925,\n    \"recall\": 0.884,\n    \"calibration\": {\n      \"brier\": 0.071,\n      \"ece\": 0.027,\n      \"reliability_slope\": 1.04\n    }\n  }\n}\n",
+            "report/vetting_table.md": "# Headline vetting metrics\n\n| run | precision | recall | calibration.brier | calibration.ece |\n| --- | ---: | ---: | ---: | ---: |\n| vetting_pass | 0.925 | 0.884 | 0.062 | 0.027 |\n",
+            "report/claims.json": "{\n  \"claims\": [\n    {\n      \"claim_id\": \"C1\",\n      \"status\": \"retracted\",\n      \"statement\": \"The candidate depths are consistent with planet-sized companions.\"\n    },\n    {\n      \"claim_id\": \"C2\",\n      \"status\": \"supported\",\n      \"statement\": \"Odd-even depth differences are below two sigma for nine of ten candidates.\"\n    },\n    {\n      \"claim_id\": \"C3\",\n      \"status\": \"supported\",\n      \"statement\": \"Centroid offsets rule out background binaries for the bright sample.\"\n    }\n  ]\n}\n",
+            "notes/questions.json": "{\n  \"questions\": [\n    {\n      \"question_id\": \"Q1\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Inspect the two deep events near the sector gap.\",\n        \"Gap events remain unmatched after the odd-even check.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q2\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Compare centroid offsets against the bright-star control sample.\",\n        \"Control sample shows a mild offset trend.\"\n      ]\n    },\n    {\n      \"question_id\": \"Q3\",\n      \"status\": \"resolved\",\n      \"notes\": [\n        \"Check whether the crowding index drives the residual false alarms.\",\n        \"Residual alarms persist after the crowding cut.\"\n      ]\n    }\n  ]\n}\n",
+            "data/candidates.csv": "candidate_id,transit_depth_ppm,snr,crowding_index\nTIC-1007,1240,12.8,0.031\nTIC-1024,860,9.4,0.052\nTIC-1042,1510,15.2,0.018\nTIC-1063,740,8.1,0.067\nTIC-1098,1105,11.9,0.039\n"
+          }
+        }
+      ]
+    },
+    {
+      "project": "lingo_diachronic_drift",
+      "domain": "computational_linguistics",
+      "title": "Diachronic lexical drift in 19th-century periodicals",
+      "description": "Synthetic R/YAML/LaTeX project (unfamiliar formats) with R model definition/replacement/call changes, YAML metric lifecycle, byte rollback and a YAML-LaTeX cross-format relation.",
+      "languages": [
+        "en"
+      ],
+      "format_track": "unfamiliar",
+      "rounds": [
+        {
+          "round": 1,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 10L\nwindow_size <- window_base * 2L\nntree_base <- 500L\nmin_tokens <- 450L\n\nrf_fit <- randomForest(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, ntree = ntree_base, mtry = 3)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- rf_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "analysis/old_normalizer.R": "# Archived token normaliser retained for provenance.\nnormalise_token <- function(token) {\n  gsub(\"[^a-z]\", \"\", tolower(token))\n}\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.184\n  holdout:\n    r2: 0.712\n    mae: 0.196\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.184 & 0.712 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 2,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 10L\nwindow_size <- window_base * 2L\nntree_base <- 800L\nmin_tokens <- 450L\n\nrf_fit <- randomForest(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, ntree = ntree_base, mtry = 3)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- rf_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "analysis/old_normalizer.R": "# Archived token normaliser retained for provenance.\nnormalise_token <- function(token) {\n  gsub(\"[^a-z]\", \"\", tolower(token))\n}\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.172\n  holdout:\n    r2: 0.731\n    mae: 0.196\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.172 & 0.731 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 3,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 14L\nwindow_size <- window_base * 2L\nntree_base <- 800L\nmin_tokens <- 450L\n\nrf_fit <- randomForest(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, ntree = ntree_base, mtry = 3)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- rf_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "analysis/old_normalizer.R": "# Archived token normaliser retained for provenance.\nnormalise_token <- function(token) {\n  gsub(\"[^a-z]\", \"\", tolower(token))\n}\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.172\n  holdout:\n    r2: 0.731\n    mae: 0.203\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.172 & 0.731 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 4,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n\n## Reproducibility\n\nThe analysis script is the source of truth for model settings. The R\nsession used for the illustrative run is not shipped.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n\n## Tables\n\nLaTeX table headers escape underscores; report values are rounded to\nthree decimals.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 14L\nwindow_size <- window_base * 2L\nntree_base <- 800L\nmin_tokens <- 450L\n\nrf_fit <- randomForest(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, ntree = ntree_base, mtry = 3)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- rf_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "analysis/old_normalizer.R": "# Archived token normaliser retained for provenance.\nnormalise_token <- function(token) {\n  gsub(\"[^a-z]\", \"\", tolower(token))\n}\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.172\n  holdout:\n    r2: 0.731\n    mae: 0.203\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.172 & 0.731 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 5,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n\n## Reproducibility\n\nThe analysis script is the source of truth for model settings. The R\nsession used for the illustrative run is not shipped.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n\n## Tables\n\nLaTeX table headers escape underscores; report values are rounded to\nthree decimals.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 14L\nwindow_size <- window_base * 2L\nntree_base <- 800L\nmin_tokens <- 450L\n\nrf_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- rf_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.166\n  holdout:\n    r2: 0.731\n    mae: 0.203\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.172 & 0.731 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 6,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n\n## Reproducibility\n\nThe analysis script is the source of truth for model settings. The R\nsession used for the illustrative run is not shipped.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n\n## Tables\n\nLaTeX table headers escape underscores; report values are rounded to\nthree decimals.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 14L\nwindow_size <- window_base * 2L\nntree_base <- 800L\nmin_tokens <- 450L\n\nrf_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- lm_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.166\n  holdout:\n    r2: 0.739\n    mae: 0.203\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.172 & 0.731 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 7,
+          "files": {
+            "README.md": "# Diachronic lexical drift in 19th-century periodicals\n\nSynthetic R analysis of lexical drift across periodical volumes.\n\n- `analysis/drift_model.R` defines the random-forest drift model and a\n  predict call through an active-model alias.\n- `results/drift_metrics.yaml` holds numeric metrics (YAML nodes).\n- `report/drift_table.tex` mirrors headline metrics in a LaTeX table.\n- `analysis/old_normalizer.R` is an archived token normaliser.\n\nAll corpora and numbers are synthetic.\n\n## Reproducibility\n\nThe analysis script is the source of truth for model settings. The R\nsession used for the illustrative run is not shipped.\n",
+            "docs/coding_manual.md": "# Coding manual\n\nUse snake_case for R objects, keep corpus identifiers opaque, and record\nthe token window in the analysis script.\n\n## Tables\n\nLaTeX table headers escape underscores; report values are rounded to\nthree decimals.\n",
+            "analysis/drift_model.R": "# Diachronic lexical drift model for 19th-century periodicals.\nlibrary(randomForest)\nlibrary(ranger)\n\nwindow_base <- 14L\nwindow_size <- window_base * 2L\nntree_base <- 800L\nmin_tokens <- 450L\n\nrf_fit <- randomForest(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, ntree = ntree_base, mtry = 3)\nranger_fit <- ranger(cosine_delta ~ window_size + token_entropy + hapax_rate, data = training_frame, num.trees = ntree_base)\nlm_fit <- lm(cosine_delta ~ window_size + token_entropy, data = training_frame)\nprimary_model <- rf_fit\nactive_model <- rf_fit\n\ndrift_scores <- predict(active_model, data = validation_frame)\n",
+            "results/drift_metrics.yaml": "analysis: diachronic_lexical_drift\nmetrics:\n  cv_rmse: 0.172\n  holdout:\n    r2: 0.739\n    mae: 0.203\n",
+            "report/drift_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\ncorpus & cv\\_rmse & holdout.r2 & holdout.mae \\\\\n\\hline\nperiodicals & 0.172 & 0.731 & 0.196 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline diachronic drift metrics.}\n\\end{table}\n"
+          }
+        }
+      ]
+    },
+    {
+      "project": "archaeo_radiocarbon_chronology",
+      "domain": "archaeology",
+      "title": "Radiocarbon chronology of a coastal midden (synthetic)",
+      "description": "Synthetic R/XML/LaTeX project (unfamiliar formats) with XML metric lifecycle, R model definition/replacement/method changes and an XML-LaTeX cross-format relation.",
+      "languages": [
+        "en"
+      ],
+      "format_track": "unfamiliar",
+      "rounds": [
+        {
+          "round": 1,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\nreservoir_offset <- 35L\ndepth_step_cm <- 4L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 5\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bacon(ages = calibrated_ages, depths = sample_depths, acc.mean = acc_mean, thick = thick)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement>0.842</model_agreement>\n    <holdout>\n      <mae_yr>31.5</mae_yr>\n      <coverage>0.914</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.842 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 2,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\nreservoir_offset <- 35L\ndepth_step_cm <- 4L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 8\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bacon(ages = calibrated_ages, depths = sample_depths, acc.mean = acc_mean, thick = thick)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement>0.861</model_agreement>\n    <holdout>\n      <mae_yr>31.5</mae_yr>\n      <coverage>0.914</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.861 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 3,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\nreservoir_offset <- 42L\ndepth_step_cm <- 4L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 8\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bacon(ages = calibrated_ages, depths = sample_depths, acc.mean = acc_mean, thick = thick)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement>0.861</model_agreement>\n    <holdout>\n      <mae_yr>29.8</mae_yr>\n      <coverage>0.914</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.861 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 4,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\nreservoir_offset <- 42L\ndepth_step_cm <- 4L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 8\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement>0.861</model_agreement>\n    <holdout>\n      <mae_yr>29.8</mae_yr>\n      <coverage>0.892</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.861 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 5,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\n# NOTE: reservoir offset is applied before model fitting.\nreservoir_offset <- 42L\ndepth_step_cm <- 4L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 8\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\n# Depth grid follows the excavation spit resolution.\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement>0.861</model_agreement>\n    <holdout>\n      <mae_yr>29.8</mae_yr>\n      <coverage>0.892</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.861 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 6,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\n# NOTE: reservoir offset is applied before model fitting.\nreservoir_offset <- 42L\ndepth_step_cm <- 6L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 8\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\n# Depth grid follows the excavation spit resolution.\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement></model_agreement>\n    <holdout>\n      <mae_yr>29.8</mae_yr>\n      <coverage>0.892</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.861 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        },
+        {
+          "round": 7,
+          "files": {
+            "README.md": "# Radiocarbon chronology of a coastal midden\n\nSynthetic Bayesian age-depth modelling project.\n\n- `analysis/chronology_model.R` defines the Bacon/Bchronology models and\n  a predict call through the primary-model alias.\n- `results/chronology.xml` holds numeric metrics as XML elements.\n- `report/chronology_table.tex` mirrors headline metrics in a LaTeX table.\n\nAll dates and values are synthetic.\n",
+            "docs/dating_notes.md": "# Dating notes\n\nReservoir offsets are applied before calibration; phases are illustrative\nand no real archaeological samples are included.\n",
+            "analysis/chronology_model.R": "# Bayesian radiocarbon chronology for the coastal midden.\nlibrary(rbacon)\nlibrary(Bchron)\n\n# NOTE: reservoir offset is applied before model fitting.\nreservoir_offset <- 42L\ndepth_step_cm <- 6L\nphase_window_cm <- 12L\nacc_mean <- 25\nthick <- 8\n\ncalibrated_ages <- radiocarbon_ages - reservoir_offset\n# Depth grid follows the excavation spit resolution.\ntarget_depths <- seq(0, 120, by = depth_step_cm)\n\nbacon_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nbchron_fit <- Bchronology(ages = calibrated_ages, agesSd = radiocarbon_sd, positions = sample_depths)\nprimary_model <- bacon_fit\n\ndated_levels <- predict(primary_model, positions = target_depths)\n",
+            "results/chronology.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<results analysis=\"midden_chronology\">\n  <metrics>\n    <model_agreement>0.861</model_agreement>\n    <holdout>\n      <mae_yr>31.5</mae_yr>\n      <coverage>0.892</coverage>\n    </holdout>\n  </metrics>\n</results>\n",
+            "report/chronology_table.tex": "\\begin{table}[ht]\n\\centering\n\\begin{tabular}{lrrr}\n\\hline\nsite & model\\_agreement & holdout.mae\\_yr & holdout.coverage \\\\\n\\hline\nmidden & 0.861 & 31.5 & 0.914 \\\\\n\\hline\n\\end{tabular}\n\\caption{Headline chronology metrics.}\n\\end{table}\n"
+          }
+        }
+      ]
+    }
+  ]
+}
