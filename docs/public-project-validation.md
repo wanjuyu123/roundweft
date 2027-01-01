@@ -1,15 +1,31 @@
-# Public project validation: Basic on five research repositories
+# Historical validation of Basic on five public research repositories
 
-**Status: v0.0.14 runs and v0.0.15 recheck, 2027-01-01; see the v0.0.16 and v0.0.17 scope notes.**
-Five public repositories were cloned with full history and processed with Basic, no
-model calls, no private data, and no changes to the tracked files of the clones. The
-evaluation is observational: it checks whether Basic runs, what it reports, and how
-its candidates line up with spot-checked commits; it does not have per-round ground
-truth for real projects.
+**1 January 2027 · Main study on v0.0.14 · Selected checks during v0.0.15 development**
 
-Raw outputs, per-project metrics, logs, and a longer report are retained in the
-git-ignored local workspace under `build/real-projects-v015/`. The reproducibility
-scripts are `scripts/run_case.py` and `scripts/collect_metrics.py` there.
+We ran Basic on five public repositories using the v0.0.14 release package.
+We later revisited selected findings on a development snapshot of v0.0.15.
+**We did not repeat the full study on v0.0.16 or v0.0.17.**
+For the separate v0.0.17 evaluation on synthetic projects, see the
+[held-out results](heldout-v017.md).
+
+### Where to find the earlier versions
+
+We kept [v0.0.17 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.17)
+as the starting point for the public release list and removed the earlier
+release pages, downloads and tags. The source history is intact. You can inspect
+the [v0.0.14 source](https://github.com/wanjuyu123/roundweft/tree/545fcdadb93dd808f31cd80e4fd5ebc658120bfd)
+and the [v0.0.15 release source](https://github.com/wanjuyu123/roundweft/tree/ac0ddb6cc8c25ad034ed96e065d0a4278b7c2920).
+The latter is provided for context. The recheck used a working copy before release.
+
+### What we checked
+
+We cloned the full history of each repository and ran Basic without calling a model,
+using private data or modifying tracked files. We compared selected findings with the
+original commits. We did not label every round, so these observations cannot establish
+an overall detection rate.
+
+The raw reports, logs and helper scripts are local to the original evaluation.
+The package path below records which file we used. It is not a download link.
 
 ## Scope and method
 

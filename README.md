@@ -58,7 +58,7 @@ Roundweft records changes. You decide what they mean for the study. An event can
 
 In a [test of six synthetic projects](docs/heldout-v017.md), the v0.0.17 core found **82 of 107** expected events, with one false positive. It found 80 of 82 events in supported formats and only 2 of 25 in unfamiliar formats. These figures do not measure accuracy on your project.
 
-[Public repository tests](docs/public-project-validation.md) · [Direct agent comparison](docs/heldout-v017.md#7-直接-codex-对比) · [Earlier evaluations](docs/reference.md#validation-snapshot)
+[Five public repositories (v0.0.14 study and v0.0.15 follow-up)](docs/public-project-validation.md) · [Direct agent comparison](docs/heldout-v017.md#7-直接-codex-对比) · [Earlier evaluations](docs/reference.md#validation-snapshot)
 
 ## Feedback and documentation
 
