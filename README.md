@@ -1,16 +1,20 @@
 # Roundweft
 
-**See what changed while your research agent was working.**
+Roundweft is an open-source tool for tracking changes in research projects that use AI agents.
 
-[Explore 12 rounds](https://wanjuyu123.github.io/roundweft/demo/tour.html) · [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html) · [Download v0.0.17 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.17)
+Point it at your project folder to get an offline HTML report. You can trace a result back to the commit where it changed, compare versions of a research note, and see which code changed along the way.
 
-In round 6, a treatment estimate disappeared from the results table. In round 7, the original value came back. In round 12, someone rearranged the columns **and** changed the estimate. Which files tell that story?
+**Basic runs locally without a model, API key or account.**
 
-Roundweft reads your project folder and builds an offline HTML report. You can follow changes in code, tables and research notes across commits without relying on the agent’s own account of its work. **Basic runs locally with no model, API key or account.**
+[View demo](https://wanjuyu123.github.io/roundweft/demo/tour.html) · [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html) · [Download v0.0.17 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.17)
+
+## A sample report
+
+In this fictional study of job training and employment, the researchers revise the same estimate several times. Select a round in the interactive guide to see the files behind each change.
 
 [![Guided example of a treatment coefficient across 12 rounds, with a missing value at round 6](docs/assets/tour-en.png)](https://wanjuyu123.github.io/roundweft/demo/tour.html)
 
-*An annotated tour of a synthetic study. The chart is part of the tour. [Open the original Basic report](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to inspect the underlying records. The generated report is primarily in Chinese with English labels.*
+*The chart is part of the guide. [Open the original Basic report](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to inspect the underlying records. The generated report is primarily in Chinese with English labels.*
 
 ## Quick start: Basic
 
