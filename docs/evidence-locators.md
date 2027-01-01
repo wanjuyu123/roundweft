@@ -9,12 +9,13 @@ Roundweft separates four evidence questions:
 | L3 | Does the cited value support the audit statement? | Partially automated for explicit `value_checks` through `values`; free-form prose is not parsed |
 | L4 | Is the audit judgment scientifically correct? | Not automated; requires independent review and replication |
 
-`verified` in an evidence manifest means **L2 only**. It does not mean that a number has the direction, magnitude, or interpretation claimed in a summary. L3 relations are checked separately by `values`; see [`automation-validation.md`](automation-validation.md).
+`verified` in an evidence manifest covers **L2 only**: the cited location exists.
+Direction, magnitude, and interpretation are L3/L4 concerns; L3 relations are
+checked separately by `values`; see [`automation-validation.md`](automation-validation.md).
 
 `monitor` and `render --project-root` run L2 and L3 together and show their results,
 coverage, and hard failures on the report homepage. A report rendered without
-`--project-root` says verification was **not run**; it does not imply that every locator
-passed.
+`--project-root` says verification was **not run**.
 
 ## What is checked
 
@@ -33,7 +34,7 @@ The manifest also includes `locator_summary` with counts for each status and an 
 |---|---|
 | `verified` | Every parsed clause located its target; row-selecting table clauses intersect in at least one row. |
 | `partial` | Some clauses located their target, but another clause was coarse or unsupported. |
-| `whole_file` | The locator explicitly addresses the whole file or table (`whole file`, `all`, `all rows`). This is marked coarse, never silently counted as verified. |
+| `whole_file` | The locator explicitly addresses the whole file or table (`whole file`, `all`, `all rows`). Marked coarse and counted separately from `verified`. |
 | `unparsed` | No clause was understood for this file type. |
 | `failed` | A parsed clause names a missing field/value/row/line/cell/range, or the file is missing, unreadable, or unsafe. |
 
@@ -55,7 +56,9 @@ Rows are one-based record numbers with the header on row 1. Clauses separated by
 
 Example: `family=change; outcome=primary_outcome; spec=h3`.
 
-The locator does not parse numbers or compare magnitudes; values are matched as trimmed text. For a numerical assertion, cite the specific row and check the value manually or with a separate recomputation.
+Locators match values as trimmed text and do not parse numbers or compare
+magnitudes. For a numerical assertion, cite the specific row and use a declared L3
+value check or a separate recomputation.
 
 ## Code and text locators
 
@@ -93,7 +96,7 @@ Without `--strict-locators`, the command prints the summary and exits successful
 
 - Locator verification is only as good as the locator text. A broad but valid locator such as `columns=a,b` verifies the columns, not a row-level claim.
 - A non-empty XLSX range can still contain the wrong variable. For example, a workbook sheet may have one row for one interaction term and another for a different interaction; citing the former passes L2 but does not support a statement about the latter. Only an explicit L3 assertion or external review catches that.
-- A text search confirms that a phrase appears; it does not assess context or meaning.
+- A text search confirms only that a phrase appears; context and meaning need review.
 - XLSX evidence results are cell-existence checks, not formula or value checks; `values` separately compares numeric cells for declared L3 assertions.
 - CSV matching is string matching after whitespace trimming; formatting differences such as `1` versus `1.0` do not match unless the value alternatives include both.
 - Claim-level references are verified in exactly the same way as round-level references.
@@ -115,9 +118,9 @@ incremental auditor briefs now carry the same compact locator-format block:
   cite a broad but real region or `whole file` honestly; the verifier will mark
   coarse or unresolvable citations rather than treating them as verified.
 
-This changes the instruction only. `locators.py` and `evidence.py` deliberately
-do not auto-repair invalid prose citations or convert them into verified results,
-so the 8 failed and 3 unparsed locators in the saved v0.0.10 audit remain failed
-until a new audit is run. No live model call was made to test the new prompt in
-v0.0.11; the guidance is covered by unit tests that also confirm the old prose
-examples still fail.
+This changes the instruction only: `locators.py` and `evidence.py` do not auto-repair
+invalid prose citations or convert them into verified results, so the 8 failed and 3
+unparsed locators in the saved v0.0.10 audit remain failed until a new audit is run.
+The new prompt has unit coverage that also confirms the old prose examples still
+fail; no live model call tested it in v0.0.11, so the latest live semantic-audit
+result remains the earlier one.

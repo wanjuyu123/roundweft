@@ -1,6 +1,7 @@
 # Automated reliability checks
 
-Roundweft does not treat a single human's per-round labels as ground truth. Human blind labeling is available as an optional reference and arbitration aid, but the main validation path is mechanical and repeatable:
+Roundweft's main validation path is mechanical and repeatable. Human blind labeling is
+an optional reference and arbitration aid outside the acceptance path:
 
 1. file hashes and locator existence (L1/L2): `evidence`;
 2. explicit numeric/statistical relations (L3): `value_checks` + `values`;
@@ -8,31 +9,31 @@ Roundweft does not treat a single human's per-round labels as ground truth. Huma
 4. known-change controls on isolated copies: `experiments`;
 5. cross-project held-out validation and later-outcome checks (not yet implemented as automated tools).
 
-No layer proves scientific truth. A correct hash, a satisfied assertion, agreement between runs, and a passing control experiment each answer a narrower question.
+Each layer answers a narrow question: whether a file is intact, whether a declared
+value matches, whether independent runs agree, or whether declared invariants hold.
 
 `roundweft monitor` combines these layers for an existing research folder: it infers
 round boundaries, runs a separate-context agent, verifies the snapshot, and writes a
-report whose homepage carries the current verification state rather than only the audit
+report whose homepage carries the current verification state alongside the audit
 labels. See [`monitor.md`](monitor.md) for the workflow and state layout.
 
 ## Verification state in the report
 
-A report is not allowed to imply that evidence was checked when it was not:
+The report distinguishes verified from not-run states:
 
 - `monitor` always runs L2 and L3 on the run snapshot and embeds the results.
 - `render <audit.json> --project-root <dir>` runs both checks and embeds them.
 - `render <audit.json>` without `--project-root` displays **未运行证据核验 / verification
-  not run**, including the declared L3 coverage, instead of a green result.
+  not run**, including the declared L3 coverage.
 
 The homepage reports four separate categories: passed L3 assertions, hard failures,
-rounds without declared L3 coverage, and whether a new audit is needed. It also shows
-L2 locator counts and the L3 coverage fraction, so "1/1 declared groups passed" can
-never be mistaken for "all rounds were verified".
+rounds without declared L3 coverage, and whether a new audit is needed. It shows L2
+locator counts and the L3 coverage fraction, so pass counts are read next to coverage.
 
 The overall state is `verified` only when every L2 locator is precisely verified,
 every audited round has at least one L3 group, every group passes, and no evidence drift
-requires a new audit. Zero L3 groups are `partial`, never `verified`. A coarse locator
-(`whole file`, partial, unparsed) is incomplete rather than a hard failure; a failed
+requires a new audit. Zero L3 groups are `partial`. A coarse locator
+(`whole file`, partial, unparsed) is incomplete; a failed
 assertion or a failed locator is a hard failure. Evidence that changed since the audited
 snapshot, or a `--check-only` run whose snapshot differs, sets `needs_reaudit` and makes
 the command exit nonzero.
@@ -41,8 +42,8 @@ A concrete regression check: copy `examples/demo/research` to a temporary direct
 flip the `pilot` `estimate` cell from `0.42` to `-0.42` (and its interval), keep the old
 audit JSON, then render with `--project-root`. `values` fails, the report changes
 visibly, its verification panel lists the failed group, expected value, actual value,
-reason, and a link to round 02, and the command exits 1. The report does not silently
-reuse the old all-green view.
+reason, and a link to round 02, and the command exits 1. The report replaces the old
+all-green view with the failing group.
 
 ## L3 numeric assertions
 
@@ -107,13 +108,6 @@ The command writes a JSON report and exits 1 unless every group is `verified`.
 
 `verified` means every assertion in the group holds. A group is `failed` if any assertion is false or its target is missing, `ambiguous` if a scalar locator matches more than one row/cell, and `unsupported` for a file type, locator form, or cell type that is not numerically checked. All three non-verified states are explicit and make `values` exit nonzero.
 
-### Limits
-
-- L3 coverage is exactly the declared assertions. A numeric claim that appears only in prose is not checked.
-- The free-text `statement` is not parsed; an overbroad statement can still accompany a true assertion.
-- Assertion paths must already be cited by that round's evidence references or claim changes.
-- Formula evaluation, ranges, headers-by-name in XLSX, and `.xls` are not supported.
-
 ## Repeated audits and agreement
 
 An auditor can be run several times against the same snapshot in separate task contexts:
@@ -143,14 +137,9 @@ The report compares primary effects, effect vectors, threads, structured claim c
 - every run's labels and claim changes for each round;
 - the list of disagreement rounds.
 
-It never computes a majority label, consensus label, chosen "truth" run, or progress score. A shared model prior can make three runs agree for the wrong reason; agreement is stability, not validity.
-
-### Limits
-
-- The runner must keep separate contexts; Roundweft verifies snapshot integrity and uses separate task directories but cannot prove that a runner did not share memory or cached context.
-- Claim-change comparison is id-based and structural. Different claim ids or scope wording lower agreement even when the readings are substantively similar.
-- Evidence comparison uses round-level `(path, locator)` sets; it does not verify semantic support.
-- Small run counts make pairwise means descriptive, not an inferential reliability estimate.
+It reports disagreement without computing a majority label, consensus label, chosen
+"truth" run, or progress score. A shared model prior can make three runs agree for the
+wrong reason; agreement is stability, not validity.
 
 ## Controlled perturbation experiments
 
@@ -206,14 +195,8 @@ This maps naturally onto known-change tests:
 | Missing key evidence | `delete` | expected `unclear`/maintenance, not `deepen` |
 | New robustness test / new thread | combinations of added files and text | declare expected `correct`/`expand` etc. |
 
-The harness does not contain a model and does not determine the correct scientific label by itself. The user supplies the auditor command and the invariants; the harness makes the experiment isolated, reproducible, and inspectable.
-
-### Limits
-
-- Transformation effects are partly mechanical. A delete that would leave incomplete round-source coverage drops the whole `round_sources` mapping, forcing the auditor to reconstruct boundaries.
-- The harness checks declared invariants, not whether those invariants capture all and only the intended scientific change.
-- A passing suite with a weak auditor is not evidence of validity; suites should include both invariant-preserving and expected-change cases, and be frozen before running on held-out projects.
-- Each baseline/case audit can consume model budget. Start with the cheapest mechanical transformations and a small auditor set.
+The harness contains no model: you supply the auditor command and the invariants, and
+the harness makes the experiment isolated, reproducible, and inspectable.
 
 ## Multi-model and cross-project validation
 
@@ -222,4 +205,60 @@ The harness does not contain a model and does not determine the correct scientif
 - Split by **project**, not by round within one project. Rounds from one project share context and are not an independent generalization test.
 - Later research outcomes can test whether risks flagged earlier materialized. That is a prospective check, not a retroactive relabeling of what was reasonable at the time.
 
-Cross-project held-out validation and long-term outcome tracking are not yet automated. Their absence is a validation gap, not something unit tests can close.
+## Current validation status
+
+- Deterministic tests cover locators, value checks, agreement comparison, the
+  repeat-audit and experiment harnesses, and the CLI.
+- Live external runs so far are Codex on synthetic projects (direct `run-audit`,
+  `monitor`, no-change reuse, incremental append) and one public MIT-licensed
+  empirical replication project. That public run inferred 12 Git rounds and 4 claims
+  in about 170 seconds and 44,255 tokens; the no-change rerun made zero model calls
+  and reused a canonical-identical audit. Its 27 L2 locators were 16 verified, 8
+  failed, and 3 unparsed, while all 13 L3 assertions in 3 groups verified; the report
+  showed verification as failed. This is a single-case first-use result.
+- Claude Code was authenticated but its organisation policy refused the OAuth
+  call (`oauth_not_allowed_for_organization`); see
+  [`controlled-experiment-pilot.md`](controlled-experiment-pilot.md). Gemini CLI
+  and DeepSeek Harness are covered by deterministic fake CLIs. No live run has yet
+  covered all adapters, multiple models, or an unpublished project.
+- The controlled-experiment pilot completed Basic on three synthetic projects
+  (28/28 expected facts present, 0/7 control-round false positives, 151/151
+  mechanical evidence checks, deterministic reruns) but conditions A and C did
+  not run (Claude organisation policy; Codex subscription limit after a successful
+  probe). No A/C comparison exists. A real three-run external audit, a complete
+  A–J control suite with independent auditors, and a multi-model agreement study
+  have not been run. A real spin/maintenance-only negative sample, cross-project
+  held-out validation, later-outcome validation, and evaluation of whether labels
+  add information beyond a careful README summary remain open.
+- v0.0.15 adds XLSX/XLSM and Stata DTA comparison, deeper earlier-round history,
+  and false-positive fixes prompted by five public repositories (736 rounds).
+  Those are covered by deterministic tests and a selected v0.0.15 recheck, not by
+  a second full validation study; see
+  [`public-project-validation.md`](public-project-validation.md).
+
+## Limits
+
+- **L3 coverage.** L3 covers exactly the declared assertions. A numeric claim that
+  appears only in prose is not checked, and the free-text `statement` is not parsed,
+  so an overbroad statement can accompany a true assertion. Assertion paths must
+  already be cited by that round's evidence references or claim changes. Formula
+  evaluation, ranges, headers-by-name in XLSX, and `.xls` are not supported.
+- **Repeated audits.** The runner must keep separate contexts; Roundweft verifies
+  snapshot integrity and uses separate task directories but cannot prove that a
+  runner did not share memory or cached context. Claim-change comparison is id-based
+  and structural: different claim ids or scope wording lower agreement even when
+  the readings are substantively similar. Evidence comparison uses round-level
+  `(path, locator)` sets and does not verify semantic support. Small run counts make
+  pairwise means descriptive, not an inferential reliability estimate.
+- **Experiments.** Transformation effects are partly mechanical: a delete that would
+  leave incomplete round-source coverage drops the whole `round_sources` mapping,
+  forcing the auditor to reconstruct boundaries. The harness checks declared
+  invariants, not whether those invariants capture all and only the intended
+  scientific change. A passing suite with a weak auditor is not evidence of
+  validity; suites should include both invariant-preserving and expected-change
+  cases and be frozen before running on held-out projects. Each baseline or case
+  audit can consume model budget, so start with the cheapest mechanical
+  transformations and a small auditor set.
+- **Validation scope.** Agreement is stability, not validity. Cross-project held-out
+  validation and long-term outcome tracking are not yet automated, and unit tests
+  cannot close that gap.

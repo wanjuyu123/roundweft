@@ -35,7 +35,7 @@ Under ``<state>/basic/baseline/``:
 
 Content copies are deliberately narrow:
 
-* CSV/TSV/TAB result tables up to 5 MiB per file;
+* CSV/TSV/TAB, XLSX/XLSM and Stata DTA result tables up to 5 MiB per file;
 * text code/config/research_record files up to 1 MiB per file;
 * at most 1000 content objects and 32 MiB of object bytes in total.
 
@@ -115,6 +115,7 @@ from .basic_statements import (
     not_compared_statements,
 )
 from .material import classify_material
+from .table_formats import TABLE_FORMATS
 from .observations import (
     MAX_TABLES_PER_ROUND,
     _category_map,
@@ -160,7 +161,7 @@ BASELINE_OBJECTS_NAME = "objects"
 MAX_SNAPSHOT_FILES = 2000
 #: Visible files larger than this are not hashed or tracked.
 MAX_HASH_BYTES = 32 * 1024 * 1024
-#: Per-file content-copy cap for CSV/TSV/TAB result tables.
+#: Per-file content-copy cap for parseable result tables.
 MAX_TABLE_COPY_BYTES = 5 * 1024 * 1024
 #: Per-file content-copy cap for text code/config/research_record files.
 MAX_TEXT_COPY_BYTES = 1 * 1024 * 1024
@@ -171,7 +172,7 @@ MAX_TOTAL_OBJECTS = 1000
 _TABLE_CATEGORY = "result_table"
 _TEXT_COPY_CATEGORIES = frozenset({"code", "config", "research_record"})
 _CODE_CATEGORIES = frozenset({"code", "config"})
-_DELIMITED_FORMATS = frozenset({"csv", "tsv", "tab"})
+_TABLE_FORMATS = frozenset(TABLE_FORMATS)
 _ROW_MATCHING_MODES = (
     "declared_key",
     "inferred_key",
@@ -187,7 +188,8 @@ _STANDARD_BASELINE_LIMITATION = (
     "Local-baseline comparison covers visible files only; hidden/machinery, "
     "sensitive paths and the state directory are excluded. Visible files larger "
     "than 32 MiB are not hashed or tracked. Content copies are limited to "
-    "CSV/TSV/TAB result tables up to 5 MiB and text code/config/research_record "
+    "CSV/TSV/TAB, XLSX/XLSM and Stata DTA result tables up to 5 MiB and text "
+    "code/config/research_record "
     "files up to 1 MiB per file, with a total budget of 32 MiB / 1000 content "
     "objects; other visible files are tracked by SHA-256 only. Git-ignored "
     "visible files are still captured by the local baseline, although Git "
@@ -602,7 +604,7 @@ def changeset_summary(changeset: Any) -> dict[str, Any] | None:
 
 def _copy_eligible(category: str, path: str, size: int) -> bool:
     if category == _TABLE_CATEGORY:
-        return _extension(path) in _DELIMITED_FORMATS and size <= MAX_TABLE_COPY_BYTES
+        return _extension(path) in _TABLE_FORMATS and size <= MAX_TABLE_COPY_BYTES
     if category in _TEXT_COPY_CATEGORIES:
         return size <= MAX_TEXT_COPY_BYTES
     return False
@@ -705,7 +707,7 @@ def _capture_snapshot(
         if path in candidate_bytes:
             continue
         if category == _TABLE_CATEGORY:
-            if _extension(path) not in _DELIMITED_FORMATS:
+            if _extension(path) not in _TABLE_FORMATS:
                 entry["content_reason"] = "not_copyable_format"
                 not_copyable.append(path)
             elif size > MAX_TABLE_COPY_BYTES:
@@ -790,9 +792,10 @@ def _capture_snapshot(
         )
     if not_copyable:
         limitations.append(
-            f"{len(not_copyable)} result-table file(s) use formats other than CSV, TSV "
-            f"or TAB and were hashed without a content copy: {_short_list(not_copyable)}; "
-            "their rows are not parsed or compared."
+            f"{len(not_copyable)} result-table file(s) use formats without a parser "
+            f"(supported: CSV, TSV, TAB, XLSX/XLSM, DTA) and were hashed without a "
+            f"content copy: {_short_list(not_copyable)}; their rows are not parsed or "
+            "compared."
         )
     if budget_exceeded:
         limitations.append(

@@ -869,6 +869,7 @@ class LocalBaselineTests(unittest.TestCase):
         write(project / "notes" / "round-02.md", "# R2\n")
         write(project / "results" / "data.csv", "id,value\na,1\n")
         write(project / "results" / "book.xlsx", "not really xlsx")
+        write(project / "results" / "book.parquet", "not a parseable table")
         write(project / "scripts" / "code.py", "x = 1\n")
         write(project / "config.yaml", "mode: test\n")
         write_bytes(project / "docs" / "paper.pdf", b"%PDF-1.4 binary \xff\xfe\x00")
@@ -882,6 +883,7 @@ class LocalBaselineTests(unittest.TestCase):
             "notes/round-01.md",
             "notes/round-02.md",
             "results/data.csv",
+            "results/book.xlsx",
             "scripts/code.py",
             "config.yaml",
         ):
@@ -889,8 +891,8 @@ class LocalBaselineTests(unittest.TestCase):
             self.assertEqual(
                 entries[copied]["content_object"], entries[copied]["sha256"], copied
             )
-        self.assertEqual(entries["results/book.xlsx"]["content_reason"], "not_copyable_format")
-        self.assertIsNone(entries["results/book.xlsx"]["content_object"])
+        self.assertEqual(entries["results/book.parquet"]["content_reason"], "not_copyable_format")
+        self.assertIsNone(entries["results/book.parquet"]["content_object"])
         self.assertEqual(entries["docs/paper.pdf"]["content_reason"], "not_text")
         self.assertIsNone(entries["docs/paper.pdf"]["content_object"])
         self.assertEqual(entries["figures/plot.png"]["content_reason"], "category_not_copied")
@@ -905,10 +907,10 @@ class LocalBaselineTests(unittest.TestCase):
             if entry["content_object"]
         }
         self.assertEqual(object_names, expected_objects)
-        self.assertEqual(snapshot["counts"]["content_copied_files"], 5)
+        self.assertEqual(snapshot["counts"]["content_copied_files"], 6)
         self.assertEqual(snapshot["counts"]["content_omitted_files"], 4)
         self.assertTrue(
-            any("formats other than CSV, TSV" in text for text in snapshot["limitations"])
+            any("formats without a parser" in text for text in snapshot["limitations"])
         )
         self.assertTrue(
             any("binary or not valid UTF-8/UTF-16" in text for text in snapshot["limitations"])

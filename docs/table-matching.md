@@ -9,6 +9,35 @@ identity before computing numeric change.
 This document describes the matching contract in observation schema **0.2**.
 The report and JSON record carry the same information.
 
+## Table formats
+
+Basic compares four format families with the same row-matching and numeric-change
+rules:
+
+| Format | What is read | Notes |
+|---|---|---|
+| `.csv` | Comma-separated text | UTF-8 (optional BOM) or UTF-16 with BOM. |
+| `.tsv`, `.tab` | Tab-separated text | Same decoding and caps as CSV. |
+| `.xlsx`, `.xlsm` | First worksheet only | Shared strings, inline strings, cached formula values, numbers (raw cached text), booleans and error cells. Dates stay as raw serial values. Other worksheets and macros are not read. |
+| `.dta` | Stata dataset, formats 117 and 118 | Variable names become the header; observations become rows. Numeric types (byte/int/long/float/double), strings (str# and strL), both byte orders and missing values (`.`/`.a`–`.z` → empty cell) are supported. Value labels, display formats and date conversion are not applied. |
+
+Binary table readers use only the standard library and apply fixed safety limits
+before parsing: a 5 MiB table blob, 200,000 rows, 1,000 columns; XLSX archives
+are additionally checked for member count, declared and actual uncompressed
+size, compression ratio, encryption, unsupported compression and XML size
+(`DOCTYPE`/`ENTITY` declarations are rejected). DTA files must match their
+declared map offsets and counts; malformed, truncated, encrypted or unsupported
+inputs are reported as unparsed tables rather than partially compared.
+
+Some formats keep their own row numbering for evidence:
+
+- delimited text: `row=<1-based physical line>` (header is row 1);
+- XLSX: `row=<physical worksheet row>`, preserved across skipped blank rows;
+- DTA: `row=<1-based observation number>`.
+
+Parquet, SAS, SPSS, R data, legacy `.xls`, ODS and other formats are recorded
+as changed tables but have no cell-level parser.
+
 ## Matching order
 
 | Priority | Method | When used | Numeric change claimed? |
@@ -18,7 +47,7 @@ The report and JSON record carry the same information.
 | 3 | **Row-content multiset** | No reliable key; rows are compared as an unordered multiset | Only "order changed" or "identical"; no per-field claim when the multiset differs |
 | 4 | **Position warning** | No reliable key and the multiset differs | **No.** Position differences are disclosed as unverified, not as research-result change |
 
-Position is never promoted to a record identity when it could create a false
+Position alone is not used as record identity when it could create a false
 numeric-change claim.
 
 ### Declared keys
@@ -61,14 +90,20 @@ both versions:
 
 Columns whose names look like measured results (`*_mean`, `*_std`, `estimate`,
 `coefficient`, `se`, `p_value`, `ci`, `r2`, `mcfadden`, ...) are excluded from
-key inference, so changing result columns cannot become "new rows". A greedy
+key inference, so changing result columns cannot become "new rows". The one
+exception is a long-format result summary: a result-like column whose cells
+contain no numbers is a label column. For example, in
+`statistic,value` with rows `n_obs,12480` and `r2,0.31`, `statistic` is a
+stable label column and becomes the key; the numeric `value` column is compared
+per statistic. Such labels must be non-empty and stable across the two versions
+(they may be unique); duplicate or renamed labels are not used as a key. A greedy
 search builds a composite key for tables such as the public sweep table, whose
 design columns (`nuisance`, `n_obs`, `r2_alpha_source`, `g`, `t_eval`) jointly
 identify all 96 rows. The chosen key is shown in the report and stored as
 `matching.key_columns` with `key_source: "inferred"`.
 
-Auto-inference is a convenience, not a semantic claim. If a key is ambiguous or
-your table has unusual column names, declare it explicitly with `--table-key`.
+Auto-inference is a convenience. If a key is ambiguous or your table has unusual
+column names, declare it explicitly with `--table-key`.
 
 ## What each outcome means
 
@@ -147,8 +182,11 @@ shows the key columns so a reader can inspect the alignment assumption.
 
 ## Limits
 
-- Only CSV, TSV, and TAB are parsed; XLSX/Parquet/DTA are reported but not
-  compared.
+- Cell-level parsing covers CSV, TSV/TAB, XLSX/XLSM (first worksheet) and Stata
+  DTA 117/118. Parquet, SAS, SPSS, R data, legacy `.xls`, ODS and other formats
+  are recorded but not compared. XLSX formulas use cached values; other sheets,
+  merged ranges beyond their anchor cell and date conversion are not evaluated.
+  DTA value labels, display formats and older/newer DTA releases are not applied.
 - Headers must match exactly (order and names). A changed header is a structural
   change; row alignment is not attempted. Duplicate column names are matched by
   position and noted, but a declared key should name unambiguous columns.
@@ -159,15 +197,13 @@ shows the key columns so a reader can inspect the alignment assumption.
 - Non-identifier low-cardinality candidates are used for inference only when
   their value multiset is unchanged across the two versions. A generic table with
   columns such as `x,y` may therefore be `unmatched` unless a key is declared.
-- Multiset comparison preserves duplicate row counts and detects pure reordering,
-  but cannot identify which record changed when the multiset differs and no key
-  exists. It does not guess fuzzy matches.
-- Identical header and rows do not prove semantic equivalence: numbers can be
-  unchanged while meaning changes, and columns not parsed (or unparsed formats)
-  are outside the comparison.
-- This layer establishes record alignment, not scientific correctness. Numeric
-  change may be noise, a bug fix, a relabeling, or a robustness check; semantic
-  meaning remains outside Basic.
+- Multiset comparison preserves duplicate row counts and detects pure
+  reordering. When the multiset differs and no key exists, it cannot tell which
+  record changed, and it does not guess fuzzy matches.
+- Identical headers and rows establish only content equality. Numbers can be
+  unchanged while meaning changes; unparsed columns or formats are outside the
+  comparison. Numeric change may be noise, a bug fix, a relabeling, or a
+  robustness check; record alignment is not a verdict on scientific meaning.
 
 See [`basic-mode.md`](basic-mode.md) for the overall Basic report and limitation
 boundary, and [`incremental-audits.md`](incremental-audits.md) for the semantic

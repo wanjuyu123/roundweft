@@ -1,13 +1,13 @@
 # Agent adapters: Claude Code, Codex, Gemini CLI, and DeepSeek Harness
 
-Roundweft does not bundle a model or an automatic auditor. Its built-in agent
-adapters are external runners for `run-audit` and `monitor`: each asks a
-separate-context agent CLI to draft the incoming audit JSON, and Roundweft then
-validates, imports, and reports that record. The agent runs through its own CLI
-and provider; Roundweft itself makes no network calls.
+Roundweft ships no model or automatic auditor. Its built-in agent adapters are
+external runners for `run-audit` and `monitor`: each asks a separate-context agent
+CLI to draft the incoming audit JSON, and Roundweft validates, imports, and
+reports that record. The agent runs through its own CLI and provider; Roundweft
+itself makes no network calls.
 
 The interface is the same one described in [`auditor-runners.md`](auditor-runners.md).
-An adapter is a convenience over `--runner`, not a different trust model.
+An adapter is a convenience over `--runner` and follows the same runner contract.
 
 | Registry name | CLI | Mode used by the adapter | Live status |
 |---|---|---|---|
@@ -18,40 +18,24 @@ An adapter is a convenience over `--runner`, not a different trust model.
 
 ## Validation status
 
-Read this before relying on any adapter:
-
 - **Claude Code**: the flag set was checked against Claude Code 2.1.337 help and
   its option table. A prior live smoke reached the CLI but failed with
   `oauth_not_allowed_for_organization`; no successful live Claude audit was
-  completed. The full flag combination has not been live-validated.
-- **Codex**: live probing established that `--sandbox read-only`
-  alone made read commands fail with `approval request failed`, that
-  `--config approval_policy="never"` blocks read commands, and that adding
-  `--approvals-reviewer auto-review` makes read-only commands work. A live probe
-  with that shape read `TASK.md` and snapshot files and returned a nearly valid
-  full audit (the only error was a thread object using `title` instead of
-  `name`; the handoff brief now states the required shapes). After that fix, the
-  adapter completed live runs on synthetic projects: a two-round direct
-  `run-audit`, a three-round `monitor` run with verified evidence and L3 values, a
-  no-change rerun that reused the saved Codex audit without a model call, and an
-  append-only incremental monitor run. It also completed a first audit on a public
-  MIT-licensed empirical replication repository: 12 rounds inferred from Git
-  history, 4 claims, 44,255 tokens, ~170 seconds, and 3 L3 groups/13 assertions
-  verified; the 27 L2 locators were 16 verified, 8 failed, 3 unparsed, so
-  verification correctly reported failure. The no-change rerun made zero model
-  calls and reused a canonical-identical audit. The adapter is also covered by
-  fake tests.
+  completed, and the full flag combination has not been live-validated.
+- **Codex**: live probing established the approval-review dependency described
+  under [Codex CLI](#codex-cli-codex). The adapter has completed live runs on
+  synthetic projects (direct `run-audit`, `monitor`, no-change reuse, incremental
+  append) and one public MIT-licensed empirical research repository. The full
+  record is under [Codex live validation record](#codex-live-validation-record).
 - **Gemini CLI**: help, bundled plan/read-only policies, and headless docs were
-  inspected locally (0.74.1). No live model call was made. Plan mode's
-  read-only behavior and the residual loading of user settings are unverified
-  live.
+  inspected locally (0.74.1). No live model call has been made; plan mode's
+  read-only behavior and residual loading of user settings are unverified live.
 - **DeepSeek Harness**: headless help, composed profile, and `fs-sandbox` docs
-  were inspected locally. No live model call was made; the environment lacks
+  were inspected locally. No live model call has been made; the environment lacks
   headless credentials. Fake-tested only.
 
-Only Codex has a successful live path in this environment, on synthetic projects and
-one public MIT-licensed project. Do not treat any adapter as live-validated unless
-the run was actually performed.
+Only Codex has a successful live path in this environment, on synthetic projects
+and one public MIT-licensed project.
 
 ## Prerequisites and authentication
 
@@ -86,9 +70,9 @@ gemini: Gemini CLI (available)
   ...
 ```
 
-`available` means only that a command was found. It does not check login, API
-credentials, organization policy, model access, or whether the CLI's flags still
-match this adapter. If a CLI is not found, the listing prints an install hint.
+`available` means only that a command was found. Login, API credentials,
+organization policy, model access, and matching CLI flags are not checked. If a
+CLI is not found, the listing prints an install hint.
 
 ## Usage
 
@@ -350,8 +334,8 @@ or empty `response`, an array/string response, or a malformed wrapper is an
 error. Gemini CLI's exit codes (for example 1 for a general/API failure, 42 for
 input errors, 53 for a turn-limit stop) are all treated as failure.
 
-**Limits of plan mode.** Based on the bundled 0.74.1 policies, plan mode denies
-most tool calls and write operations, but it is not a hard clean-room boundary:
+**Plan-mode restrictions.** Based on the bundled 0.74.1 policies, plan mode denies
+most tool calls and write operations, while several paths remain:
 
 - the plan policy explicitly allows writing plan `.md` files under
   `.gemini/tmp/.../plans` and permits some read-only tools; the read-only policy
@@ -384,7 +368,7 @@ anything that would require human approval. Per the shipped `fs-sandbox` docs,
 listing/reading outside the workspace is not fenced. `--add-dir` only widens
 mutation roots under `workspace-write`; it is passed for completeness and does
 not restrict reads. The prompt instructs the model to inspect only the task
-directory and snapshot, but that is an instruction, not a read sandbox.
+directory and snapshot; reads remain unconfined by the sandbox.
 
 DeepSeek Harness uses its headless profile with the user's DSH configuration
 and authentication. The model and tools, system prompt/persona, and any profile
@@ -407,7 +391,7 @@ All adapters:
   missing or cannot start, exits nonzero, reports an error, produces no output,
   or returns no valid JSON object (including arrays, strings, and plain-text
   `AUDIT_FAILED:` responses);
-- never treat CLI stdout as truth or validate the Roundweft schema themselves.
+- leave Roundweft schema validation to `run_audit`.
 
 Per-adapter parsing:
 
@@ -431,12 +415,12 @@ Per-adapter parsing:
   prose-wrapped JSON. Nonzero exits and stderr diagnostics are surfaced; the
   adapter does not use `--json` event streams.
 
-The adapter only ensures that a JSON **object** was produced. `run_audit` then
+The adapter only ensures that a JSON **object** was produced. `run_audit`
 validates schema version 0.7, checks `project`, `envelope`, rounds, goals,
 protocol, manifest paths, `ai_draft` status, and the absence of human labels,
-and merges the record. An invalid record is rejected by Roundweft even though
-the adapter accepted the JSON object. If you keep `--workdir`, the packet and
-any `incoming.json` remain for inspection; no merged audit is written.
+and merges the record. An invalid record is rejected even though the adapter
+accepted the JSON object. If you keep `--workdir`, the packet and any
+`incoming.json` remain for inspection; no merged audit is written.
 
 For Codex, a successful run also leaves
 `.roundweft-codex-last-message.txt` in the task workdir. For Gemini and DeepSeek
@@ -449,8 +433,11 @@ Running any adapter sends data to whatever model provider the CLI is configured
 to use. The model can receive the task prompt (which includes absolute handoff
 paths), `TASK.md`, `request.json`, `base-audit.json`, `snapshot-manifest.json`,
 and the snapshot files it reads, plus the CLI's own system prompt and runtime
-metadata. Do not audit unpublished, sensitive, or third-party material without
-authorization. Use a synthetic/demo project for smoke tests.
+metadata. Only audit material you are authorized to send; use a synthetic or
+demo project for smoke tests.
+
+The per-adapter restrictions and residual context are described under
+[Adapter details](#adapter-details). In summary:
 
 - **Claude Code**: `--safe-mode` and `--restricted` disable user/project/local
   customizations, hooks, `CLAUDE.md` auto-discovery, skills, installed plugins,
@@ -460,18 +447,16 @@ authorization. Use a synthetic/demo project for smoke tests.
   routing, telemetry/update behavior, inherited environment, and the default
   system prompt remain outside Roundweft's control.
 - **Codex**: `--ignore-user-config` skips user `config.toml` and
-  `--ignore-rules` skips execpolicy rules, but Codex's authentication, built-in
-  system/developer prompts, organization/managed requirements, and any
-  project-level instruction files it discovers may still apply. A read-only
-  sandbox restricts writes, not reads, and `--approvals-reviewer auto-review`
-  approves read-only commands automatically. `--no-subagents` and
-  `--web-search disabled` are passed. No session is persisted (`--ephemeral`),
-  but `-o` writes the final audit message to the task workdir.
+  `--ignore-rules` skips execpolicy rules, while Codex's authentication,
+  built-in prompts, organization/managed requirements, and any project-level
+  instruction files it discovers may still apply. A read-only sandbox restricts
+  writes, not reads, and approval auto-review may itself consume model calls. No
+  session is persisted (`--ephemeral`), but `-o` writes the final audit message
+  to the task workdir.
 - **Gemini**: plan mode is read-only for project files but can still write plan
   artifacts under `.gemini`, and the bundled read-only policy includes web
   search. User settings, `GEMINI.md`, extensions, skills, MCP, hooks, and policy
-  files may load. The adapter does not disable them; the prompt's no-web and
-  no-write instructions are advisory. This is not a verified clean room.
+  files may load; the prompt's no-web and no-write instructions are advisory.
 - **DeepSeek Harness**: read-only mode denies file mutations but leaves reads
   unconfined; `--add-dir` does not change that. The headless profile uses the
   installed DSH configuration, persona, tools, and any profile plugins, and may
@@ -479,10 +464,10 @@ authorization. Use a synthetic/demo project for smoke tests.
   whatever the profile configures.
 
 For stricter separation, use a dedicated OS account or container, review
-organization policy, and do not treat the adapter as proof of independence.
-Artifacts are treated as data by the prompts, but prompt injection from project
-content cannot be ruled out. Record the adapter, model, CLI version, and
-environment conditions you actually used when you present an audit.
+organization policy, and treat adapter output as an AI draft. Artifacts are
+treated as data by the prompts, but prompt injection from project content cannot
+be ruled out. Record the adapter, model, CLI version, and environment conditions
+you actually used when you present an audit.
 
 ## Cost and time
 
@@ -491,13 +476,13 @@ snapshot, the model, and the CLI's own overhead. Use `ROUNDWEFT_CLAUDE_MODEL`,
 `ROUNDWEFT_CODEX_MODEL`, or `ROUNDWEFT_GEMINI_MODEL` to select a model; use the
 Claude-only `ROUNDWEFT_CLAUDE_MAX_TURNS` and `ROUNDWEFT_CLAUDE_BUDGET_USD` to
 bound a Claude run. Codex's approval auto-review may itself make model calls.
-Set `--timeout` on `run-audit` or `monitor` for wall-clock time. The adapter
-does not retry; a failed run writes no merged audit, so fix the configuration
-and re-run with a new `--out` and a fresh workdir.
+Set `--timeout` on `run-audit` or `monitor` for wall-clock time. The adapter does
+not retry; a failed run writes no merged audit, so fix the configuration and
+re-run with a new `--out` and a fresh workdir.
 
 ## Testing and fake fixtures
 
-Automated coverage uses only deterministic test doubles, never a real agent
+Automated coverage uses deterministic test doubles only; it makes no real agent
 CLI, live model call, or network request:
 
 - [`tests/fixtures/fake_claude.py`](../tests/fixtures/fake_claude.py) — Claude
@@ -515,10 +500,10 @@ Each fake validates the adapter's flags and prompt (including the record-shape
 reminder and the incremental/delta instruction), records its invocation when the
 matching `ROUNDWEFT_FAKE_*_LOG` variable is set, and can simulate wrapper
 errors, auth-style failures, nonzero exits, empty/invalid output, fenced or
-prose-wrapped JSON, arrays, and invalid records. They are not auditors and are
-never used automatically in production. The test module also runs the full
-`run_audit` path for every adapter with its fake and checks that Roundweft, not
-the adapter, rejects an invalid schema.
+prose-wrapped JSON, arrays, and invalid records. They are test doubles, not
+auditors, and are not used automatically in production. The test module also runs
+the full `run_audit` path for every adapter with its fake and checks that
+Roundweft, not the adapter, rejects an invalid schema.
 
 Run:
 

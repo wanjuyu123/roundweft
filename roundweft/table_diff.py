@@ -1,4 +1,4 @@
-"""Stable row matching and table comparison for Roundweft Basic mode (v0.0.12).
+"""Stable row matching and table comparison for Roundweft Basic mode.
 
 This module is the public table-diff API used by :mod:`roundweft.observations`
 and by the continuous baseline / working-state layer.  It never reads files or
@@ -21,7 +21,9 @@ Public API
 ``MAX_TABLE_BLOB_BYTES``, ``MAX_TABLE_ROWS``, ``MAX_TABLE_COLUMNS``
     Parsing caps for :func:`table_side_from_bytes`.
 ``TABLE_FORMATS``, ``DELIMITED_FORMATS``
-    Formats that can be parsed (``csv``, ``tsv``, ``tab``) and their delimiters.
+    Formats that can be parsed (``csv``, ``tsv``, ``tab``, ``xlsx``, ``xlsm``,
+    ``dta``) and the delimiters of the text formats.  Binary formats are read by
+    :mod:`roundweft.table_formats`; the first XLSX worksheet is used.
 ``table_side_from_bytes(data, path, *, size=None) -> dict``
     Parse one side of a table.  ``data`` is the raw blob or ``None`` when the
     side does not exist / could not be read; ``path`` determines the format;
@@ -51,7 +53,12 @@ A successfully parsed side is::
 
 A side that cannot be parsed is::
 
-    {"format": "xlsx", "error": "format 'xlsx' is not parsed ..."}
+    {"format": "parquet", "error": "format 'parquet' is not parsed ..."}
+
+Successful binary sides may also carry format metadata: XLSX sides include
+``sheet``, ``sheet_count``, ``header_row`` and ``row_numbers``; DTA sides
+include ``version``, ``byteorder`` and ``row_numbers``.  Consumers that only
+need the table cells can ignore these keys.
 
 Consumers should test ``side.get("error")``; only successful sides carry
 ``header``/``rows``/``blank``/``size``.  ``table_side_from_bytes(None, path)``
@@ -100,6 +107,11 @@ on both sides, trying in order:
   changing low-cardinality result column is not pressed into service as a key.
   Result-like names (``*_mean``, ``*_std``, ``estimate``, ``coefficient``,
   ``se``, ``p_value``, ``ci``, bare ``r2``, ``mcfadden``, ...) are excluded.
+  One exception keeps long-format result tables comparable: a result-like
+  column whose cells contain no numbers is a label column (for example
+  ``statistic,value`` with rows ``n_obs,12480`` and ``r2,0.31``).  Such a
+  column is eligible when its non-empty labels are stable across the two sides,
+  and it may be unique.
 
 Inferred composite keys are bounded to :data:`MAX_INFERRED_KEY_COLUMNS`
 columns.  A candidate is rejected if it matches no rows while both sides are
@@ -160,7 +172,8 @@ for unmatched entries.
 
 Caps and disclosures
 --------------------
-Only CSV, TSV and TAB are parsed.  Blobs larger than ``MAX_TABLE_BLOB_BYTES``,
+CSV, TSV, TAB, XLSX/XLSM and DTA tables are parsed.  Blobs larger than
+``MAX_TABLE_BLOB_BYTES``,
 tables above ``MAX_TABLE_ROWS`` / ``MAX_TABLE_COLUMNS``, unsupported formats,
 headers that differ (including the same names in a different order) and rows
 whose width differs from the header are structural: they are recorded and
@@ -180,6 +193,13 @@ import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
+
+from .table_formats import (
+    BINARY_TABLE_FORMATS,
+    DELIMITED_FORMATS,
+    TABLE_FORMATS,
+    parse_binary_table,
+)
 
 __all__ = [
     "TABLE_SCHEMA_VERSION",
@@ -205,9 +225,8 @@ MAX_TABLE_COLUMNS = 1_000
 #: Upper bound on inferred composite key width (greedy, low-cardinality first).
 MAX_INFERRED_KEY_COLUMNS = 8
 
-#: Formats that can be parsed into header + rows, and their CSV delimiter.
-DELIMITED_FORMATS = {"csv": ",", "tsv": "\t", "tab": "\t"}
-TABLE_FORMATS = tuple(DELIMITED_FORMATS)
+#: Formats that can be parsed into header + rows and the delimited separators
+#: are defined once in :mod:`roundweft.table_formats` and re-exported here.
 
 _EMPTY_KEY_ERROR = (
     "a table key must list one or more non-empty column names separated by commas"
@@ -228,6 +247,11 @@ _IDENTIFIER_TOKENS = frozenset(
     {
         "id",
         "key",
+        "seq",
+        "seqid",
+        "sequence",
+        "uid",
+        "guid",
         "index",
         "idx",
         "row",
@@ -281,6 +305,8 @@ _IDENTIFIER_TOKENS = frozenset(
         "month",
         "week",
         "day",
+        "session",
+        "visit",
         "arm",
         "treatment",
         "control",
@@ -480,7 +506,7 @@ def parse_delimited(
     if extension not in DELIMITED_FORMATS:
         raise ValueError(
             f"format '{extension}' is not parsed by mechanical observation "
-            f"{TABLE_SCHEMA_VERSION} (only csv, tsv and tab are parsed)"
+            f"{TABLE_SCHEMA_VERSION} (parse_delimited accepts csv, tsv and tab only)"
         )
     text = _decode_table_text(data)
     delimiter = DELIMITED_FORMATS[extension]
@@ -518,12 +544,13 @@ def _table_side_from_bytes(
     max_columns: int = MAX_TABLE_COLUMNS,
 ) -> dict[str, Any]:
     extension = _extension(path)
-    if extension not in DELIMITED_FORMATS:
+    if extension not in TABLE_FORMATS:
+        supported = ", ".join(TABLE_FORMATS)
         return {
             "format": extension,
             "error": (
                 f"format '{extension}' is not parsed by mechanical observation "
-                f"{TABLE_SCHEMA_VERSION} (only csv, tsv and tab are parsed)"
+                f"{TABLE_SCHEMA_VERSION} (supported: {supported})"
             ),
         }
     effective_size = size if isinstance(size, int) else None
@@ -552,15 +579,23 @@ def _table_side_from_bytes(
             ),
         }
     try:
-        parsed = parse_delimited(
-            data,
-            extension,
-            max_rows=max_rows,
-            max_columns=max_columns,
-        )
+        if extension in BINARY_TABLE_FORMATS:
+            parsed = parse_binary_table(
+                data,
+                extension,
+                max_rows=max_rows,
+                max_columns=max_columns,
+            )
+        else:
+            parsed = parse_delimited(
+                data,
+                extension,
+                max_rows=max_rows,
+                max_columns=max_columns,
+            )
     except (UnicodeError, ValueError, csv.Error) as error:
         return {"format": extension, "error": str(error)}
-    return {
+    side = {
         "format": extension,
         "error": None,
         "header": parsed["header"],
@@ -568,6 +603,17 @@ def _table_side_from_bytes(
         "blank": parsed["blank"],
         "size": effective_size,
     }
+    for key in (
+        "sheet",
+        "sheet_count",
+        "header_row",
+        "row_numbers",
+        "version",
+        "byteorder",
+    ):
+        if key in parsed:
+            side[key] = parsed[key]
+    return side
 
 
 def table_side_from_bytes(
@@ -582,7 +628,8 @@ def table_side_from_bytes(
     Git tree entry) so an oversized blob can be rejected without reading it.
 
     A successful side has keys ``format``, ``error`` (``None``), ``header``,
-    ``rows``, ``blank`` and ``size``.  A failed side has ``format`` and a
+    ``rows``, ``blank`` and ``size``; binary formats add the metadata keys
+    described in the module docstring.  A failed side has ``format`` and a
     non-empty ``error`` string.  The same parser is used for every comparison
     in :func:`compare_table_sides`.
     """
@@ -1057,7 +1104,15 @@ def _candidate_eligible(profile: Mapping[str, Any], row_count: int) -> bool:
     if profile["empty"] or profile["distinct"] <= 1:
         return False
     if profile["measure"]:
-        return False
+        # A measure-named column that contains no numeric cells is a label
+        # column, not a measure.  Long-format result summaries such as
+        # ``statistic,value`` put the statistic name in ``statistic`` and the
+        # number in ``value``; without this rule every column looks like a
+        # measure and the table falls back to positional comparison.  Stable
+        # non-empty labels may be unique (they identify rows, like an id).
+        if profile["numeric_ratio"] > 0:
+            return False
+        return bool(profile["stable"])
     if profile["identifier"]:
         return True
     if not profile["stable"]:

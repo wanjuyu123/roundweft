@@ -117,8 +117,8 @@ Only `snapshot-manifest.json`'s `files` are copied to `snapshot/files` and hande
 to the agent. The handoff brief says to cite only manifest paths. If the agent
 tries to cite an indexed-only file, import validation rejects the citation; the
 run does not silently treat unavailable material as evidence or increase audit
-confidence. The absence of a file from the snapshot is never a statement that
-the file does not exist.
+confidence. A file's absence from the snapshot says nothing about whether it
+exists in the project.
 
 ## Preflight and CLI examples
 
@@ -146,16 +146,6 @@ categories and examples, the effective per-file/budget limits, and forced
 selection counts. The run manifest records the full index. `docs/security-and-storage.md`
 covers storage cost, dedup, and history verification.
 
-## Why this is not content scanning
-
-The policy cannot know whether a file is scientifically important. It does not
-scan content for secrets or meaning. Its purpose is to make scope control
-practical for large projects while keeping the selection inspectable. A file can
-be wrongly demoted by its name or size; the indexed list and preflight warning
-are the review points before sending material to an external agent. If key
-evidence is unavailable, the safe behavior is reported uncertainty or a failed
-citation check, not a higher-confidence audit.
-
 ## Measured behavior
 
 - On the public `mine-jepa` project, `research` reduced 480 candidates / 270.6 MiB
@@ -165,3 +155,12 @@ citation check, not a higher-confidence audit.
 - On a synthetic 12,000-file project, the research profile selected three
   evidence files and represented all 12,000 index-only entries in the manifest
   (~3 MB); neither contents nor hashes of indexed files were read.
+
+## Scope and limits
+
+Selection is path-, extension-, and size-based; file contents are not scanned for
+secrets or meaning, and the policy cannot know whether a file is scientifically
+important. A file can be wrongly demoted by its name or size; the indexed list
+and preflight are the review points before sending material to an external agent.
+When key evidence is unavailable, the audit reports uncertainty or a failed
+citation check rather than higher confidence.

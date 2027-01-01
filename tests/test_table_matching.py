@@ -169,7 +169,7 @@ class TableDiffApiTests(unittest.TestCase):
     def test_constants_and_side_contract(self):
         self.assertEqual(TABLE_SCHEMA_VERSION, "0.2")
         self.assertEqual(MAX_TABLE_BLOB_BYTES, 5 * 1024 * 1024)
-        self.assertEqual(TABLE_FORMATS, ("csv", "tsv", "tab"))
+        self.assertEqual(TABLE_FORMATS, ("csv", "tsv", "tab", "xlsx", "xlsm", "dta"))
 
         parsed = table_side_from_bytes(
             b"\xef\xbb\xbfID,value\nA,1\n\nB,2\n", "results/t.csv"
@@ -192,9 +192,9 @@ class TableDiffApiTests(unittest.TestCase):
         self.assertEqual(tsv["header"], ["ID", "value"])
         self.assertEqual(tsv["rows"], [["A", "1"]])
 
-        unsupported = table_side_from_bytes(b"whatever", "results/book.xlsx")
-        self.assertEqual(unsupported["format"], "xlsx")
-        self.assertIn("format 'xlsx' is not parsed", unsupported["error"])
+        unsupported = table_side_from_bytes(b"whatever", "results/book.parquet")
+        self.assertEqual(unsupported["format"], "parquet")
+        self.assertIn("format 'parquet' is not parsed", unsupported["error"])
         self.assertIn("0.2", unsupported["error"])
         self.assertEqual(set(unsupported), {"format", "error"})
 
@@ -334,6 +334,52 @@ class TableDiffApiTests(unittest.TestCase):
         self.assertEqual(numeric_rows, 1)
         self.assertEqual(changed["matching"]["mode"], "inferred_key")
         self.assertFalse(changed["matching"]["order_changed"])
+
+    def test_long_format_statistic_label_column_is_inferred_as_key(self):
+        old = "statistic,value\nn_obs,12480\nr2,0.31\nreplications,200\n"
+        new = "statistic,value\nreplications,200\nn_obs,10240\nr2,0.31\n"
+        entry, numeric_rows = compare(old, new)
+        matching = entry["matching"]
+        self.assertEqual(matching["mode"], "inferred_key")
+        self.assertEqual(matching["status"], "matched")
+        self.assertEqual(matching["key_columns"], ["statistic"])
+        self.assertTrue(matching["reliable"])
+        self.assertTrue(matching["order_changed"])
+        self.assertEqual(entry["changed_rows"], 1)
+        self.assertEqual(entry["changed_fields"], ["value"])
+        self.assertEqual((entry["rows_added"], entry["rows_removed"]), (0, 0))
+        self.assertEqual(numeric_rows, 1)
+        fields = {field["name"]: field for field in entry["fields"]}
+        self.assertFalse(fields["statistic"]["changed"])
+        self.assertTrue(fields["value"]["changed"])
+        self.assertTrue(fields["value"]["numeric_changed"])
+        self.assertEqual(
+            (fields["value"]["values_increased"], fields["value"]["values_decreased"]),
+            (0, 1),
+        )
+
+    def test_long_format_label_columns_must_be_stable_and_unique(self):
+        # Duplicate labels do not identify rows: no inferred key, no row matching.
+        duplicate, _ = compare(
+            "statistic,value\nmean,1\nmean,2\n", "statistic,value\nmean,1\nmean,3\n"
+        )
+        self.assertNotEqual(duplicate["matching"]["mode"], "inferred_key")
+        self.assertEqual(duplicate["matching"]["key_columns"], [])
+
+        # Changed labels are not treated as a stable key.
+        renamed, _ = compare(
+            "statistic,value\nn_obs,100\nr2,0.2\n",
+            "statistic,value\nn,100\nr2,0.2\n",
+        )
+        self.assertNotEqual(renamed["matching"]["mode"], "inferred_key")
+        self.assertEqual(renamed["matching"]["key_columns"], [])
+
+    def test_numeric_measure_column_is_not_pressed_into_service_as_label_key(self):
+        numeric, _ = compare(
+            "statistic,value\n1,5\n2,6\n", "statistic,value\n2,6\n1,7\n"
+        )
+        self.assertNotEqual(numeric["matching"]["mode"], "inferred_key")
+        self.assertEqual(numeric["matching"]["key_columns"], [])
 
     def test_key_values_are_trimmed_and_case_sensitive(self):
         entry, numeric_rows = compare(

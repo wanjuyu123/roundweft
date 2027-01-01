@@ -5,20 +5,19 @@ and asks the external agent to audit only the newly appended rounds. It avoids
 re-reading and re-labeling the whole research history when the old evidence has not
 changed.
 
-It is intentionally narrower than "audit only what changed": v0.0.10 supports **new
-rounds appended to an unchanged prior snapshot**. Changed or removed prior files still
-trigger a full re-audit.
+The current implementation supports **new rounds appended to an unchanged prior
+snapshot**. Changed or removed prior files trigger a full re-audit.
 
-v0.0.10 adds **change-impact analysis** before the audit decision. A prior audit can
-also be reused without a model call when only recognized, unmonitored
-documentation/metadata or safe line-ending-only changes occurred. The decision is
-recorded in `change_impact` (run metadata/report) and the full classifier result in
-`runs/<id>/impact.json`.
+Before the audit decision, **change-impact analysis** classifies each change. A
+prior audit can also be reused without a model call when only recognized,
+unmonitored documentation/metadata or safe line-ending-only changes occurred. The
+decision is recorded in `change_impact` (run metadata/report) and the full
+classifier result in `runs/<id>/impact.json`.
 
 ## Change-impact decisions
 
-`monitor` compares the current snapshot with the last *audited* snapshot (not merely
-the previous run) and classifies each added/modified/removed path.
+`monitor` compares the current snapshot with the last *audited* snapshot rather
+than the previous run, and classifies each added/modified/removed path.
 
 | Change | Effect |
 |---|---|
@@ -28,7 +27,7 @@ the previous run) and classifies each added/modified/removed path.
 | New/added/changed unmapped research notes, code, tables, or unknown material | Conservative **full** re-audit. |
 | README/document that is a prior round source or cited evidence changed | **Full** re-audit; the round and its touched claims/threads are affected. |
 | Cited evidence or old round source removed/remapped; round timeline changed; goals changed; `--force`; `--strict-impact` | **Full** re-audit. |
-| Same-content rename of monitored/unmapped research material | Reported as a rename; **full** re-audit, because prior audit paths are never rewritten. |
+| Same-content rename of monitored/unmapped research material | Reported as a rename; **full** re-audit, because prior audit paths are not rewritten. |
 | Prior snapshot/audit unavailable or modified non-documentation content cannot be verified | Conservative **full** re-audit. |
 
 `--strict-impact` disables the documentation/formatting shortcut; any changed
@@ -36,9 +35,9 @@ snapshot file then requires a full audit (a clean project still reuses).
 
 ### Unmapped documentation risk signals (v0.0.11)
 
-Ignoring a README edit is usually right for a typo. It is not right to let a
-newly added sentence such as "due to sample leakage, the baseline conclusion is
-withdrawn" pass without any notice. v0.0.11 therefore separates:
+A README typo is safe to ignore; a newly added sentence such as "due to sample
+leakage, the baseline conclusion is withdrawn" should not pass unnoticed. v0.0.11
+therefore separates:
 
 1. **change discovery** — the documentation file changed;
 2. **impact inspection** — newly added lines are checked for a small set of
@@ -60,16 +59,16 @@ fabrication, misconduct, "not reproducible", and their Chinese equivalents.
 Medium signals cover terms such as error, mistake, correction, limitation, "not
 robust", and their Chinese equivalents. Context exclusions keep ordinary
 spelling/grammar fixes and technical phrases such as "standard error" or
-"withdraw consent" out of the alert list. The vocabulary is a heuristic, not a
-semantic classifier: it can miss paraphrases or meaning changed by removing a
-negation, and it can over-flag a document *about* leakage. Every entry says so.
+"withdraw consent" out of the alert list. The vocabulary is a heuristic: it can
+miss paraphrases or a meaning changed by removing a negation, and it can over-flag
+a document *about* leakage.
 
 Signals are written to `monitor_info.change_impact.documentation_signals` and
 `impact.json`, and are rendered in the report's evidence/monitoring attention
 area (high = warning, medium = info) and in the CLI messages. They describe a
-**semantic-layer gap**, not a finding that the claim is false: the message says
-that the unmapped document changed, lists the terms, and states that no model
-call/re-audit updated the semantic audit.
+**semantic-layer gap**: the message says that the unmapped document changed,
+lists the terms, and states that no model call/re-audit updated the semantic
+audit.
 
 By default reuse/incremental behavior is unchanged: a clean typo fix stays
 silent, and a flagged README is disclosed without a model call. With
@@ -81,10 +80,9 @@ could not be read) remain warnings and do not by themselves force a model call;
 use `--strict-impact` for an unconditional policy. `--reaudit-risky-docs` cannot
 be combined with `--check-only` or `--dry-run`, where no semantic audit runs.
 
-This is deliberately not a substitute for semantic review: a changed README is
-still not parsed for claims, a signal does not prove a retraction, and the
-round/claim model is unchanged. It only prevents a high-impact-looking documentation
-edit from being invisible.
+A signal makes a high-impact-looking documentation edit visible; the changed
+README is not parsed for claims, the signal is not a finding that a retraction
+occurred, and the round/claim model is unchanged.
 
 The decision includes:
 
@@ -99,22 +97,6 @@ The decision includes:
 `材料范围与索引` blocks in the report when available. The full classifier output is
 `impact.json`, so a no-re-audit decision can be inspected rather than inferred from
 silence.
-
-### What this does **not** do
-
-- It does not rewrite prior audit paths or labels for renamed files.
-- It does not do claim-level focused re-audits when old evidence changes; that still
-  requires a full envelope audit.
-- It does not infer that documentation is unimportant in general. It only ignores
-  recognized documentation/metadata when it is not a round source and not cited by
-  the prior audit; the ignored paths are disclosed.
-- It does not treat a documentation risk signal as a semantic judgment. Signals
-  are review prompts; the default path still does not call the model, and the
-  optional full re-audit is controlled by `--reaudit-risky-docs`.
-- It does not ignore research notes, code, tables, unknown material, or absent
-  content merely because they are unmapped.
-- It does not replace verification: even on a reused audit, L2/L3 checks run against
-  the current snapshot.
 
 ## When incremental mode is used
 
@@ -205,9 +187,9 @@ The merge produces a normal full audit covering old and new rounds:
 - L2 evidence and L3 value verification run over the whole snapshot, not just the
   delta; the report and verification outputs are generated from the merged audit.
 
-This is a reuse mechanism, not a bypass: old-round labels are kept because no old
-snapshot file changed and the agent is told not to relabel them. If the new round
-changes an existing claim, that is recorded in the new round's `claim_changes`.
+Old-round labels are kept because no old snapshot file changed and the agent is
+told not to relabel them. If the new round changes an existing claim, that is
+recorded in the new round's `claim_changes`.
 
 ## Failure and cost behavior
 
@@ -227,15 +209,26 @@ changes an existing claim, that is recorded in the new round's `claim_changes`.
 
 - Only append-only new rounds with unchanged prior evidence are supported. A changed
   old file, a deleted file, or a new file under an old round source triggers a full
-  audit rather than attempting an unsafe partial merge.
+  audit rather than attempting an unsafe partial merge. Changing earlier labels or
+  forcing a run also triggers a full audit; a delta cannot reconsider old claims
+  unless the new round records that change.
+- Prior audit paths and labels are not rewritten for renamed files, and there is no
+  claim-level focused re-audit when old evidence changes; that still requires a full
+  envelope audit.
+- Only recognized documentation/metadata that is not a round source and not cited by
+  the prior audit is ignored. Research notes, code, tables, unknown material, and
+  absent content are not ignored merely because they are unmapped; ignored paths
+  are disclosed.
 - New evidence might have implications for old-round interpretations that the new
   round does not record; the claim-change continuity check catches structural
   inconsistency, not unrecorded scientific implications.
 - Incremental mode cannot repair an earlier audit; use a new timeline or a full audit
   with researcher review if the earlier labels were wrong.
-- Agent-session and model reliability limits are unchanged: a delta is still an AI
-  draft, not scientific certification.
-- Documentation-risk detection is line-based and dictionary-based. It reads only
-  ignored documentation paths supplied by the impact layer, up to a size cap, and
-  can miss a material change expressed without the listed terms or by removing
-  text. It is not a general semantic diff.
+- A documentation risk signal is a review prompt, not a semantic judgment. The
+  default path does not call the model; `--reaudit-risky-docs` controls the optional
+  full re-audit. Detection is line-based and dictionary-based: it reads only ignored
+  documentation paths supplied by the impact layer, up to a size cap, and can miss a
+  material change expressed without the listed terms or by removing text. It is not
+  a general semantic diff.
+- A delta is still an AI draft; agent-session and model reliability limits are
+  unchanged. Even on a reused audit, L2/L3 checks run against the current snapshot.

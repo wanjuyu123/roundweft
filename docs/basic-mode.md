@@ -6,13 +6,13 @@ audit**. It reads the project (and Git history when available), measures what
 changed, and writes a self-contained offline HTML report plus the structured
 observation record used to build it.
 
-Basic is deliberately narrower than the semantic `monitor` path. It reports
-**mechanical observations**, not research meaning: it does not decide whether a
-round is a deepening, a correction, an expansion, or wasted effort, and it does
-not infer unmarked claims or scientific progress. It does extract and compare
-**explicitly labelled** research questions, hypotheses, methods, conclusions,
-and evidence citations in Markdown/plain-text headings or fields (English and
-Chinese), preserving the original text so a reader can check what changed.
+Basic reports **mechanical observations** of a research project: measured file,
+code, table, and statement changes. Semantic labels — whether a round is a
+deepening, a correction, an expansion, or wasted effort — belong to the optional
+semantic monitor. Basic does extract and compare **explicitly labelled** research
+questions, hypotheses, methods, conclusions, and evidence citations in
+Markdown/plain-text headings or fields (English and Chinese), preserving the
+original text so a reader can check what changed.
 
 ```bash
 # No agent, API, login, or previous audit required.
@@ -30,18 +30,18 @@ The report is written to `<project>/.roundweft/basic/report.html` (or under
 | Project history | Inferred rounds and their sources (Git commits, round paths, dated work directories, or modification dates). |
 | File change | Added, modified, removed, and renamed paths per round, grouped by category. Sensitive-default and state paths are excluded. |
 | Code change | Changed files and added/removed line counts for code and configuration files. |
-| Data and result tables | CSV/TSV/TAB row and column counts before/after; matched, added, and removed records; changed rows and fields; order-only and unmatched warnings. |
+| Data and result tables | CSV/TSV/TAB, XLSX/XLSM (first worksheet) and Stata DTA 117/118 row and column counts before/after; matched, added, and removed records; changed rows and fields; order-only and unmatched warnings. Unparsed formats are recorded by path and category. |
 | Numeric change | For reliably aligned rows only: changed values, mean/median before and after, direction, and minimum/maximum delta. |
 | Explicit statements | Clearly labelled research questions, hypotheses, methods, conclusions, and evidence citations (Markdown/plain-text headings or fields, English/Chinese), aligned by unique stable id or unique context across Git adjacent versions, the working tree, and the local baseline. Shows added/modified/removed/unknown/not_compared entries with before/after text, relative path, line, version, reason, and rule source. |
 | Current working state | On a Git project, staged/unstaged/non-ignored-untracked visible changes from `HEAD` to the working tree. This is not added as a round. |
 | Since last run | A continuous local baseline, updated after each successful run; reports files, code, and table/numeric changes since the previous Basic run for Git **and non-Git** projects. |
 | Repetition candidates | Rounds with no file changes, documentation-only changes, no research artifacts, exact duplicate changed content, or repeated changed-file sets. Candidates with explanations, not a stagnation verdict. |
-| Research history | The same deterministic research-history section as the Semantic report: recent-round cards, full timeline, method/specification changes, key numeric before/after values (including long-format `statistic,value` tables), new result tables, natural-language note excerpts, retraction/conclusion candidates, rollback candidates, and evidence-consistency scope. No audit model, claims, or verification labels are invented in Basic. |
+| Research history | The same deterministic research-history section as the Semantic report: recent-round cards, full timeline, method/specification changes, key numeric before/after values (including long-format `statistic,value` tables and XLSX/DTA tables), new result tables, natural-language note excerpts, retraction/conclusion candidates, rollback targets across earlier rounds, repeated attempts, superseded results, question persistence, and evidence-consistency scope. No audit model, claims, or verification labels are invented in Basic. |
 | Scope and limits | Round-inference method/confidence and explicit limitations for anything that could not be compared. |
 
-The report states that no semantic layer is included. Basic never emits the
-audit vocabulary (`deepen`, `correct`, `expand`, `maintain`, `spin`, `unclear`)
-and never assigns a progress score.
+The report marks the semantic layer as not included. Basic uses no audit effect
+vocabulary (`deepen`, `correct`, `expand`, `maintain`, `spin`, `unclear`) and
+reports no progress score.
 
 Basic builds local per-round Git views for the research-history section using the
 same deterministic extractor as the Semantic path, and displays the section at the
@@ -52,9 +52,8 @@ example "结论变化候选（需核对原文）") rather than being asserted as
 only identical selected views are described as unchanged within that scope.
 
 The report opens with a short reading note about confirmed numeric changes and
-the most recent rounds, rather than repeating product-boundary statements across
-the page. Record metadata and statistical definitions are available in a
-collapsible panel; the detailed timeline, current working state, baseline
+the most recent rounds. Record metadata and statistical definitions are available
+in a collapsible panel; the detailed timeline, current working state, baseline
 comparison, repetition candidates, explicit-statement changes, and limits remain
 explicit sections. New statement/fact surfaces use bilingual Chinese/English
 labels; the rest of the local report is Chinese-first with some English labels.
@@ -66,37 +65,9 @@ the report layout, key matching, and matching warnings. The full synthetic offli
 report at [`demo/index.html`](demo/index.html) also shows the current-working-state
 and since-last-run views. The real public regression numbers are reported below.
 
-## What Basic does not do
-
-- It does not understand the scientific meaning of a change. A result table can
-  change without the claim changing in a meaningful way, and a truthful claim
-  can change without any file changing in an obvious way.
-- It does not parse unmarked prose, tables, PDFs, or arbitrary semantics. Its
-  explicit-statement extractor handles only clearly labelled Markdown/plain-text
-  headings or fields, and its rules only recognise explicit wording/identifiers
-  (hypothesis polarity, conclusion support wording with negation handling,
-  method tokens, table/figure citation targets); rule output is not a truth or
-  quality judgment.
-- It does not verify that an interpretation of a number is correct. It verifies
-  only that the recorded values differ as measured. Semantic correctness is L4
-  and is not automated.
-- It does not use row position as record identity. If no reliable key exists and
-  row contents differ, it reports `unmatched` and warns instead of claiming
-  numeric change (see [`table-matching.md`](table-matching.md)).
-- It does not compare unsupported formats. XLSX workbooks, PDFs, and other
-  binary formats are listed as changed files but not diffed cell-by-cell; the
-  report says so in its limitations.
-- It does not reconstruct rounds that predate the first local baseline. Non-Git
-  projects get continuous monitoring from the first Basic run onward, not
-  invented historical rounds.
-- It does not provide research advice, priorities, or a judgment that a project
-  is stalled, drifting, or worth continuing.
-- It does not call an external command or model. The only optional dependency is
-  Git; without Git it uses an inventory and the local baseline.
-
 ## Modes and the shared observation layer
 
-v0.0.14 implements the deterministic observation layer and the optional semantic layer:
+v0.0.15 implements the deterministic observation layer and the optional semantic layer:
 
 | Capability | Basic (`monitor --basic`) | Semantic (`monitor --agent/--runner`) |
 |---|:---:|:---:|
@@ -108,14 +79,13 @@ v0.0.14 implements the deterministic observation layer and the optional semantic
 | Agent claim/effect judgments | — | ✓ (model-dependent) |
 | External model required | no | one |
 
-Basic does not require a model and remains independent. The optional semantic
-path now derives `basic-facts.json` from the exact snapshot being audited,
-validates its project/envelope/version, snapshot fingerprint, material-scope
-fingerprint and manifest paths, and passes it in the auditor handoff. The
-semantic report separates directly checkable facts, rule-identified explicit
-statement findings, and agent interpretations, and retains conflicts without
-adjudicating them. It still relies on the external auditor for claim and effect
-judgments and does not parse arbitrary prose.
+Basic runs without a model and remains independent. The optional semantic path
+derives `basic-facts.json` from the exact snapshot being audited, validates its
+project/envelope/version, snapshot fingerprint, material-scope fingerprint and
+manifest paths, and passes it in the auditor handoff. The semantic report
+separates directly checkable facts, rule-identified explicit statement findings,
+and agent interpretations, and retains conflicts without adjudicating them.
+Claim and effect judgments come from the external auditor.
 
 ### Observation record v0.2
 
@@ -192,6 +162,13 @@ up to 32 MiB, and copies only selected table/text content within the caps
 documented under [Privacy and safety](#privacy-and-safety). The report and
 limitations state these bounds; they are not silent truncation.
 
+For XLSX/XLSM the first worksheet is the table: formulas use cached values, dates
+remain raw serial values, and other worksheets are not compared. For Stata DTA,
+variable names form the header, observations form the rows, numeric missing
+values become empty cells, and value labels/display formats are not applied.
+Evidence row locators are physical worksheet rows for XLSX and observation
+numbers for DTA. See [`table-matching.md`](table-matching.md#table-formats).
+
 The same record is what a report renderer receives: `roundweft.basic_report`
 takes this mapping and produces HTML. Running Basic does not mutate the project
 or its Git history; it writes only under the selected state directory.
@@ -216,7 +193,7 @@ changed rows for round 09. The inferred key is shown in the report and stored in
 the record so readers can inspect the alignment assumption; `--table-key` can
 override it.
 
-## Real regression: round 09 of `sensitivity-for-did`
+## Public regression case: round 09 of `sensitivity-for-did`
 
 Basic's first real regression fixture comes from the public MIT-licensed
 repository [`SvenKlaassen/sensitivity-for-did`](https://github.com/SvenKlaassen/sensitivity-for-did)
@@ -250,10 +227,9 @@ Without any model call, Basic's regression computes:
 
 The same commit also changes three sibling sweep tables: `sweep_dgp1_nyt` (26
 rows changed), `sweep_dgp1_seq` (48), and `sweep_dgp1_seq_nyt` (34). The report
-presents these as historical numeric observations with no interpretation of what
-they mean for the research claims. That is the appropriate boundary: the data
-movement is independently observable; whether it constitutes progress is a
-semantic question.
+presents these as historical numeric observations without interpreting them for
+the research claims: the data movement is independently observable; whether it
+constitutes progress is a semantic question.
 
 The regression test builds a fresh temporary nine-commit Git repository from the
 fixture, runs the observation layer, and asserts the 96→96 / 46 / field /
@@ -332,12 +308,13 @@ low-confidence confirmation run writes nothing and does not update the baseline.
   process it may invoke is local `git` for history/working-state comparison.
 - Default sensitive-path and state-directory rules are reused when reading Git
   history and the working tree; excluded credential-like paths are not listed as
-  observed changes and are not written into the baseline. This is a safety net,
-  not a guarantee (unusual secret names can be missed).
+  observed changes and are not written into the baseline. Path rules can miss
+  unusually named secrets.
 - The local baseline stores SHA-256 hashes/sizes for up to 2,000 visible files and
-  copies content for selected files only: CSV/TSV/TAB tables up to 5 MiB and text
-  code/config/research_record files up to 1 MiB, with at most 1,000 objects and
-  32 MiB of copied content. Other visible files are tracked by hash only. Hidden,
+  copies content for selected files only: CSV/TSV/TAB, XLSX/XLSM and Stata DTA
+  tables up to 5 MiB and text code/config/research_record files up to 1 MiB, with
+  at most 1,000 objects and 32 MiB of copied content. Other visible files are
+  tracked by hash only. Hidden,
   machinery, default-sensitive, and state paths are excluded; files larger than
   32 MiB are not hashed. Limits and omissions are recorded as limitations.
 - The baseline is a **previous-run comparison aid, not an archive**. Remove
@@ -347,36 +324,49 @@ low-confidence confirmation run writes nothing and does not update the baseline.
 - Review reports before sharing them: they may contain file paths, table field
   names, and numeric values from the research project.
 
-## Known limits
+## Scope and limits
 
-- Reliable numeric change requires a declared or inferred record key. A table
-  with no reliable key is not compared by position; if its row multiset differs,
-  it is reported `unmatched` with warnings, and numeric change is not claimed.
-  Composite inference is heuristic and bounded; unusual tables should use
-  `--table-key`.
-- Non-Git history begins at the first local baseline. Basic cannot reconstruct
-  rounds or numeric changes that predate it, and a single baseline is retained
-  (not a full local version history).
-- Git working state compares `HEAD` with tracked/staged/non-ignored-untracked
-  visible files. Files ignored by Git are still captured by the local baseline
-  but are not shown as Git working-state changes.
-- It diffs CSV/TSV/TAB only; headers must match exactly. It is not a statistical
-  replication test, and numeric equivalence does not prove semantic equivalence.
-- Repetition detection is heuristic and limited to the signals listed above.
-  Exact duplicate content and repeated file sets do not establish "spin"; they
-  are prompts to look.
-- It does not parse unmarked prose or arbitrary semantics, infer claims from
-  ordinary sentences, or perform cross-model checks. Explicit labelled
-  statement extraction is limited to the Markdown/plain-text headings/fields
-  documented above. The documentation-risk warning lives in the semantic
-  monitor path (see [`incremental-audits.md`](incremental-audits.md)), not in
-  Basic.
-- A previous baseline without stored text copies for a changed text file
-  reports statement comparison as `not_compared` (`historical_text_unavailable`)
-  rather than unchanged. Truncated/oversized or unsafe paths are similarly
-  `not_compared` with reasons.
-- The public round-09 case is one real regression,
-  not evidence of general accuracy.
+- **Mechanical observation.** Basic reports measured differences, explicit
+  labelled statement changes, deterministic research-history candidates, and
+  key-match status. It does not assign effect labels, judge whether a change is
+  progress, or verify that an interpretation of a number is correct. Semantic
+  correctness is L4 and is not automated. A table can move without the claim
+  changing, and a claim can change without an obvious file change.
+- **Statements and formats.** Explicit-statement extraction covers clearly
+  labelled Markdown/plain-text headings or fields; unmarked prose, tables, PDFs,
+  and arbitrary semantics are not parsed. Table comparison covers CSV/TSV/TAB,
+  XLSX/XLSM (first worksheet, cached formula values) and Stata DTA 117/118, with
+  headers that must match exactly. Parquet, SAS, SPSS, R data, legacy `.xls`, ODS,
+  PDFs and other binary formats are reported as changed but not parsed
+  cell-by-cell. Numeric
+  equivalence does not prove semantic equivalence, and Basic is not a statistical
+  replication test. Rule output prompts inspection; it is not a truth or quality
+  judgment.
+- **Row identity.** Reliable numeric change requires a declared or inferred record
+  key. A table with no reliable key is not compared by position; if its row
+  multiset differs, it is reported `unmatched` with warnings, and numeric change
+  is not claimed. Composite inference is heuristic and bounded; unusual tables
+  should use `--table-key`.
+- **History and baselines.** Non-Git history begins at the first local baseline;
+  Basic cannot reconstruct rounds or numeric changes that predate it, and a single
+  baseline is retained (not a full local version history). Git working state
+  compares `HEAD` with tracked, staged, and non-ignored-untracked visible files.
+  Files ignored by Git are still captured by the local baseline but are not shown
+  as Git working-state changes. A previous baseline without stored text copies
+  for a changed text file reports statement comparison as `not_compared`
+  (`historical_text_unavailable`); truncated, oversized, or unsafe paths are
+  similarly `not_compared` with reasons.
+- **Inference and prompts.** Round inference uses Git history, round-like paths,
+  date-stamped work directories, and modification dates; ambiguous evidence
+  requires confirmation. Repetition detection is heuristic and limited to the
+  signals above: exact duplicate content and repeated file sets do not establish
+  "spin". The documentation-risk warning lives in the semantic monitor path (see
+  [`incremental-audits.md`](incremental-audits.md)), not in Basic.
+- **Runtime and advice.** Basic makes no network, API, or model calls and invokes
+  no external command except local `git` when available. It reports no research
+  priorities, next steps, or stagnation verdict, and it does not infer claims from
+  unmarked sentences or perform cross-model checks. Without Git, it uses an
+  inventory and the local baseline.
 
 The Basic report shares the printed offprint visual family of the audit report
 but is its own document: a field ledger of measured differences, with

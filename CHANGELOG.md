@@ -2,17 +2,127 @@
 
 Notable changes to Roundweft are recorded here. Version numbers match
 `pyproject.toml` and `roundweft/__init__.py`. Roundweft is an Alpha research
-preview: entries describe implemented and locally tested behavior, not a claim of
-scientific validation or of accuracy beyond the cases named. No public release or
-repository URL is implied by this file; download checks are described in
+preview: entries describe implemented and locally tested behavior, with validation
+scope noted where relevant. Download checks are described in
 [`docs/release-readiness.md`](docs/release-readiness.md).
+
+## 0.0.15 — 2027-01-01
+
+Alpha release. Focus: XLSX/XLSM and Stata DTA table comparison, deeper
+deterministic research history, fixes for false positives exposed by public
+repositories, and a documentation/validation pass.
+
+### Added
+
+- **XLSX/XLSM table comparison (first worksheet).** Excel workbooks are parsed
+  with the standard library only (`roundweft/xlsx_table.py`): shared and inline
+  strings, cached formula values, raw numeric text, booleans and error cells;
+  sparse/merged cells are blank-padded and evidence row numbers remain the
+  physical worksheet rows. ZIP/XML safety limits cover member count, declared and
+  actual uncompressed size, compression ratio, encryption, unsupported compression
+  and DTD/ENTITY declarations. XLSX/XLSM tables now flow through observations,
+  row matching, Basic working state, the local baseline, Basic facts, and
+  research history.
+- **Stata DTA 117/118 comparison.** `roundweft/dta_table.py` reads formats 117
+  and 118 (both byte orders; byte/int/long/float/double; str# and strL; missing
+  values as empty cells; UTF-8 rules per release). Value labels, display formats
+  and date conversion are not applied. Malformed, truncated, unsupported-release
+  and non-UTF-8 binary strL inputs raise stable errors instead of being guessed.
+- **Long-format label keys.** A non-numeric result-like label column such as
+  `statistic` in `statistic,value` tables is eligible as a row key; the older
+  Basic numeric-change section now matches `n_obs`, `r2`, `replications`, etc. by
+  label instead of row order.
+- **Earlier-round research history.** Per-round `rollback_targets` cover any
+  earlier round (methods and/or returned numeric values), using only available
+  historical views. `repeated_attempts` flag a return to an earlier non-adjacent
+  method set when results differ or are incomparable. `superseded_results` chain
+  repeated changes to the same table/row-key/field. `question_persistence`
+  records stable question/hypothesis text across rounds with later method or
+  result changes. Reports show a dedicated "earlier-round comparison" section
+  with evidence links and caps. Existing `rollback_candidate`/`rollback_basis`
+  keep their round-01 baseline semantics.
+- **8-round research-history demo** ([online](https://wanjuyu123.github.io/roundweft/demo/history.html)):
+  baseline OLS, fixed-effects/controls, two IV rounds, round-01 restore, IV retry
+  with different results, retraction, and round-02 restore, with a question kept
+  constant across all rounds.
+- **Validation documentation.** [`docs/public-project-validation.md`](docs/public-project-validation.md)
+  reports five public repositories across economics, computational biology,
+  psychology, machine learning, and finance (813 commits → 736 Git rounds) run
+  with Basic v0.0.14, including real positives, false positives, misses, and caps.
+  [`docs/controlled-experiment-pilot.md`](docs/controlled-experiment-pilot.md)
+  records the direct-audit vs Basic vs Basic+agent pilot protocol, the completed
+  Basic results, and the provider failures that blocked A/C.
+  A v0.0.15 recheck confirmed the `seqid` row-key fix, XLSX parsing in the Dutch
+  repository (93 table entries, no parse failures), the corrected round-09
+  result classification, and the removal of false `Logit`, withdrawal and
+  empty-baseline rollback candidates. It also exposed a truncated-key collision
+  that produced false superseded chains on a 9-column composite key; truncated
+  row keys now carry a short content hash, and the final recheck reported zero
+  superseded chains. Residual notebook-output and history-budget limits are
+  documented there.
+- **Onboarding documentation.** Rewritten README and docs with a shorter
+  first-use path, a Common workflows map, consolidated limits, and two new guides:
+  [`docs/workflow.md`](docs/workflow.md) and [`docs/record-model.md`](docs/record-model.md).
+
+### Changed
+
+- **Research-history false-positive fixes found on public repositories.**
+  `withdraw*` counts as a retraction only with a research-object context
+  (conclusion, claim, hypothesis, finding, paper, manuscript, etc.); notebook
+  `#@title`/`#@markdown` lines and captured progress-bar output are skipped;
+  `Logit`/`Probit`/`Poisson` require command-level or library-call context;
+  bare `iter(...)` is no longer a replication setting; a baseline rollback
+  requires a non-empty returning method set; numeric identifier columns (for
+  example `seqid`) are used as row keys when the non-numeric columns cannot form
+  a unique key.
+- **Documentation tone and structure.** The README was reduced from 519 to about
+  300 lines; repeated per-capability disclaimers and defensive framing were
+  removed while keeping factual limits (formats, model dependence, validation
+  status, Alpha). Technical contracts, caps, and security rules remain in the
+  guides.
+
+### Limitations
+
+- **Validation is still narrow.** The five public-repository runs are
+  observational and use v0.0.14; the v0.0.15 recheck covers selected projects and
+  new formats, not a second full study. The controlled-experiment pilot did not
+  complete conditions A (direct agent audit) or C (Basic + agent): Claude was
+  refused by its organisation's OAuth policy and Codex hit its subscription limit
+  after a successful probe. It provides no A/C comparison; Basic's single
+  `event_type` matched only 5/15 scripted primary labels and Basic did not detect
+  a note/table conflict.
+- **History budget and caps.** Large repositories can exhaust the 512 MiB
+  per-run historical-evidence budget; in the public runs, 452 of 736 rounds had
+  no historical view. The default `max_rounds=200` fails on longer histories
+  unless raised. The 50-tables-per-round, 40-code-file, 60-text-file and 60-entry
+  limitation caps also apply. Repetition candidates were 83–92% of rounds in
+  code-heavy public histories and are noisy as a screening signal.
+- **Formats and encodings.** CSV/TSV/TAB (UTF-8/UTF-16 only), XLSX/XLSM (first
+  worksheet, cached values) and DTA 117/118 are parsed. Non-UTF-8 legacy CSVs
+  (for example cp1252), Markdown tables, LaTeX tables, Parquet, SAS, SPSS, R
+  data, legacy `.xls`, ODS, Word, PDF and notebook-cell-level outputs are not
+  compared. `vision_transformer` results live in README Markdown tables and were
+  therefore out of scope; 56 XLSX tables in the Dutch repository were unparsed
+  under v0.0.14. The v0.0.15 recheck parsed 93 XLSX table entries (54 of the 56
+  unique workbooks; no parse failures), but two workbooks were not re-encountered
+  after the 50-table cap, and the affected rounds lacked historical views so XLSX
+  cross-round numeric changes were not verified in the history section. None of
+  the five repositories contains a `.dta` or `.xlsm` sample; DTA 117/118 and
+  macro-enabled XLSX are covered by tests and synthetic files only.
+- **Language.** Locally generated reports remain Chinese-first with some English
+  labels; a complete English report is not yet available.
+- **Semantics and provenance.** Method/specification labels are pattern-based
+  candidates; rollback targets can be method-only or rest on a single returned
+  value; repeated attempts, superseded chains and question persistence are
+  mechanical signals. Basic does not run L2/L3 verification or semantic conflict
+  detection.
 
 ## 0.0.14 — 2027-01-01
 
 Alpha release. Focus: per-round historical evidence binding, historical material
 disclosure control, and a user-facing research-history report in both Basic and
 Semantic modes, plus retraction/rollback candidate semantics. This is an Alpha
-preview; the validation limits at the end of this entry are part of the release.
+preview; validation limits for this release are listed below.
 
 ### Added
 
@@ -77,10 +187,11 @@ preview; the validation limits at the end of this entry are part of the release.
 
 - **Validation is limited.** The deterministic research history and its retraction /
   candidate / rollback rules are pattern-based and have been checked on synthetic
-  multi-round projects and local tests, not on independent real research projects.
-  Three real Codex runs (economics, literature review, machine-learning experiment)
-  were synthetic; no controlled comparison against direct model auditing, no
-  independent blind evaluation, and no broad accuracy/recall statistics are claimed.
+  multi-round projects and local tests; independent real research projects have not
+  yet been evaluated. Three live Codex runs (economics, literature review,
+  machine-learning experiment) used synthetic projects. Controlled comparison
+  against direct model auditing, independent blind evaluation, and broad
+  accuracy/recall statistics remain to be done.
 - **Formats.** Cross-round numeric comparison supports CSV/TSV/TAB tables; XLSX,
   Stata DTA, Word/PDF and notebook-cell-level comparison are not yet implemented.
   Research history reads plain-text Markdown/TXT/TeX notes; binary documents are not
@@ -94,9 +205,8 @@ preview; the validation limits at the end of this entry are part of the release.
   only with the first-round baseline; the Basic `basic-facts.json` and older
   audit-led report sections remain current-snapshot/audit-oriented.
 - **Version and release scope.** This release makes the previously unreleased
-  history/privacy/research-history work public. It does not claim maturity,
-  scientific-validity acceptance, or that the product is ready for unsupervised
-  research-integrity claims.
+  history/privacy/research-history work public. The product remains an Alpha for
+  researcher-supervised monitoring, not unsupervised research-integrity claims.
 
 ## 0.0.13 — 2027-01-01
 
@@ -154,11 +264,11 @@ Basic facts in the optional semantic path, and an honest language/scope pass.
 
 - Explicit-statement extraction is limited to clearly labelled Markdown/plain-
   text headings or fields; unmarked prose, tables, PDFs, and arbitrary semantic
-  interpretation are not parsed. Rule detection is a prompt for inspection, not
-  a scientific-validity verdict.
-- Semantic conflict reporting is intentionally conservative; it does not parse
-  arbitrary agent prose into numeric claims. L3 `value_checks` and explicit
-  wording rules provide the traceable conflict cases.
+  interpretation are not parsed. Rule detection produces inspection prompts;
+  scientific validity remains a separate judgment.
+- Semantic conflict reporting is conservative: it relies on L3 `value_checks` and
+  explicit wording rules rather than parsing arbitrary agent prose into numeric
+  claims.
 
 ## 0.0.12 — 2026-12-30
 
@@ -219,10 +329,9 @@ release package.
   reliable key is reported `unmatched` instead of being diffed by position.
 - Non-Git projects have a continuous baseline from the first Basic run onward;
   Roundweft cannot reconstruct rounds that predate that baseline.
-- Semantic claim and effect judgments still come from an external model.
-  Model-free semantic extraction and multi-model Cross-check are not implemented.
-- The public round-09 regression remains one historical numeric-change detection
-  case, not scientific validation.
+- Semantic claim and effect judgments come from an external model. Model-free
+  semantic extraction and multi-model Cross-check are not implemented.
+- The public round-09 regression is one historical numeric-change detection case.
 
 ## 0.0.11 — 2026-12-30
 
@@ -231,7 +340,7 @@ release package.
   a mechanical observation record and an offline HTML report.
 - Reproduced the public round-09 result-table change (**96 → 96 rows, 46 changed
   rows, 47.92%**) without a model call; reported as a historical numeric-change
-  detection case, not as scientific validation.
+  detection case.
 - Added documentation-risk signals for newly added review terms in changed
   unmapped documentation, with optional high-severity re-audit triggers.
 - Strengthened the auditor locator contract so citations resolve mechanically,

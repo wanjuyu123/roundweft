@@ -236,9 +236,13 @@ def _table_summary(path: str, data: bytes) -> dict[str, Any]:
             )
             if len(fields) >= MAX_FACT_TABLE_FIELDS:
                 break
-    locator = (
-        "columns=" + ",".join(header[:16]) if header else "whole file"
-    )
+    if side.get("format") in ("xlsx", "xlsm", "dta") or not header:
+        # Column locators are defined for delimited text only; binary table
+        # facts point at the whole file rather than inventing an unsupported
+        # locator.
+        locator = "whole file"
+    else:
+        locator = "columns=" + ",".join(header[:16])
     return {
         "path": path,
         "format": side.get("format"),
@@ -574,12 +578,12 @@ def build_basic_facts(
         path
         for path in selected
         if PurePosixPath(path).suffix.lower().lstrip(".")
-        in _table_diff.DELIMITED_FORMATS
+        in _table_diff.TABLE_FORMATS
     )
     if len(table_paths) > MAX_FACT_TABLES:
         limitations.append(
             f"Table fact extraction was limited to the first {MAX_FACT_TABLES} "
-            f"of {len(table_paths)} selected delimited tables (sorted by path)."
+            f"of {len(table_paths)} selected result tables (sorted by path)."
         )
         table_paths = table_paths[:MAX_FACT_TABLES]
     table_budget = {"used": 0}

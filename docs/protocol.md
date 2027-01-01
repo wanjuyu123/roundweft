@@ -141,6 +141,9 @@ Round effects and claim states are deliberately separate. A round can be labelle
 - the claim's thread must be in the round's `thread_ids`;
 - before/after states must form a continuous timeline for each claim, and every claim needs at least one recorded change.
 
+The claim-state enums and full transition rules are in
+[`record-model.md`](record-model.md#claims-and-claim-states).
+
 The report derives thread-level progress only from these claim changes. The thread-by-round matrix is a neutral involvement view: a filled cell means the round lists that thread, not that the thread was deepened or expanded. A record with audited rounds must contain at least one claim.
 
 ## Round effect basis
@@ -164,7 +167,8 @@ Claim-based mappings are mechanical:
 
 A newly introduced claim is not by itself a deepening of an earlier object: it is `expand`, which the default protocol defines as a new question, thread, or claim to be tested. A `correct` effect needs at least one `counterevidence` or `boundary_identified` entry. A gate-based basis requires a passed gate in the same round, so it also needs the round's evidence.
 
-This closes the gap between a round label such as `deepen` and the structured claim timeline. It does not judge whether the auditor chose the right basis; that remains an independent-review question.
+This links a round label such as `deepen` to the structured claim timeline.
+Whether the auditor chose the right basis remains an independent-review question.
 
 ## Numeric assertions
 

@@ -838,14 +838,14 @@ class TableObservationTests(unittest.TestCase):
         )
 
     def test_unsupported_format_is_noted_not_parsed(self):
-        write_bytes(self.repo / "results" / "book.xlsx", b"not a real xlsx\x00\x01")
+        write_bytes(self.repo / "results" / "book.parquet", b"not a real parquet\x00\x01")
         commit_all(self.repo, "round 01: add workbook")
-        write_bytes(self.repo / "results" / "book.xlsx", b"still not a real xlsx\x00\x02")
+        write_bytes(self.repo / "results" / "book.parquet", b"still not a real parquet\x00\x02")
         commit_all(self.repo, "round 02: update workbook")
         result = self._observe()
         for round_item in result["rounds"]:
             table = round_item["tables"][0]
-            self.assertEqual(table["format"], "xlsx")
+            self.assertEqual(table["format"], "parquet")
             self.assertEqual(table["change"], "added" if round_item["id"] == "01" else "modified")
             self.assertIsNone(table["rows_before"])
             self.assertIsNone(table["rows_after"])
@@ -857,7 +857,7 @@ class TableObservationTests(unittest.TestCase):
             self.assertIsNone(table["rows_removed"])
             self.assertEqual(table["fields"], [])
             self.assertEqual(table["changed_fields"], [])
-            self.assertIn("format 'xlsx' is not parsed", table["note"])
+            self.assertIn("format 'parquet' is not parsed", table["note"])
             self.assertIn("Row-by-row comparison was not performed", table["note"])
             self.assertEqual(table["matching"]["mode"], "not_applicable")
             self.assertEqual(table["matching"]["status"], "not_applicable")
@@ -866,10 +866,10 @@ class TableObservationTests(unittest.TestCase):
             self.assertIn("Not applicable", table["matching"]["note"])
             self.assertEqual(
                 round_item["inventory"][0]["table"],
-                {"format": "xlsx", "rows": None, "columns": None},
+                {"format": "parquet", "rows": None, "columns": None},
             )
         self.assertTrue(
-            any("format 'xlsx'" in item and "was not compared" in item for item in result["limitations"])
+            any("format 'parquet'" in item and "was not compared" in item for item in result["limitations"])
         )
         self.assertEqual(result["summary"]["rounds_with_table_changes"], ["01", "02"])
         self.assertEqual(result["summary"]["rounds_with_numeric_changes"], [])

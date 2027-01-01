@@ -143,10 +143,12 @@ contract and public API):
 
 Comparison rules (deliberately narrow and disclosed):
 
-* Only ``.csv``, ``.tsv`` and ``.tab`` are parsed.  CSV uses ``","``; TSV/TAB
-  use tab.  UTF-8 (with optional BOM) and UTF-16-with-BOM are accepted.  Other
-  result-table formats (XLSX, Parquet, DTA, ...) are recorded with null counts
-  and a note; they are never opened or silently parsed.
+* ``.csv``, ``.tsv``, ``.tab``, ``.xlsx``/``.xlsm`` and ``.dta`` are parsed.
+  CSV uses ``","``; TSV/TAB use tab; UTF-8 (with optional BOM) and
+  UTF-16-with-BOM are accepted.  Excel workbooks use the first worksheet;
+  Stata files use the header's variable names and observations.  Other
+  result-table formats (Parquet, SAS, SPSS, R data, ...) are recorded with
+  null counts and a note.
 * The first non-blank row is the header; completely blank lines are skipped
   and counted in the note.  Position is never used as record identity:
   informational position warnings use index order only and are never counted
@@ -303,6 +305,7 @@ from typing import Any
 from . import table_diff as _table_diff
 from .material import ALL_CATEGORIES, classify_material
 from .safety import matches_default_sensitive
+from .table_formats import BINARY_TABLE_FORMATS, parse_binary_table
 
 __all__ = [
     "OBSERVATION_VERSION",
@@ -403,7 +406,7 @@ _METADATA_PREFIXES = (
 )
 
 # Formats that can be parsed into header + rows.
-_DELIMITED_FORMATS = dict(_table_diff.DELIMITED_FORMATS)
+_TABLE_FORMATS = frozenset(_table_diff.TABLE_FORMATS)
 _HEX_REF = re.compile(r"^[0-9a-fA-F]{4,64}$")
 
 _SIGNAL_ORDER = (
@@ -1075,6 +1078,19 @@ def _parse_delimited(data: bytes, extension: str) -> dict[str, Any]:
     )
 
 
+def _parse_table(data: bytes, extension: str) -> dict[str, Any]:
+    """Parse delimited or binary table bytes with this module's current caps."""
+
+    if extension in BINARY_TABLE_FORMATS:
+        return parse_binary_table(
+            data,
+            extension,
+            max_rows=MAX_TABLE_ROWS,
+            max_columns=MAX_TABLE_COLUMNS,
+        )
+    return _parse_delimited(data, extension)
+
+
 def _load_table_side(
     reader: _GitReader,
     relative: str,
@@ -1089,7 +1105,7 @@ def _load_table_side(
     raised.
     """
     extension = _extension(relative)
-    if extension not in _DELIMITED_FORMATS:
+    if extension not in _TABLE_FORMATS:
         # Format is checked before the tree entry, as in v0.0.11.
         return _table_diff.table_side_from_bytes(None, relative)
     if tree_entry is None:
@@ -1713,7 +1729,7 @@ def _observe_inventory_round(
         table_info: dict[str, Any] | None = None
         if category in _TABLE_CHANGE_CATEGORIES:
             fmt = _extension(relative)
-            if fmt not in _DELIMITED_FORMATS:
+            if fmt not in _TABLE_FORMATS:
                 table_info = {"format": fmt, "rows": None, "columns": None}
                 message = (
                     f"Round {round_id}: inventory table '{relative}' has format '{fmt}', "
@@ -1733,7 +1749,7 @@ def _observe_inventory_round(
             else:
                 try:
                     data = file_path.read_bytes()
-                    parsed = _parse_delimited(data, fmt)
+                    parsed = _parse_table(data, fmt)
                     table_info = {
                         "format": fmt,
                         "rows": len(parsed["rows"]),
@@ -1817,16 +1833,19 @@ def _base_limitations() -> list[str]:
         "the first parent only.",
         "Default hidden/machinery and sensitive-file rules are applied to changed "
         "paths; omitted paths are counted in round notes but are never named.",
-        "CSV and TSV/TAB tables use exact header equality and explicit row matching: a "
-        "declared table key, an inferred unique identifier/composite key, or (without a "
-        "reliable key) exact-row content multiset comparison. Pure reorders are order-only; "
-        "unequal multisets without a reliable key are unmatched and positional differences "
-        "are warning data only, never numeric change. Missing values are not imputed. Field "
-        "means and medians use all parseable numeric cells in the column; direction derives "
-        "only from paired numeric deltas on reliably aligned rows.",
-        "Result-table formats other than CSV, TSV and TAB (for example XLSX, Parquet, "
-        "DTA) are recorded but not parsed; unsupported or oversized tables are noted, "
-        "not silently parsed.",
+        "CSV, TSV/TAB, XLSX/XLSM (first worksheet) and Stata DTA tables use exact "
+        "header equality and explicit row matching: a declared table key, an inferred "
+        "unique identifier/composite key, or (without a reliable key) exact-row content "
+        "multiset comparison. Pure reorders are order-only; unequal multisets without a "
+        "reliable key are unmatched and positional differences are warning data only, "
+        "never numeric change. Missing values are not imputed. Field means and medians "
+        "use all parseable numeric cells in the column; direction derives only from "
+        "paired numeric deltas on reliably aligned rows.",
+        "XLSX/XLSM tables use the first worksheet only and formulas use cached values; "
+        "other worksheets are not compared. Stata DTA value labels and formats are not "
+        "applied. Parquet, SAS, SPSS, R data and other unparsed result-table formats are "
+        "recorded but not parsed; unsupported or oversized tables are noted, not "
+        "silently parsed.",
         f"Tables larger than {MAX_TABLE_BLOB_BYTES} bytes, {MAX_TABLE_ROWS} rows or "
         f"{MAX_TABLE_COLUMNS} columns are not parsed; at most {MAX_TABLES_PER_ROUND} "
         f"result-table files are compared per round, and inventories list at most "

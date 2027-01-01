@@ -1,11 +1,11 @@
 # Auditor handoff and external runners
 
-Roundweft does not bundle a model or an automatic auditor. It provides two ways to hand a draft audit and a snapshot to an auditor you supply:
+Roundweft hands a draft audit and a snapshot to an auditor you supply. Two workflows are available:
 
 - `brief` writes a self-contained packet for a person or a separate-context agent.
 - `run-audit` invokes an external command, waits for it, validates its output, and imports it.
 
-Roundweft itself makes no network calls. A command you pass to `run-audit` may call a local model, a remote model, an agent CLI, or a human-operated tool. You are responsible for that runner and for what it sends where.
+Roundweft itself makes no network calls. A command you pass to `run-audit` may call a local model, a remote model, an agent CLI, or a human-operated tool; you are responsible for that runner and for what it sends where.
 
 ## Prerequisites
 
@@ -59,10 +59,10 @@ For a ready-made runner, `--agent` accepts `claude-code`, `codex`, `gemini`, or
 `deepseek-harness`. `--agent` and `--runner` are mutually exclusive. The adapters install
 no model and store no credentials; each launches its local CLI with the mode documented
 in [`agent-adapters.md`](agent-adapters.md) and writes `incoming.json` only after it gets
-a JSON object back. Codex has completed live runs on synthetic projects; Claude Code,
-Gemini CLI, and DeepSeek Harness still have the validation limits described there. Other
-agent CLIs can be added behind the same runner contract; `monitor` accepts the same
-`--agent`/`--runner` choice when a new audit is required.
+a JSON object back. Codex has completed live runs on synthetic projects and one public
+repository; Claude Code, Gemini CLI, and DeepSeek Harness have the validation limits
+described there. Other agent CLIs can be added behind the same runner contract;
+`monitor` accepts the same `--agent`/`--runner` choice when a new audit is required.
 
 The runner starts with its working directory set to a task directory. It receives the handoff files and these environment variables:
 
@@ -131,10 +131,19 @@ The snapshot is verified before and after the command runs. A changed snapshot i
 
 Without `--workdir`, `run-audit` uses a temporary directory and removes it after the run. With `--workdir`, it uses that absent or empty directory and keeps the task files and any output there for inspection, whether the run succeeds or fails. `--out` must be outside the work directory and the snapshot.
 
-The process exit code and captured stderr/stdout are not a substitute for the incoming record. On failure, Roundweft reports the runner's exit status and a short tail of its output when available. No merged record is written.
+A valid incoming record is required regardless of the process exit code or captured output. On failure, Roundweft reports the runner's exit status and a short tail of its output when available. No merged record is written.
 
-## Separation is operational, not certified
+## Scope and limits
 
-The interface enforces file boundaries, snapshot integrity before and after the run, and structural validation. It does not verify that the runner is independent, that it did not consult the working agent's conversation, or that its semantic judgments are correct. That is why the result is an `ai_draft`; calibration and blind labeling are available optional adjudication paths, not proof of validity. Independently of any human labels, verify numeric claims with `values`, test stability with repeated audits, and test known changes with `experiments`. Record the runner and context conditions you actually used when you present an audit.
+The interface enforces file boundaries, snapshot integrity before and after the
+run, and structural validation. Independence, context isolation, and the
+correctness of semantic judgments depend on the runner you supply; imported results
+are `ai_draft` for that reason. Calibration and blind labeling are optional
+adjudication paths. Independently of human labels, verify numeric claims with
+`values`, test stability with repeated audits, and test known changes with
+`experiments`. Record the runner and context conditions you actually used when you
+present an audit.
 
-`import-audit` remains available for a record produced manually or by another pipeline. It performs the same project, envelope, round, and protocol checks but does not invoke a runner.
+`import-audit` remains available for a record produced manually or by another
+pipeline. It performs the same project, envelope, round, and protocol checks
+without invoking a runner.

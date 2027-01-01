@@ -138,6 +138,94 @@ class BasicHistoryIntegrationTests(unittest.TestCase):
             self.assertIn("撤回", " ".join(rounds["05"]["narrative"]))
             self.assertTrue(rounds["06"]["rollback_candidate"])
             self.assertEqual(rounds["06"]["event_type"], "mixed")
+            # Baseline rollback semantics stay unchanged, while rollback_targets
+            # generalises to every earlier round with a method or value match.
+            self.assertEqual(
+                rounds["06"]["rollback_basis"],
+                ["methods_match_first_round", "results_match_first_round:3"],
+            )
+            targets = rounds["06"]["rollback_targets"]
+            self.assertEqual([item["round_id"] for item in targets], ["01", "02", "03"])
+            baseline = targets[0]
+            self.assertTrue(baseline["is_baseline"])
+            self.assertTrue(baseline["methods_match"])
+            self.assertTrue(baseline["methods_return"])
+            self.assertEqual(baseline["matched_value_count"], 3)
+            self.assertEqual(
+                baseline["basis"],
+                ["methods_return_to_round", "results_match_round:3"],
+            )
+            self.assertEqual(len(baseline["matched_values"]), 3)
+            coefficient_match = next(
+                item
+                for item in baseline["matched_values"]
+                if item["row_key"] == "term=treatment"
+                and item["field"] == "coefficient"
+            )
+            self.assertEqual(coefficient_match["value"], 0.15)
+            self.assertEqual(coefficient_match["previous_value"], -0.23)
+            self.assertEqual(coefficient_match["previous_round_id"], "05")
+            self.assertEqual(coefficient_match["target_locator"], "row=2")
+            self.assertEqual(coefficient_match["current_locator"], "row=2")
+            later_method_target = targets[1]
+            self.assertFalse(later_method_target["is_baseline"])
+            self.assertTrue(later_method_target["methods_match"])
+            self.assertIn("methods_return_to_round", later_method_target["basis"])
+            self.assertEqual(later_method_target["matched_value_count"], 3)
+            value_only_target = targets[2]
+            self.assertFalse(value_only_target["methods_match"])
+            self.assertFalse(value_only_target["methods_return"])
+            self.assertEqual(value_only_target["basis"], ["results_match_round:3"])
+            self.assertEqual(value_only_target["matched_value_count"], 3)
+            # Returning to the same numeric values as round 01 is a rollback
+            # candidate, not a repeated attempt.
+            self.assertEqual(rounds["06"]["repeated_attempts"], [])
+            self.assertEqual(rounds["06"]["result_state"]["available"], True)
+            self.assertEqual(rounds["06"]["result_state"]["value_count"], 6)
+            # Chained result updates: rounds 04 and 06 each changed the same
+            # coefficient (plus SE and x1 coefficient).
+            superseded = history["superseded_results"]
+            self.assertEqual(len(superseded), 6)
+            chain = [
+                item
+                for item in superseded
+                if item["row_key"] == "term=treatment"
+                and item["field"] == "coefficient"
+            ]
+            self.assertEqual([item["round_id"] for item in chain], ["04", "06"])
+            first_step, second_step = chain
+            self.assertEqual(first_step["previous_value"], 0.15)
+            self.assertEqual(first_step["current_value"], -0.23)
+            self.assertIsNone(first_step["previous_change_round_id"])
+            self.assertTrue(first_step["previous_value_superseded"])
+            self.assertTrue(first_step["superseded"])
+            self.assertEqual(first_step["superseded_by_round_id"], "06")
+            self.assertEqual(first_step["superseded_by_value"], 0.15)
+            self.assertEqual(second_step["previous_value"], -0.23)
+            self.assertEqual(second_step["current_value"], 0.15)
+            self.assertEqual(second_step["previous_change_round_id"], "04")
+            self.assertFalse(second_step["superseded"])
+            self.assertIsNone(second_step["superseded_by_round_id"])
+            self.assertEqual(second_step["change_index"], 2)
+            self.assertEqual(second_step["change_count"], 2)
+            self.assertEqual(second_step["latest_round_id"], "06")
+            self.assertEqual(second_step["latest_value"], 0.15)
+            self.assertTrue(
+                all(
+                    item["round_id"] == "04"
+                    for item in rounds["04"]["superseded_results"]
+                )
+            )
+            self.assertTrue(
+                all(
+                    item["round_id"] == "06"
+                    for item in rounds["06"]["superseded_results"]
+                )
+            )
+            # The retraction notes never state a research question/hypothesis.
+            self.assertEqual(history["question_persistence"], [])
+            self.assertIsNone(rounds["06"]["question_persistence"])
+            self.assertFalse(rounds["06"]["question_state"]["detected"])
 
             html = Path(result["report"]).read_text(encoding="utf-8")
             self.assertIn('id="research-history"', html)
@@ -147,6 +235,17 @@ class BasicHistoryIntegrationTests(unittest.TestCase):
             self.assertIn("IV/2SLS", html)
             self.assertIn("撤回", html)
             self.assertIn("回退候选", html)
+            self.assertIn("更早轮次对照", html)
+            self.assertIn("回退候选（任意更早轮次）", html)
+            self.assertIn("重复尝试候选", html)
+            self.assertIn("结果替代链", html)
+            self.assertIn("研究问题/假设持续", html)
+            self.assertIn("已替代", html)
+            card_six = html.split('id="rh-card-06"', 1)[1].split("</article>", 1)[0]
+            self.assertIn("回退候选", card_six)
+            self.assertIn("替代", card_six)
+            self.assertIn('href="#round-02"', card_six)
+            self.assertIn('href="#round-03"', card_six)
             self.assertNotIn("不构成结论变化", html)
             run_record = json.loads(
                 (Path(result["run_dir"]) / "run.json").read_text(encoding="utf-8")

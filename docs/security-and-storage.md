@@ -1,37 +1,35 @@
 # Snapshot safety and storage
 
 Roundweft reads an existing research folder and may send a snapshot to an external
-agent. v0.0.9 made that boundary safer by default; v0.0.10 added a bounded
-research-material scope and explicit storage lifecycle utilities; v0.0.11 added
-model-free Basic mode.
+agent. This guide covers the safety defaults, snapshot and material scope, storage
+lifecycle, clean release practice, and the Basic local baseline.
 
-v0.0.12 adds a local baseline for Basic mode. Basic still makes no network or model
-calls, invokes no external auditor, and writes no semantic snapshot; local `git` is
-used for history and working-state comparison. It now keeps a local baseline under
-`<state>/basic/baseline/` with hashes for visible files and content copies of
-selected table and text files. Those copies, the observation record, and the report
-can contain research paths, field names, and values, so treat `<state>/basic/` with
-the same care as the research folder. The default sensitive-path exclusions apply
-to the baseline and to observed changes, but they are a safety net rather than a
-guarantee.
-
-v0.0.13 adds explicit-statement comparison. It reads only visible changed
-Markdown/plain-text files from the same filtered change set already used by
-Basic, with a 1 MiB per-file cap, an 8 MiB per-comparison read budget, relative
-path validation, and symlink/escape rejection. Statement excerpts appear in
-`observations.json` and `report.html`, so review those files before sharing.
-In the optional semantic path, `basic-facts.json` is built only from files in
-the snapshot manifest's selected layer (relative paths, table summaries, and
-explicit labelled statement excerpts), is validated against the current
-project/envelope/version, snapshot fingerprint, material-scope fingerprint, and
-manifest membership before handoff and after the runner returns, and is sent to
-the auditor as part of the same authorized snapshot scope. Indexed-only,
-excluded, hidden and sensitive files are not read into facts. No cached facts
-from another project or previous run are mixed in. `--dry-run` writes nothing;
-`--check-only` does not write a Basic facts artifact or touch Basic state or
-baselines. Basic baselines without a stored text copy for a changed file report
-statement comparison as `not_compared` (`historical_text_unavailable`), not as
-unchanged.
+- **Basic mode** (`monitor --basic`) is local: no network or model calls, no
+  external auditor, and no semantic snapshot. It writes observations, reports, and
+  a local baseline under `<state>/basic/` that can contain paths, field names,
+  numeric values, explicit-statement excerpts, and copies of selected table/text
+  content. Treat `<state>/basic/` with the same care as the research folder.
+- **Semantic mode** writes snapshots and audit state under `<state>/runs/`,
+  `objects/`, and `state.json`; `monitor` prints the included scope before any
+  agent call.
+- **Default excludes** cover credential-like paths (see
+  [Credential files are excluded by default](#credential-files-are-excluded-by-default)).
+  They are path rules and can miss unusually named secrets; review the preflight
+  before sending material to a remote service.
+- **Statement excerpts** come only from visible changed Markdown/plain-text files
+  in the same filtered change set: 1 MiB per file, an 8 MiB read budget per
+  comparison, relative path validation, and symlink/escape rejection. They appear
+  in `observations.json` and `report.html`; review those before sharing.
+- **Semantic Basic facts** are built only from files in the snapshot manifest's
+  selected layer (relative paths, table summaries, and explicit labelled statement
+  excerpts) and validated against project/envelope/version, snapshot fingerprint,
+  material-scope fingerprint, and manifest membership before handoff and after the
+  runner returns; it is passed in the auditor handoff as part of the authorized
+  snapshot scope. Indexed-only, excluded, hidden, and sensitive files are not read
+  into facts, and no cached facts from another project or run are mixed in.
+  `--dry-run` writes nothing; `--check-only` does not write a Basic facts artifact
+  or touch Basic state/baselines. Baselines without a stored text copy for a
+  changed file report `not_compared` (`historical_text_unavailable`).
 
 ## Basic mode: reports and the local baseline
 
@@ -85,7 +83,7 @@ The baseline is a change-detection aid, not an integrity archive.
 |---|---|
 | Visible files tracked | At most **2,000** visible files per baseline (the first 2,000 sorted by path); files beyond the cap are not tracked and are disclosed as a limitation, so changes in them are not detected. |
 | Hashing | SHA-256 for files up to **32 MiB**; larger or unreadable files are not hashed, are recorded as a limitation, and are reported as not comparable, so changes to them may not be detected. |
-| Table content copies | **CSV/TSV/TAB** result tables up to **5 MiB** per file. |
+| Table content copies | **CSV/TSV/TAB, XLSX/XLSM and Stata DTA** result tables up to **5 MiB** per file. |
 | Text content copies | Text in the `code`, `config`, or `research_record` categories, valid UTF-8/UTF-16, up to **1 MiB** per file. |
 | Total content-copy budget | At most **32 MiB** of object bytes and **1,000** content objects per baseline. |
 | All other visible files | Tracked by SHA-256 only; no content copy. |
@@ -97,8 +95,8 @@ report and run record; objects referenced only by the old snapshot are then prun
 A low-confidence run that asks for round confirmation writes nothing. A missing
 baseline yields `since_last_run.status = "baseline_established"`; a corrupt or
 unreadable baseline yields `available = false` and `status = "unavailable"` with an
-explicit note and limitation, and a later successful run re-establishes it. It is
-never silently treated as "no changes".
+explicit note and limitation, and a later successful run re-establishes it. Both
+cases are reported as `baseline_established` or `unavailable`, not as "no changes".
 
 ### Exclusions and privacy
 
@@ -117,11 +115,11 @@ local-only or sensitive directories out of any project root you run Basic on (or
 make them hidden, default-sensitive-named, or state-directory paths), and add
 `.roundweft/` to your project's `.gitignore`.
 
-These are path-based rules, not content inspection. A file with an ordinary name can
-contain participant data, secrets, or unpublished results, and eligible tables/text
-are copied in plaintext. Review the baseline directory and reports before sharing
-them, and do not copy them into a public repository. The same caution applies to the
-per-run reports and observations.
+These rules are path-based and do not inspect content. A file with an ordinary name
+can contain participant data, secrets, or unpublished results, and eligible
+tables/text are copied in plaintext. Review the baseline directory and reports before
+sharing them, and keep them out of public repositories. The same applies to per-run
+reports and observations.
 
 ### Remove or reset Basic state
 
@@ -172,19 +170,18 @@ Tool caches and virtual environments (`.venv/`, `venv/`, `node_modules/`,
 snapshot noise. Ordinary research data (`.csv`, `.xlsx`, `.dta`, `.parquet`, ...)
 is **not** excluded.
 
-The safe default deliberately excludes `.env.example` and similar templates too.
-The list is defined in [`roundweft/safety.py`](../roundweft/safety.py) and is shared
-by `pack` and `monitor`. A sensitive file is excluded before it can become a snapshot
-file or a dedup object. There is no implicit "include anyway" switch in v0.0.10; if a
-project stores a legitimate audit artifact under a credential-like name, rename it or
-use a custom copy for the audit.
+The default excludes `.env.example` and similar templates too. The list is defined
+in [`roundweft/safety.py`](../roundweft/safety.py) and is shared by `pack` and
+`monitor`. A sensitive file is excluded before it can become a snapshot file or a
+dedup object. If a project stores a legitimate audit artifact under a
+credential-like name, rename it or use a custom copy for the audit.
 
-Default exclusions are only the first guard. v0.0.10's material profile further
-separates candidate material from what is copied: for large projects, notes,
-code, result tables, and small figures are selected within limits while raw/bulk
-data, archives, media, and other candidates are recorded as index-only. See
-[`material-scope.md`](material-scope.md) for the full rules and the manifest
-index. Indexed-only files are never read, hashed, copied, or sent to the agent.
+Default exclusions are the first guard. The material profile further separates
+candidate material from what is copied: for large projects, notes, code, result
+tables, and small figures are selected within limits while raw/bulk data, archives,
+media, and other candidates are recorded as index-only. See
+[`material-scope.md`](material-scope.md) for the full rules and the manifest index.
+Indexed-only files are never read, hashed, copied, or sent to the agent.
 
 ## Preflight scope
 
@@ -210,29 +207,29 @@ preflight uses the same rules as `pack` (via `safety.scan_scope`), so it is not 
 separately invented estimate. Monitor re-runs a manifest-only pack after the audit
 with the same scope/profile, so excluded files do not appear as evidence drift.
 
-Preflight is a **warning, not a hard gate**. The credentials above are excluded
-automatically, but "sensitive research material" cannot be inferred reliably from
+Preflight is a **warning, not a hard gate**: credentials above are excluded
+automatically, while "sensitive research material" cannot be inferred reliably from
 content:
 
-- detection is filename/path based; file contents are never scanned for secrets;
-- a file named `private/notes.md`, `participant_list.csv`, `interview_...`, etc. is
-  still included and flagged; review it or exclude it with `--exclude 'private/**'`;
-- an innocently named file can still contain sensitive data; the preflight cannot
-  know that.
-- material scope is also path/extension/size based: a file can be wrongly indexed
-  by its name or size. The full index and reasons are in the snapshot manifest;
-  review them before sending material to an external agent. A file that is not
-  in the snapshot cannot be cited as evidence, and cite validation rejects it
-  rather than raising confidence.
+- detection is filename/path based; file contents are never scanned for secrets, so
+  an ordinary filename can still contain sensitive data;
+- a file named `private/notes.md`, `participant_list.csv`, `interview_...`, and
+  similar patterns is still included and flagged; review it or exclude it with
+  `--exclude 'private/**'`;
+- material scope is also path/extension/size based: a file can be wrongly indexed by
+  its name or size. The full index and reasons are in the snapshot manifest; review
+  them before sending material to an external agent. A file that is not in the
+  snapshot cannot be cited as evidence, and cite validation rejects it rather than
+  raising confidence.
 
 The built-in `claude-code` adapter uses a restricted tool set; Codex runs in a
 read-only sandbox with approval auto-review; Gemini uses plan mode; DeepSeek Harness
 uses read-only permissions. Those restrictions govern what the agent is told to do
-and, partially, what tools it can use. They are **not** a universal OS sandbox around
-the agent process: in particular, a read-only agent may be able to read other files
-on the machine. Only give an agent access to material you are authorized to share, and
-use a dedicated account/container for stronger isolation. See
-[`agent-adapters.md`](agent-adapters.md) for the exact limits per adapter.
+and, partially, what tools it can use. They are **not** a universal OS sandbox: a
+read-only agent may be able to read other files on the machine. Give agents access
+only to material you are authorized to share, and use a dedicated account or
+container for stronger isolation. See [`agent-adapters.md`](agent-adapters.md) for
+the exact limits per adapter.
 
 ## Snapshot storage and content dedup
 
@@ -260,16 +257,15 @@ outcome overrides the probe when files are packed). `bytes_avoided` can be
 negative when copies were required on top of newly written store objects.
 `monitor` prints the actual storage summary before any agent call.
 
-### Important hardlink caveat
+### Hardlink caveat: snapshot files are read-only
 
-Hardlinked snapshot files share an inode with the object store. That is what avoids
-duplicate storage, but it means **a snapshot file must be treated as read-only**:
-editing one in place also changes the store object and every other snapshot linked to
-it. Built-in adapters run read-only and `run_audit` / `run_incremental_audit` verify
-the snapshot after every run, so a modified snapshot is rejected and never imported.
-For a custom runner that may write files, or when strict file-level isolation matters
-more than storage savings, use `--no-dedup` (monitor) or do not pass `object_store`
-to `pack_project`.
+Hardlinked snapshot files share an inode with the object store, so **a snapshot file
+must be treated as read-only**: editing one in place also changes the store object
+and every other snapshot linked to it. Built-in adapters run read-only and
+`run_audit` / `run_incremental_audit` verify the snapshot after every run, so a
+modified snapshot is rejected and not imported. For a custom runner that may write
+files, or when strict file-level isolation matters more than storage savings, use
+`--no-dedup` (monitor) or do not pass `object_store` to `pack_project`.
 
 Older snapshots created before v0.0.9 remain full copies; dedup applies to new
 snapshots. There is no automatic garbage collection of unreferenced objects; use
@@ -389,3 +385,20 @@ roundweft monitor ./my-research --agent codex --no-dedup
 `pack_project` API level and enabled by default only in `monitor`.
 The semantic `storage` command does not manage Basic state; see
 [Basic mode: reports and the local baseline](#basic-mode-reports-and-the-local-baseline).
+
+## Scope and limits
+
+- Path rules can miss unusually named secrets. File contents are never scanned for
+  secrets, and research-looking files can still be sensitive while remaining
+  selected; review the preflight before sending material to a remote service.
+- Preflight is a warning, not a hard gate, and adapter restrictions are not an OS
+  sandbox; a read-only agent may be able to read other files on the machine.
+- Snapshot files linked into the object store must be treated as read-only. Use
+  `--no-dedup` for custom runners that may write files, or when file-level
+  isolation matters more than storage savings.
+- Storage retention, GC, and verification are explicit commands: there is no
+  automatic retention or GC for semantic runs, no automatic object-store integrity
+  repair, and snapshots are not an operating-system write-protection boundary.
+- The Basic baseline is a change-detection aid, not an archive. Basic run
+  directories accumulate, and the semantic `storage` command does not inspect or
+  prune `.roundweft/basic/`.

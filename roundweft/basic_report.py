@@ -241,7 +241,10 @@ SIGNAL_LABELS = {
 FORMAT_LABELS = {
     "csv": "CSV",
     "tsv": "TSV",
+    "tab": "TAB",
     "xlsx": "XLSX",
+    "xlsm": "XLSM",
+    "dta": "DTA",
     "xls": "XLS",
     "json": "JSON",
     "parquet": "Parquet",
@@ -258,6 +261,7 @@ STATIC_RULES = (
     ),
     (
         "结果表",
+        "支持 CSV/TSV/TAB、XLSX/XLSM（仅第一个工作表，公式取缓存值）与 Stata DTA。"
         "数值只在表头与结构一致、且记录已比较的表格之间逐行、逐字段比较。新增、删除、"
         "表头变化、无法解析或超出大小限制的表格只记录结构或说明，不强行比较。",
     ),

@@ -30,6 +30,10 @@ from roundweft.locators import verify_reference
 from roundweft.observations import build_observations
 from roundweft.round_evidence import build_round_evidence
 from roundweft.round_history import (
+    _build_superseded_results,
+    _question_persistence_spans,
+    _repeated_attempts_for_round,
+    _rollback_targets_for_round,
     _scan_code_specifications,
     _specification_changes,
     build_round_history,
@@ -686,6 +690,64 @@ class RoundHistoryTests(unittest.TestCase):
                 build_round_history(audit=self.fixture.audit)["limitations"]
             ).lower(),
         )
+
+    # -- earlier-round depth on a normal adjacent progression --------------
+
+    def test_question_persistence_span_and_no_spurious_earlier_round_matches(self) -> None:
+        history = self.history
+        spans = history["question_persistence"]
+        self.assertEqual(len(spans), 1)
+        span = spans[0]
+        self.assertEqual(span["stable_since_round_id"], "01")
+        self.assertEqual(span["stable_through_round_id"], "04")
+        self.assertEqual(span["stable_round_count"], 4)
+        self.assertEqual(span["round_ids"], ROUND_IDS)
+        self.assertEqual(span["question_title"], "")
+        self.assertIn("job-training program", span["question_excerpt"])
+        self.assertEqual(span["question_path"], "notes/research-log.md")
+        self.assertEqual(span["question_locator"], "line=3")
+        self.assertEqual(span["question_source"], "question_prose")
+        self.assertTrue(span["methods_changed"])
+        self.assertTrue(span["results_changed"])
+        self.assertEqual(span["method_change_round_ids"], ["02"])
+        # The OLS -> IV command also changes the detected regression variable
+        # list, so round 02 is both a method and a specification change.
+        self.assertEqual(span["specification_change_round_ids"], ["02"])
+        self.assertEqual(span["result_change_round_ids"], ["03"])
+        self.assertEqual(span["change_round_ids"], ["02", "03"])
+        self.assertTrue(span["candidate"])
+        self.assertIn("不代表研究判断", span["note"])
+        self.assertIsNone(round_by_id(history, "01")["question_persistence"])
+        round_two = round_by_id(history, "02")
+        self.assertEqual(round_two["question_persistence"]["stable_since_round_id"], "01")
+        self.assertEqual(round_two["question_persistence"]["stable_round_count"], 2)
+        self.assertEqual(round_two["question_persistence"]["change_round_ids"], ["02"])
+        self.assertEqual(
+            round_by_id(history, "03")["question_persistence"]["stable_round_count"], 3
+        )
+        round_four = round_by_id(history, "04")
+        self.assertEqual(round_four["question_persistence"]["stable_round_count"], 4)
+        self.assertEqual(round_four["question_persistence"]["change_round_ids"], ["02", "03"])
+        for item in round_two["question_persistence"]["evidence"]:
+            result = verify_reference(
+                {"path": item["path"], "locator": item["locator"]},
+                self.fixture.view_roots[item["round_id"]],
+            )
+            self.assertEqual(result["status"], "verified", result)
+        # A normal adjacent method change + result change is not a rollback,
+        # repeated attempt or multi-round supersession.
+        for rid in ROUND_IDS:
+            item = round_by_id(history, rid)
+            self.assertEqual(item["rollback_targets"], [])
+            self.assertEqual(item["repeated_attempts"], [])
+            self.assertEqual(item["superseded_results"], [])
+            self.assertEqual(item["result_state"]["available"], True)
+        self.assertEqual(history["superseded_results"], [])
+        self.assertFalse(round_two["rollback_candidate"])
+        html = render_round_history_html(history)
+        self.assertIn("研究问题/假设持续", html)
+        self.assertIn("问题/假设持续", html)
+        self.assertNotIn("<script>alert('q')</script>", html)
 
     # -- HTML -------------------------------------------------------------
 
@@ -2221,6 +2283,99 @@ class SixRoundDemoTests(unittest.TestCase):
                 )
                 self.assertEqual(result["status"], "verified", result)
 
+    def test_question_persistence_and_superseded_result_chain(self) -> None:
+        history = self.history
+        spans = history["question_persistence"]
+        self.assertEqual(len(spans), 1)
+        span = spans[0]
+        self.assertEqual(span["stable_since_round_id"], "01")
+        self.assertEqual(span["stable_through_round_id"], "06")
+        self.assertEqual(span["stable_round_count"], 6)
+        self.assertEqual(span["round_ids"], ["01", "02", "03", "04", "05", "06"])
+        self.assertEqual(span["question_title"], "")
+        self.assertIn("training programme raises employment", span["question_excerpt"])
+        self.assertTrue(span["methods_changed"])
+        self.assertTrue(span["specification_changed"])
+        self.assertTrue(span["results_changed"])
+        self.assertEqual(span["method_change_round_ids"], ["04"])
+        self.assertEqual(
+            span["specification_change_round_ids"], ["02", "03", "04", "05"]
+        )
+        self.assertEqual(span["result_change_round_ids"], ["02", "03", "04", "05"])
+        self.assertEqual(span["change_round_ids"], ["02", "03", "04", "05"])
+        self.assertEqual(
+            round_by_id(history, "02")["question_persistence"]["stable_round_count"], 2
+        )
+        self.assertEqual(
+            round_by_id(history, "06")["question_persistence"]["stable_round_count"], 6
+        )
+        self.assertIsNone(round_by_id(history, "01")["question_persistence"])
+        # Continuous IV work in rounds 04-06 is not a repeated attempt.
+        for rid in ("05", "06"):
+            round_item = round_by_id(history, rid)
+            self.assertEqual(round_item["repeated_attempts"], [])
+            self.assertEqual(round_item["rollback_targets"], [])
+
+        superseded = history["superseded_results"]
+        coefficient = [
+            item
+            for item in superseded
+            if item["path"] == "results/coefficients.csv"
+            and item["row_key"] == "term=treatment"
+            and item["field"] == "coefficient"
+        ]
+        self.assertEqual(
+            [item["round_id"] for item in coefficient], ["02", "03", "04"]
+        )
+        self.assertEqual([item["change_index"] for item in coefficient], [1, 2, 3])
+        self.assertTrue(all(item["change_count"] == 3 for item in coefficient))
+        self.assertTrue(all(item["initial_value"] == 0.15 for item in coefficient))
+        self.assertTrue(all(item["initial_round_id"] == "01" for item in coefficient))
+        self.assertTrue(all(item["first_change_round_id"] == "02" for item in coefficient))
+        self.assertTrue(all(item["latest_round_id"] == "04" for item in coefficient))
+        self.assertEqual(
+            [item["previous_value"] for item in coefficient], [0.15, 0.14, 0.13]
+        )
+        self.assertEqual(
+            [item["current_value"] for item in coefficient], [0.14, 0.13, 0.23]
+        )
+        self.assertEqual(
+            [item["previous_change_round_id"] for item in coefficient],
+            [None, "02", "03"],
+        )
+        self.assertTrue(all(item["previous_value_superseded"] for item in coefficient))
+        self.assertEqual(
+            [item["superseded"] for item in coefficient], [True, True, False]
+        )
+        self.assertEqual(
+            [item["superseded_by_round_id"] for item in coefficient],
+            ["03", "04", None],
+        )
+        self.assertEqual(
+            [item["superseded_by_value"] for item in coefficient],
+            [0.13, 0.23, None],
+        )
+        self.assertTrue(all(item["matching"] == "key" for item in coefficient))
+        self.assertTrue(all(item["chain_truncated"] is False for item in coefficient))
+        self.assertEqual(
+            [len(round_by_id(history, rid)["superseded_results"]) for rid in ("01", "02", "03", "04", "05", "06")],
+            [0, 1, 1, 1, 0, 0],
+        )
+        for item in coefficient:
+            for evidence in item["evidence"]:
+                result = verify_reference(
+                    {"path": evidence["path"], "locator": evidence["locator"]},
+                    Path(
+                        self.round_evidence["rounds"][evidence["round_id"]]["files_root"]
+                    ),
+                )
+                self.assertEqual(result["status"], "verified", result)
+        html = render_round_history_html(history)
+        self.assertIn("结果替代链", html)
+        self.assertIn("研究问题/假设持续", html)
+        self.assertIn("连续 6 轮", html)
+        self.assertIn("此前变化轮", html)
+
     def test_new_table_html_and_conclusion_round(self) -> None:
         html = render_round_history_html(self.history)
         self.assertIn("新增结果表", html)
@@ -2247,6 +2402,1024 @@ class SixRoundDemoTests(unittest.TestCase):
         self.assertIn('href="#round-03"', html)
         self.assertEqual(html.count("<article"), 4)
         self.assertEqual(html.count('class="rh-tl-row"'), 6)
+
+
+DEPTH_NOTES = (
+    "# Research log\n"
+    "\n"
+    "## Research question\n"
+    "\n"
+    "This project asks whether the <script>alert('q')</script> training programme "
+    "raises employment.\n"
+)
+
+DEPTH_BASE_TABLE = (
+    "term,coefficient,std_error\n"
+    "treatment,{c},{s}\n"
+    "x1,0.02,0.01\n"
+    "x2,0.01,0.01\n"
+)
+
+DEPTH_RENAMED_TABLE = (
+    "term,estimate,stderr\n"
+    "treatment,{c},{s}\n"
+    "x1,0.02,0.01\n"
+    "x2,0.01,0.01\n"
+)
+
+DEPTH_OLS_DO = (
+    "* Baseline linear specification\n"
+    'use "data/panel.dta", clear\n'
+    "reg y treatment x1 x2, robust\n"
+)
+
+DEPTH_IV_DO = (
+    "* Instrumental variables\n"
+    'use "data/panel.dta", clear\n'
+    "ivregress 2sls y x1 x2 (treatment = z), robust\n"
+)
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
+class HistoryDepthTests(unittest.TestCase):
+    """Earlier-round rollback, repeated attempts, supersession and persistence.
+
+    01  OLS baseline (0.15);
+    02  OLS continuous iteration (0.14), not a repeated attempt;
+    03  switch to IV (0.23);
+    04  return to OLS with a new estimate (0.42): repeated attempts versus
+        rounds 02 and 01 (different results) and method rollback targets;
+    05  return to IV with renamed result columns: a non-baseline rollback
+        target (round 03) and an incomparable repeated attempt.
+    """
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="roundweft-history-depth-")
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        project = root / "history-depth-project"
+        project.mkdir(parents=True)
+        git(project, "init", "-q")
+        git(project, "config", "core.autocrlf", "false")
+        git(project, "config", "core.eol", "lf")
+        specs = [
+            ("01", "Round 01: baseline OLS", DEPTH_OLS_DO, DEPTH_BASE_TABLE.format(c="0.15", s="0.04")),
+            ("02", "Round 02: OLS continuous iteration", DEPTH_OLS_DO, DEPTH_BASE_TABLE.format(c="0.14", s="0.04")),
+            ("03", "Round 03: switch to IV", DEPTH_IV_DO, DEPTH_BASE_TABLE.format(c="0.23", s="0.05")),
+            ("04", "Round 04: return to OLS with new estimate", DEPTH_OLS_DO, DEPTH_BASE_TABLE.format(c="0.42", s="0.05")),
+            ("05", "Round 05: return to IV with renamed columns", DEPTH_IV_DO, DEPTH_RENAMED_TABLE.format(c="0.42", s="0.05")),
+        ]
+        selected = [
+            "analysis/analysis.do",
+            "results/coefficients.csv",
+            "notes/research-log.md",
+        ]
+        for index, (_rid, message, code, table) in enumerate(specs, start=1):
+            write_files(
+                project,
+                {
+                    "analysis/analysis.do": code,
+                    "results/coefficients.csv": table,
+                    "notes/research-log.md": DEPTH_NOTES,
+                },
+            )
+            git(project, "add", "-A")
+            date = f"2026-04-0{index}T09:00:00+00:00"
+            git(
+                project,
+                "commit",
+                "-qm",
+                message,
+                env_extra={"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+            )
+        cls.project = project
+        cls.inference = infer_rounds(project)
+        cls.audit = {
+            "project": {"id": "proj-history-depth", "title": "History depth fixture"},
+            "envelope": {
+                "id": "env-history-depth",
+                "version": 1,
+                "round_ids": [spec[0] for spec in specs],
+            },
+            "claims": [],
+            "rounds": [
+                {
+                    "id": spec[0],
+                    "title": spec[1],
+                    "summary": "Fixture audit summary (model interpretation).",
+                    "claim_changes": [],
+                }
+                for spec in specs
+            ],
+        }
+        cls.round_evidence = build_round_evidence(
+            project,
+            cls.inference["rounds"],
+            selected,
+            root / "round-evidence",
+            project_id="proj-history-depth",
+            envelope_id="env-history-depth",
+            envelope_version=1,
+            snapshot_fingerprint="history-depth-fingerprint",
+        )
+        cls.history = build_round_history(
+            audit=cls.audit,
+            round_evidence=cls.round_evidence,
+            observations=None,
+        )
+        cls.view_roots = {
+            rid: Path(entry["files_root"])
+            for rid, entry in cls.round_evidence["rounds"].items()
+            if entry.get("available")
+        }
+        cls.html = render_round_history_html(cls.history)
+
+    def test_result_and_question_state_recorded_per_round(self) -> None:
+        history = self.history
+        json.dumps(history, ensure_ascii=False, allow_nan=False)
+        self.assertEqual(
+            [item["id"] for item in history["rounds"]],
+            ["01", "02", "03", "04", "05"],
+        )
+        for round_id in ("01", "02", "03", "04", "05"):
+            item = round_by_id(history, round_id)
+            self.assertEqual(
+                item["result_state"],
+                {
+                    "available": True,
+                    "value_count": 6,
+                    "keyed_value_count": 6,
+                    "row_order_value_count": 0,
+                    "tables_read": 1,
+                    "truncated": False,
+                },
+            )
+            self.assertTrue(item["question_state"]["detected"])
+            self.assertEqual(item["question_state"]["title"], "Research question")
+            self.assertEqual(item["question_state"]["path"], "notes/research-log.md")
+            self.assertEqual(item["question_state"]["locator"], "line=5")
+            self.assertEqual(item["question_state"]["source"], "heading_and_prose")
+            self.assertIn("training programme raises employment", item["question_state"]["excerpt"])
+            self.assertIn("<script>alert('q')</script>", item["question_state"]["excerpt"])
+            self.assertFalse(item["question_state"]["truncated"])
+
+    def test_rollback_targets_cover_baseline_and_arbitrary_earlier_round(self) -> None:
+        history = self.history
+        for round_id in ("01", "02", "03"):
+            self.assertEqual(round_by_id(history, round_id)["rollback_targets"], [])
+        round_four = round_by_id(history, "04")
+        # Existing baseline rollback semantics trigger on the OLS method return,
+        # even though the value 0.42 does not match the baseline.
+        self.assertTrue(round_four["rollback_candidate"])
+        self.assertEqual(round_four["rollback_basis"], ["methods_match_first_round"])
+        targets = round_four["rollback_targets"]
+        self.assertEqual([item["round_id"] for item in targets], ["01", "02"])
+        for target in targets:
+            self.assertTrue(target["methods_match"])
+            self.assertTrue(target["methods_return"])
+            self.assertEqual(target["basis"], ["methods_return_to_round"])
+            self.assertEqual(target["matched_value_count"], 0)
+            self.assertEqual(target["matched_values"], [])
+            self.assertTrue(target["candidate"])
+        self.assertTrue(targets[0]["is_baseline"])
+        self.assertFalse(targets[1]["is_baseline"])
+        self.assertEqual(targets[0]["methods"], ["OLS"])
+        self.assertEqual(targets[0]["distance"], 3)
+        self.assertEqual(targets[1]["distance"], 2)
+
+        round_five = round_by_id(history, "05")
+        # Returning to IV (round 03) is a rollback candidate, but not a
+        # baseline rollback: rollback_candidate stays False.
+        self.assertFalse(round_five["rollback_candidate"])
+        self.assertEqual(round_five["rollback_basis"], [])
+        targets = round_five["rollback_targets"]
+        self.assertEqual([item["round_id"] for item in targets], ["03"])
+        target = targets[0]
+        self.assertFalse(target["is_baseline"])
+        self.assertTrue(target["methods_match"])
+        self.assertTrue(target["methods_return"])
+        self.assertEqual(target["methods"], ["IV/2SLS"])
+        self.assertEqual(target["basis"], ["methods_return_to_round"])
+        self.assertEqual(target["matched_value_count"], 0)
+        self.assertEqual(target["matched_values"], [])
+        self.assertEqual(target["distance"], 2)
+        self.assertEqual(target["method_basis"][0]["method"], "IV/2SLS")
+        self.assertEqual(
+            target["method_basis"][0]["current"]["round_id"], "05"
+        )
+        self.assertEqual(
+            target["method_basis"][0]["target"]["round_id"], "03"
+        )
+        self.assertEqual(target["method_basis"][0]["current"]["locator"], "line=3")
+        self.assertEqual(target["method_basis"][0]["target"]["locator"], "line=3")
+        for evidence in target["evidence"]:
+            result = verify_reference(
+                {"path": evidence["path"], "locator": evidence["locator"]},
+                self.view_roots[evidence["round_id"]],
+            )
+            self.assertEqual(result["status"], "verified", result)
+
+    def test_repeated_attempts_different_and_incomparable(self) -> None:
+        history = self.history
+        # Round 02 continues OLS from round 01; round 03 has no earlier IV use.
+        self.assertEqual(round_by_id(history, "02")["repeated_attempts"], [])
+        self.assertEqual(round_by_id(history, "03")["repeated_attempts"], [])
+        round_four = round_by_id(history, "04")
+        attempts = round_four["repeated_attempts"]
+        self.assertEqual([item["round_id"] for item in attempts], ["02", "01"])
+        self.assertEqual([item["distance"] for item in attempts], [2, 3])
+        by_target = {item["round_id"]: item for item in attempts}
+        for target_round, target_coefficient in (("02", 0.14), ("01", 0.15)):
+            attempt = by_target[target_round]
+            self.assertEqual(attempt["methods"], ["OLS"])
+            self.assertTrue(attempt["candidate"])
+            difference = attempt["result_difference"]
+            self.assertEqual(difference["status"], "different")
+            self.assertEqual(difference["reason"], "numeric_values_differ")
+            self.assertEqual(difference["shared_value_count"], 6)
+            self.assertEqual(difference["different_value_count"], 2)
+            self.assertTrue(difference["examples_truncated"] is False)
+            self.assertIn("2 个数值不同", difference["summary"])
+            examples = {
+                (item["row_key"], item["field"]): item
+                for item in difference["examples"]
+            }
+            coefficient = examples[("term=treatment", "coefficient")]
+            self.assertEqual(coefficient["target_value"], target_coefficient)
+            self.assertEqual(coefficient["current_value"], 0.42)
+            self.assertEqual(coefficient["target_round_id"], target_round)
+            self.assertEqual(coefficient["current_round_id"], "04")
+            self.assertEqual(coefficient["target_locator"], "row=2")
+            self.assertEqual(coefficient["current_locator"], "row=2")
+            self.assertEqual(coefficient["matching"], "key")
+            std_error = examples[("term=treatment", "std_error")]
+            self.assertEqual(std_error["target_value"], 0.04)
+            self.assertEqual(std_error["current_value"], 0.05)
+            basis = attempt["method_basis"][0]
+            self.assertEqual(basis["method"], "OLS")
+            self.assertEqual(basis["current"]["round_id"], "04")
+            self.assertEqual(basis["current"]["path"], "analysis/analysis.do")
+            self.assertEqual(basis["current"]["locator"], "line=3")
+            self.assertEqual(basis["target"]["round_id"], target_round)
+            self.assertEqual(basis["target"]["locator"], "line=3")
+            self.assertIn("reg y treatment", basis["current"]["command"])
+            for evidence in attempt["evidence"]:
+                result = verify_reference(
+                    {"path": evidence["path"], "locator": evidence["locator"]},
+                    self.view_roots[evidence["round_id"]],
+                )
+                self.assertEqual(result["status"], "verified", result)
+
+        round_five = round_by_id(history, "05")
+        attempts = round_five["repeated_attempts"]
+        self.assertEqual([item["round_id"] for item in attempts], ["03"])
+        attempt = attempts[0]
+        self.assertEqual(attempt["methods"], ["IV/2SLS"])
+        difference = attempt["result_difference"]
+        self.assertEqual(difference["status"], "incomparable")
+        self.assertEqual(difference["reason"], "no_shared_result_keys")
+        self.assertEqual(difference["shared_value_count"], 0)
+        self.assertEqual(difference["different_value_count"], 0)
+        self.assertEqual(difference["examples"], [])
+        self.assertEqual(difference["summary"], "两轮没有同名的可比值字段（表结构或主键可能已变化），结果不可比")
+        self.assertEqual(attempt["method_basis"][0]["current"]["round_id"], "05")
+        self.assertEqual(attempt["method_basis"][0]["target"]["round_id"], "03")
+        self.assertIn("不可比较", attempt["note"])
+        for evidence in attempt["evidence"]:
+            result = verify_reference(
+                {"path": evidence["path"], "locator": evidence["locator"]},
+                self.view_roots[evidence["round_id"]],
+            )
+            self.assertEqual(result["status"], "verified", result)
+
+    def test_superseded_result_chain(self) -> None:
+        history = self.history
+        superseded = history["superseded_results"]
+        coefficient = [
+            item
+            for item in superseded
+            if item["path"] == "results/coefficients.csv"
+            and item["row_key"] == "term=treatment"
+            and item["field"] == "coefficient"
+        ]
+        self.assertEqual([item["round_id"] for item in coefficient], ["02", "03", "04"])
+        self.assertEqual([item["change_index"] for item in coefficient], [1, 2, 3])
+        self.assertTrue(all(item["change_count"] == 3 for item in coefficient))
+        self.assertEqual(
+            [item["previous_round_id"] for item in coefficient], ["01", "02", "03"]
+        )
+        self.assertEqual(
+            [item["previous_value"] for item in coefficient], [0.15, 0.14, 0.23]
+        )
+        self.assertEqual(
+            [item["current_value"] for item in coefficient], [0.14, 0.23, 0.42]
+        )
+        self.assertEqual(
+            [item["previous_text"] for item in coefficient], ["0.15", "0.14", "0.23"]
+        )
+        self.assertEqual(
+            [item["current_text"] for item in coefficient], ["0.14", "0.23", "0.42"]
+        )
+        self.assertEqual(
+            [item["previous_change_round_id"] for item in coefficient],
+            [None, "02", "03"],
+        )
+        self.assertEqual(
+            [item["previous_change_locator"] for item in coefficient],
+            [None, "row=2", "row=2"],
+        )
+        self.assertTrue(all(item["previous_value_superseded"] for item in coefficient))
+        self.assertEqual(
+            [item["superseded"] for item in coefficient], [True, True, False]
+        )
+        self.assertEqual(
+            [item["superseded_by_round_id"] for item in coefficient],
+            ["03", "04", None],
+        )
+        self.assertEqual(
+            [item["superseded_by_value"] for item in coefficient],
+            [0.23, 0.42, None],
+        )
+        self.assertEqual(
+            [item["superseded_by_locator"] for item in coefficient],
+            ["row=2", "row=2", None],
+        )
+        self.assertTrue(all(item["initial_value"] == 0.15 for item in coefficient))
+        self.assertTrue(all(item["initial_round_id"] == "01" for item in coefficient))
+        self.assertTrue(all(item["first_change_round_id"] == "02" for item in coefficient))
+        self.assertTrue(all(item["latest_round_id"] == "04" for item in coefficient))
+        self.assertTrue(all(item["latest_value"] == 0.42 for item in coefficient))
+        self.assertTrue(
+            all(item["chain_round_ids"] == ["02", "03", "04"] for item in coefficient)
+        )
+        self.assertTrue(all(item["chain_truncated"] is False for item in coefficient))
+        self.assertTrue(all(item["omitted_change_count"] == 0 for item in coefficient))
+        self.assertTrue(all(item["matching"] == "key" for item in coefficient))
+        self.assertTrue(all(item["current_locator"] == "row=2" for item in coefficient))
+        self.assertTrue(all(item["previous_locator"] == "row=2" for item in coefficient))
+        self.assertTrue(all(item["evidence"][0]["locator"] == "row=2" for item in coefficient))
+        self.assertEqual(
+            [len(round_by_id(history, rid)["superseded_results"]) for rid in ("01", "02", "03", "04", "05")],
+            [0, 1, 1, 1, 0],
+        )
+        for item in coefficient:
+            for evidence in item["evidence"]:
+                result = verify_reference(
+                    {"path": evidence["path"], "locator": evidence["locator"]},
+                    self.view_roots[evidence["round_id"]],
+                )
+                self.assertEqual(result["status"], "verified", result)
+
+    def test_question_persistence_spans_and_html_escaping(self) -> None:
+        history = self.history
+        spans = history["question_persistence"]
+        self.assertEqual(len(spans), 1)
+        span = spans[0]
+        self.assertEqual(span["stable_since_round_id"], "01")
+        self.assertEqual(span["stable_through_round_id"], "05")
+        self.assertEqual(span["stable_round_count"], 5)
+        self.assertEqual(span["round_ids"], ["01", "02", "03", "04", "05"])
+        self.assertEqual(span["question_title"], "Research question")
+        self.assertIn("training programme raises employment", span["question_excerpt"])
+        self.assertIn("<script>alert('q')</script>", span["question_excerpt"])
+        self.assertEqual(span["question_path"], "notes/research-log.md")
+        self.assertEqual(span["question_locator"], "line=5")
+        self.assertEqual(span["stable_since_locator"], "line=5")
+        self.assertEqual(span["question_source"], "heading_and_prose")
+        self.assertTrue(span["methods_changed"])
+        self.assertTrue(span["specification_changed"])
+        self.assertTrue(span["results_changed"])
+        self.assertEqual(
+            span["method_change_round_ids"], ["03", "04", "05"]
+        )
+        self.assertEqual(
+            span["specification_change_round_ids"], ["03", "04", "05"]
+        )
+        self.assertEqual(span["result_change_round_ids"], ["02", "03", "04"])
+        self.assertEqual(span["change_round_ids"], ["02", "03", "04", "05"])
+        self.assertTrue(span["candidate"])
+        self.assertTrue(
+            all(item["kind"].startswith("question_stable") for item in span["evidence"])
+        )
+        for evidence in span["evidence"]:
+            result = verify_reference(
+                {"path": evidence["path"], "locator": evidence["locator"]},
+                self.view_roots[evidence["round_id"]],
+            )
+            self.assertEqual(result["status"], "verified", result)
+
+        self.assertIsNone(round_by_id(history, "01")["question_persistence"])
+        round_two = round_by_id(history, "02")
+        self.assertEqual(round_two["question_persistence"]["stable_since_round_id"], "01")
+        self.assertEqual(round_two["question_persistence"]["stable_round_count"], 2)
+        self.assertEqual(round_two["question_persistence"]["result_change_round_ids"], ["02"])
+        self.assertEqual(round_two["question_persistence"]["change_round_ids"], ["02"])
+        round_five = round_by_id(history, "05")
+        persistence = round_five["question_persistence"]
+        self.assertEqual(persistence["stable_round_count"], 5)
+        self.assertEqual(persistence["change_round_ids"], ["02", "03", "04", "05"])
+        self.assertTrue(persistence["methods_changed"])
+        self.assertTrue(persistence["results_changed"])
+        self.assertEqual(persistence["question_locator"], "line=5")
+        self.assertIn("<script>alert('q')</script>", persistence["question_excerpt"])
+
+        html = self.html
+        self.assertNotIn("<script>alert('q')</script>", html)
+        self.assertIn("&lt;script&gt;alert(&#x27;q&#x27;)&lt;/script&gt;", html)
+        self.assertIn("更早轮次对照", html)
+        self.assertIn("回退候选（任意更早轮次）", html)
+        self.assertIn("重复尝试候选", html)
+        self.assertIn("结果替代链", html)
+        self.assertIn("研究问题/假设持续", html)
+        self.assertIn("连续 5 轮", html)
+        self.assertIn("替代第", html)
+        self.assertIn("已替代", html)
+        self.assertIn("尚未被后续轮次替代", html)
+        self.assertIn("结果不可比", html)
+        self.assertIn("此前变化轮", html)
+        self.assertEqual(html.count("<article"), 4)
+        self.assertEqual(html.count('class="rh-tl-row"'), 5)
+        self.assertIn('id="research-history"', html)
+        self.assertIn('.rh-', html)
+
+
+class HistoryDepthCapTests(unittest.TestCase):
+    """Caps and edge cases for the additive earlier-round history helpers."""
+
+    maxDiff = None
+
+    def test_rollback_matched_values_cap(self) -> None:
+        target_values: dict[tuple[str, str, str], dict[str, object]] = {}
+        table_changes: list[dict[str, object]] = []
+        values_for_state: dict[tuple[str, str, str], dict[str, object]] = {}
+        for index in range(9):
+            key = ("results/coefficients.csv", f"term=x{index}", "coefficient")
+            target_values[key] = {
+                "path": key[0],
+                "row_key": key[1],
+                "field": key[2],
+                "value": float(index),
+                "value_text": str(index),
+                "locator": f"row={index + 2}",
+                "matching": "key",
+                "key_columns": ["term"],
+            }
+            values_for_state[key] = {
+                "value": float(index + 100),
+                "value_text": str(index + 100),
+                "locator": f"row={index + 2}",
+                "matching": "key",
+            }
+            table_changes.append(
+                {
+                    "path": key[0],
+                    "row_key": key[1],
+                    "field": key[2],
+                    "before": float(index + 100),
+                    "after": float(index),
+                    "before_text": str(index + 100),
+                    "after_text": str(index),
+                    "locator": f"row={index + 2}",
+                    "before_locator": f"row={index + 2}",
+                    "previous_round_id": "02",
+                    "matching": "key",
+                }
+            )
+        earlier = [
+            (
+                "01",
+                0,
+                {
+                    "available": True,
+                    "methods": ["OLS"],
+                    "values": target_values,
+                    "method_evidence_by_method": {
+                        "OLS": [
+                            {
+                                "path": "analysis/analysis.do",
+                                "line": 3,
+                                "command": "reg y treatment x1 x2, robust",
+                            }
+                        ]
+                    },
+                    "truncated": False,
+                },
+            )
+        ]
+        targets, meta = _rollback_targets_for_round(
+            round_id="03",
+            round_index=2,
+            methods_after=["OLS"],
+            methods_before=["IV/2SLS"],
+            methods_changed=True,
+            table_changes=table_changes,
+            earlier_states=earlier,
+            current_method_evidence_by_method={
+                "OLS": [
+                    {
+                        "path": "analysis/analysis.do",
+                        "line": 3,
+                        "command": "reg y treatment x1 x2, robust",
+                    }
+                ]
+            },
+        )
+        self.assertFalse(meta["truncated"])
+        target = targets[0]
+        self.assertEqual(target["matched_value_count"], 9)
+        self.assertEqual(len(target["matched_values"]), 5)
+        self.assertTrue(target["matched_values_truncated"])
+        self.assertIn("results_match_round:9", target["basis"])
+        self.assertIn("methods_return_to_round", target["basis"])
+        self.assertEqual(target["matched_values"][0]["current_locator"], "row=2")
+        self.assertEqual(target["matched_values"][0]["target_locator"], "row=2")
+        self.assertTrue(target["method_basis"][0]["current"]["command"].startswith("reg y"))
+        self.assertLessEqual(len(target["evidence"]), 12)
+
+    def test_repeated_attempt_caps_and_same_result_exclusion(self) -> None:
+        def state(value: float, methods: list[str]) -> dict[str, object]:
+            return {
+                "available": True,
+                "methods": methods,
+                "values": {
+                    ("results/coefficients.csv", "term=treatment", "coefficient"): {
+                        "value": value,
+                        "value_text": str(value),
+                        "locator": "row=2",
+                        "matching": "key",
+                    }
+                },
+                "method_evidence_by_method": {
+                    "OLS": [
+                        {
+                            "path": "analysis/analysis.do",
+                            "line": 3,
+                            "command": "reg y treatment x1 x2, robust",
+                        }
+                    ]
+                },
+                "truncated": False,
+            }
+
+        earlier_states: list[tuple[str, int, dict[str, object]]] = []
+        for index in range(6):
+            earlier_states.append(
+                (f"{index + 1:02d}", index, state(0.1 + index * 0.1, ["OLS"]))
+            )
+        earlier_states.append(
+            ("07", 6, state(0.9, ["IV/2SLS"]))
+        )
+        attempts, meta = _repeated_attempts_for_round(
+            round_id="08",
+            round_index=7,
+            methods_after=["OLS"],
+            methods_before=["IV/2SLS"],
+            methods_changed=True,
+            current_state=state(0.9, ["OLS"]),
+            earlier_states=earlier_states,
+        )
+        self.assertEqual([item["round_id"] for item in attempts], ["06", "05", "04", "03"])
+        self.assertTrue(meta["truncated"])
+        self.assertEqual(meta["candidate_count"], 6)
+        self.assertEqual(meta["kept"], 4)
+        self.assertEqual(meta["omitted"], 2)
+        for attempt in attempts:
+            self.assertEqual(attempt["result_difference"]["status"], "different")
+            self.assertEqual(attempt["result_difference"]["examples"][0]["current_value"], 0.9)
+            self.assertEqual(attempt["method_basis"][0]["method"], "OLS")
+            self.assertEqual(attempt["method_basis"][0]["target"]["round_id"], attempt["round_id"])
+
+        # Continuous same-method iteration is not a repeated attempt.
+        continuous, continuous_meta = _repeated_attempts_for_round(
+            round_id="08",
+            round_index=7,
+            methods_after=["OLS"],
+            methods_before=["OLS"],
+            methods_changed=False,
+            current_state=state(0.9, ["OLS"]),
+            earlier_states=earlier_states,
+        )
+        self.assertEqual(continuous, [])
+        self.assertEqual(continuous_meta["candidate_count"], 0)
+
+        # Returning to the same numeric result is excluded (rollback instead).
+        same_result, same_meta = _repeated_attempts_for_round(
+            round_id="03",
+            round_index=2,
+            methods_after=["OLS"],
+            methods_before=["IV/2SLS"],
+            methods_changed=True,
+            current_state=state(0.6, ["OLS"]),
+            earlier_states=[("01", 0, state(0.6, ["OLS"]))],
+        )
+        self.assertEqual(same_result, [])
+        self.assertEqual(same_meta["candidate_count"], 0)
+
+    def test_superseded_results_caps_exclusions_and_sample_fields(self) -> None:
+        changes: list[dict[str, object]] = []
+        for index in range(1, 11):
+            changes.append(
+                {
+                    "path": "results/a.csv",
+                    "row_key": "term=x",
+                    "field": "coefficient",
+                    "round_id": f"{index:02d}",
+                    "round_index": index - 1,
+                    "previous_round_id": f"{index - 1:02d}" if index > 1 else None,
+                    "before": float(index - 1),
+                    "after": float(index),
+                    "before_text": str(index - 1),
+                    "after_text": str(index),
+                    "locator": "row=2",
+                    "before_locator": "row=2",
+                    "matching": "key",
+                }
+            )
+        for path, field, values in (
+            ("results/b.csv", "std_error", (0.1, 0.2, 0.3)),
+            ("results/c.csv", "n_obs", (100.0, 90.0, 80.0)),
+        ):
+            for step in range(2):
+                changes.append(
+                    {
+                        "path": path,
+                        "row_key": "term=y",
+                        "field": field,
+                        "round_id": f"{step + 2:02d}",
+                        "round_index": step + 1,
+                        "previous_round_id": f"{step + 1:02d}",
+                        "before": values[step],
+                        "after": values[step + 1],
+                        "before_text": str(values[step]),
+                        "after_text": str(values[step + 1]),
+                        "locator": "row=2",
+                        "before_locator": "row=2",
+                        "matching": "key",
+                    }
+                )
+        for step in range(2):
+            changes.append(
+                {
+                    "path": "results/d.csv",
+                    "row_key": "stat=replications",
+                    "field": "replications",
+                    "round_id": f"{step + 2:02d}",
+                    "round_index": step + 1,
+                    "previous_round_id": f"{step + 1:02d}",
+                    "before": 100.0 + step,
+                    "after": 101.0 + step,
+                    "before_text": str(100 + step),
+                    "after_text": str(101 + step),
+                    "locator": "row=2",
+                    "before_locator": "row=2",
+                    "matching": "key",
+                }
+            )
+        records, meta = _build_superseded_results(
+            changes, max_results=10, max_steps_per_key=4
+        )
+        self.assertEqual(meta["multi_change_keys"], 3)
+        self.assertTrue(meta["per_key_truncated"])
+        self.assertEqual(meta["per_key_truncated_keys"], 1)
+        self.assertEqual(meta["omitted_per_key_records"], 6)
+        self.assertFalse(meta["truncated"])
+        self.assertNotIn("replications", {item["field"] for item in records})
+        self.assertIn("n_obs", {item["field"] for item in records})
+        self.assertEqual(len(records), 8)
+        chain = [item for item in records if item["path"] == "results/a.csv"]
+        self.assertEqual([item["change_index"] for item in chain], [7, 8, 9, 10])
+        self.assertTrue(all(item["change_count"] == 10 for item in chain))
+        self.assertTrue(all(item["chain_truncated"] for item in chain))
+        self.assertTrue(all(item["omitted_change_count"] == 6 for item in chain))
+        self.assertTrue(all(item["first_change_round_id"] == "01" for item in chain))
+        self.assertTrue(all(item["latest_round_id"] == "10" for item in chain))
+        self.assertEqual(chain[0]["previous_change_round_id"], "06")
+        self.assertEqual(chain[0]["initial_value"], 0.0)
+        self.assertIsNone(chain[0]["initial_round_id"])
+        self.assertEqual([item["superseded"] for item in chain], [True, True, True, False])
+        self.assertEqual(
+            [item["superseded_by_round_id"] for item in chain],
+            ["08", "09", "10", None],
+        )
+
+        capped, capped_meta = _build_superseded_results(
+            changes, max_results=6, max_steps_per_key=4
+        )
+        self.assertEqual(len(capped), 6)
+        self.assertTrue(capped_meta["truncated"])
+        self.assertEqual(capped_meta["records_before_total_cap"], 8)
+        self.assertEqual(capped_meta["kept"], 6)
+        self.assertEqual(capped_meta["omitted_records"], 2)
+        self.assertEqual(
+            {item["path"] for item in capped},
+            {"results/a.csv", "results/b.csv"},
+        )
+        self.assertNotIn(
+            "results/c.csv", {item["path"] for item in capped}
+        )
+        # Results are returned in round order, not key-priority order.
+        self.assertEqual(
+            [item["round_id"] for item in capped],
+            ["02", "03", "07", "08", "09", "10"],
+        )
+
+    def test_question_persistence_span_cap_and_per_round_objects(self) -> None:
+        rounds: list[dict[str, object]] = []
+        question_states: dict[str, dict[str, object]] = {}
+        for index in range(30):
+            rid = f"{index + 1:02d}"
+            pair = index // 2
+            rounds.append(
+                {
+                    "id": rid,
+                    "view_available": True,
+                    "methods_changed": index % 2 == 1,
+                    "specification_changed": False,
+                    "result_changed": False,
+                    "numeric_changed": False,
+                }
+            )
+            question_states[rid] = {
+                "available": True,
+                "detected": True,
+                "content": (f"question-{pair}",),
+                "title": f"Question {pair}",
+                "excerpt": f"Question {pair}?",
+                "path": "notes/research-log.md",
+                "locator": "line=5",
+                "source": "question_prose",
+            }
+        spans, per_round, meta = _question_persistence_spans(
+            rounds, question_states, max_spans=12
+        )
+        self.assertEqual(meta["total_spans"], 15)
+        self.assertEqual(meta["kept"], 12)
+        self.assertTrue(meta["truncated"])
+        self.assertEqual(meta["omitted"], 3)
+        self.assertEqual(len(spans), 12)
+        self.assertEqual(len(per_round), 15)
+        self.assertEqual(spans[0]["stable_since_round_id"], "07")
+        self.assertEqual(spans[0]["stable_through_round_id"], "08")
+        self.assertEqual(spans[0]["stable_round_count"], 2)
+        self.assertEqual(spans[0]["question_title"], "Question 3")
+        self.assertEqual(spans[-1]["stable_through_round_id"], "30")
+        self.assertEqual(per_round["02"]["stable_round_count"], 2)
+        self.assertEqual(per_round["02"]["change_round_ids"], ["02"])
+        self.assertEqual(per_round["30"]["stable_since_round_id"], "29")
+        self.assertEqual(per_round["30"]["stable_round_count"], 2)
+        self.assertNotIn("01", per_round)
+        for round_id in ("02", "04", "06"):
+            self.assertTrue(per_round[round_id]["methods_changed"])
+
+
+class PublicProjectFalsePositiveTests(unittest.TestCase):
+    """Regression cases exposed by the v0.0.15 public-repository runs."""
+
+    def _history_from_views(
+        self, label: str, rounds: dict[str, dict[str, str]]
+    ) -> dict:
+        with tempfile.TemporaryDirectory(prefix=f"roundweft-history-{label}-") as tmp:
+            root = Path(tmp)
+            metadata: dict = {"rounds": {}}
+            for rid, files in rounds.items():
+                view_root = root / f"view-{rid}"
+                write_files(view_root, files)
+                metadata["rounds"][rid] = {
+                    "available": True,
+                    "files_root": str(view_root),
+                }
+            audit = {
+                "project": {"title": f"{label} fixture"},
+                "rounds": [
+                    {
+                        "id": rid,
+                        "title": f"Round {rid}",
+                        "summary": "s",
+                        "claim_changes": [],
+                    }
+                    for rid in rounds
+                ],
+            }
+            return build_round_history(
+                audit=audit, round_evidence=metadata, observations=None
+            )
+
+    def test_withdrawal_in_non_research_context_is_not_a_retraction(self) -> None:
+        from roundweft.round_history import (
+            _CONCLUSION_MENTION_RE,
+            _CONCLUSION_PROSE_RE,
+        )
+
+        news = "Biden's withdrawal, the September debate, and the October whale trades"
+        self.assertIsNone(_CONCLUSION_PROSE_RE.search(news))
+        self.assertIsNone(_CONCLUSION_MENTION_RE.search("Biden's withdrawal from the race"))
+
+        self.assertIsNotNone(_CONCLUSION_PROSE_RE.search("We withdraw our conclusion."))
+        self.assertIsNotNone(
+            _CONCLUSION_PROSE_RE.search("The paper was withdrawn by the journal.")
+        )
+        self.assertIsNotNone(
+            _CONCLUSION_MENTION_RE.search("the conclusion we withdraw")
+        )
+        self.assertIsNotNone(_CONCLUSION_PROSE_RE.search("我们撤回此前结论。"))
+
+        history = self._history_from_views(
+            "withdrawal",
+            {
+                "01": {
+                    "notes/research-log.md": (
+                        "# Log\n\nThis round studies the 2024 election market.\n"
+                    )
+                },
+                "02": {
+                    "notes/research-log.md": (
+                        "# Log\n\nThis round studies the 2024 election market.\n\n"
+                        "The introduction now mentions Biden's withdrawal from the race.\n"
+                    )
+                },
+            },
+        )
+        round_two = round_by_id(history, "02")
+        self.assertFalse(round_two["conclusion_changed"])
+        self.assertFalse(round_two["conclusion_candidate"])
+
+    def test_logit_title_and_iter_call_are_not_method_or_replication_signals(self) -> None:
+        from roundweft.round_history import (
+            _REPLICATION_CODE_RE,
+            _method_hits,
+        )
+
+        self.assertNotIn(
+            "Logit",
+            _method_hits('#@title ImageNet logit-to-class-name dictionary'),
+        )
+        self.assertNotIn("Logit", _method_hits("logits = model(x)"))
+        self.assertIn("Logit", _method_hits("logit y x1 x2"))
+        self.assertIn("Logit", _method_hits('"logit y x1 x2\\n",'))
+        self.assertIn("Probit", _method_hits("probit y x1 x2"))
+
+        self.assertIsNone(
+            _REPLICATION_CODE_RE.search(
+                "imgs = next(iter(ds_test.map(pp).batch(4)))['image']"
+            )
+        )
+        self.assertIsNone(_REPLICATION_CODE_RE.search("iters = len(values)"))
+        self.assertIsNotNone(_REPLICATION_CODE_RE.search("reps = 200"))
+        self.assertIsNotNone(_REPLICATION_CODE_RE.search("n_iterations = 1000"))
+
+    def test_notebook_title_and_progress_output_are_skipped(self) -> None:
+        from roundweft.round_history import _is_notebook_non_code_line
+
+        self.assertTrue(
+            _is_notebook_non_code_line(
+                '"#@title ImageNet logit-to-class-name dictionary"', "ipynb"
+            )
+        )
+        self.assertTrue(
+            _is_notebook_non_code_line(
+                '"100%|##########| 10/10 [06:56<00:00, 4.17s/it]"', "ipynb"
+            )
+        )
+        self.assertFalse(_is_notebook_non_code_line('"model.fit(X, y)"', "ipynb"))
+        # Only notebook-like sources get this filter.
+        self.assertFalse(_is_notebook_non_code_line("#@title header", "py"))
+
+    def test_empty_baseline_methods_do_not_make_removal_a_rollback(self) -> None:
+        history = self._history_from_views(
+            "empty-baseline",
+            {
+                "01": {
+                    "results/coefficients.csv": "term,coefficient\ntreatment,0.15\n",
+                    "notes/research-log.md": "# Log\n\nRound 01.\n",
+                },
+                "02": {
+                    "analysis/analysis.do": "logit y x1 x2\n",
+                    "results/coefficients.csv": "term,coefficient\ntreatment,0.15\n",
+                    "notes/research-log.md": "# Log\n\nRound 01.\n\nRound 02.\n",
+                },
+                "03": {
+                    "results/coefficients.csv": "term,coefficient\ntreatment,0.15\n",
+                    "notes/research-log.md": "# Log\n\nRound 01.\n\nRound 02.\n\nRound 03.\n",
+                },
+            },
+        )
+        round_two = round_by_id(history, "02")
+        self.assertTrue(round_two["methods_changed"])
+        round_three = round_by_id(history, "03")
+        self.assertTrue(round_three["methods_changed"])
+        self.assertEqual(round_three["methods_after"], [])
+        self.assertFalse(round_three["rollback_candidate"])
+        self.assertEqual(round_three["rollback_basis"], [])
+        self.assertEqual(round_three["rollback_targets"], [])
+
+    def test_numeric_identifier_column_is_used_as_row_key(self) -> None:
+        history = self._history_from_views(
+            "numeric-id",
+            {
+                "01": {
+                    "results/scores.csv": (
+                        "seqid,score\n1,0.10\n2,0.20\n3,0.30\n"
+                    )
+                },
+                "02": {
+                    "results/scores.csv": (
+                        "seqid,score\n3,0.30\n1,0.10\n2,0.25\n"
+                    )
+                },
+            },
+        )
+        round_two = round_by_id(history, "02")
+        self.assertTrue(round_two["numeric_changed"])
+        self.assertEqual(len(round_two["table_changes"]), 1)
+        change = round_two["table_changes"][0]
+        self.assertEqual(change["row_key"], "seqid=2")
+        self.assertEqual(change["field"], "score")
+        self.assertEqual((change["before"], change["after"]), (0.20, 0.25))
+        self.assertEqual(change["matching"], "key")
+        self.assertEqual(change["key_columns"], ["seqid"])
+        self.assertEqual(change["locator"], "row=4")
+        self.assertEqual(change["before_locator"], "row=3")
+
+    def test_sample_dimension_in_composite_key_keeps_result_change_label(self) -> None:
+        history = self._history_from_views(
+            "composite-sample-dimension",
+            {
+                "01": {
+                    "results/table.csv": (
+                        "n_obs,t_eval,score\n500,1,0.10\n500,2,0.20\n"
+                    )
+                },
+                "02": {
+                    "results/table.csv": (
+                        "n_obs,t_eval,score\n500,1,0.15\n500,2,0.20\n"
+                    )
+                },
+            },
+        )
+        round_two = round_by_id(history, "02")
+        self.assertTrue(round_two["result_changed"])
+        self.assertFalse(round_two["sample_changed"])
+        self.assertEqual(round_two["event_type"], "result_change")
+        change = round_two["table_changes"][0]
+        self.assertEqual(change["field"], "score")
+        self.assertEqual(change["key_columns"], ["n_obs", "t_eval"])
+        self.assertEqual(change["row_key"], "n_obs=500; t_eval=1")
+
+        long_history = self._history_from_views(
+            "long-sample-row",
+            {
+                "01": {
+                    "results/summary.csv": "statistic,value\nn_obs,12480\nscore,0.30\n"
+                },
+                "02": {
+                    "results/summary.csv": "statistic,value\nn_obs,10240\nscore,0.30\n"
+                },
+            },
+        )
+        long_round = round_by_id(long_history, "02")
+        self.assertTrue(long_round["sample_changed"])
+        self.assertFalse(long_round["result_changed"])
+        self.assertEqual(long_round["event_type"], "sample_change")
+        self.assertEqual(long_round["table_changes"][0]["row_key"], "statistic=n_obs")
+
+    def test_truncated_wide_composite_keys_remain_distinct(self) -> None:
+        from roundweft.round_history import _format_row_key
+
+        header = [
+            "dgp_type",
+            "assignment_method",
+            "control_group",
+            "nuisance",
+            "n_obs",
+            "sensitivity_input",
+            "r2_alpha_source",
+            "g",
+            "t_pre",
+            "t_eval",
+            "mcfadden_mean",
+        ]
+        key_columns = list(range(len(header) - 1))
+        first = [
+            "1", "simultaneous", "never_treated", "linear", "500",
+            "a_very_long_sensitivity_input_label_that_forces_truncation",
+            "0.8", "1", "0.5", "0.5", "0.1",
+        ]
+        second = list(first)
+        second[9] = "0.52"
+        first_key = _format_row_key(header, key_columns, first)
+        second_key = _format_row_key(header, key_columns, second)
+        self.assertNotEqual(first_key, second_key)
+        self.assertLessEqual(len(first_key), 120)
+        self.assertTrue(first_key.endswith("]"))
+        self.assertTrue(first_key.startswith("dgp_type=1; assignment_method=simultaneous"))
+        # Short keys keep their readable, hash-free form.
+        self.assertEqual(
+            _format_row_key(["term", "coefficient"], [0], ["treatment"]),
+            "term=treatment",
+        )
 
 
 if __name__ == "__main__":
