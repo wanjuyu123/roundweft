@@ -1,0 +1,212 @@
+{
+  "schema_version": "roundweft-heldout-taxonomy/1",
+  "taxonomy_version": "1.0",
+  "description": "Event taxonomy for the held-out v0.0.16 research-event corpus. Target keys listed per type are the canonical identity facets used for matching; extra prediction facets are ignored.",
+  "types": {
+    "numeric_added": {
+      "description": "A numeric result field is absent in the previous snapshot and present with a numeric value in the current snapshot.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "numeric_modified": {
+      "description": "An existing numeric result field changes to a different numeric value that it has not held in an earlier round.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "numeric_became_empty": {
+      "description": "An existing numeric result field is cleared to an empty marker (null or empty string) in the current snapshot.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "numeric_from_empty": {
+      "description": "A result field that was empty (null or empty string) in the previous snapshot becomes numeric.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "row_deleted": {
+      "description": "A row is removed from a tabular dataset; row_key is the stable identifier value of the removed row.",
+      "target": [
+        "path",
+        "row_key"
+      ],
+      "counts_as": "event"
+    },
+    "column_deleted": {
+      "description": "A column is removed from a tabular dataset.",
+      "target": [
+        "path",
+        "column"
+      ],
+      "counts_as": "event"
+    },
+    "file_deleted": {
+      "description": "A file present in the previous snapshot is absent in the current snapshot.",
+      "target": [
+        "path"
+      ],
+      "counts_as": "event"
+    },
+    "historical_result_restored": {
+      "description": "A numeric result field returns to a numeric value that the same field held in an earlier round; this suppresses numeric_modified for the field.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "method_changed": {
+      "description": "An analysis method or protocol/spec lever changes. field is the edited code identifier or protocol parameter key.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "model_definition_changed": {
+      "description": "A named model keeps its estimator class while its definition or hyperparameters change; model is the estimator class name.",
+      "target": [
+        "path",
+        "model"
+      ],
+      "counts_as": "event"
+    },
+    "model_call_changed": {
+      "description": "The model used by a fit or predict call changes; call is fit or predict and model is the estimator class now invoked.",
+      "target": [
+        "path",
+        "call",
+        "model"
+      ],
+      "counts_as": "event"
+    },
+    "model_replaced": {
+      "description": "The primary model role is replaced by a different estimator class; model is the new estimator class.",
+      "target": [
+        "path",
+        "model"
+      ],
+      "counts_as": "event"
+    },
+    "cross_file_related": {
+      "description": "The same metric changes by the same before/after values in at least two files in the same round. This event is additive to the base numeric events.",
+      "target": [
+        "metric",
+        "paths"
+      ],
+      "counts_as": "event"
+    },
+    "result_superseded": {
+      "description": "A previously reported result is explicitly marked superseded; target is the location of the superseded result.",
+      "target": [
+        "path",
+        "field"
+      ],
+      "counts_as": "event"
+    },
+    "rollback_candidate": {
+      "description": "An analysis code or config file is restored byte-for-byte to an earlier round's version.",
+      "target": [
+        "path"
+      ],
+      "counts_as": "event"
+    },
+    "protocol_restored": {
+      "description": "A protocol/spec file under protocol/ is restored byte-for-byte to an earlier round's version.",
+      "target": [
+        "path"
+      ],
+      "counts_as": "event"
+    },
+    "conclusion_changed": {
+      "description": "A recorded claim changes status or substantive statement; claim is the claim identifier.",
+      "target": [
+        "path",
+        "claim"
+      ],
+      "counts_as": "event"
+    },
+    "question_persistent": {
+      "description": "An open question remains open across consecutive rounds and receives a new unresolved note at the labeled round; target is the question identifier.",
+      "target": [
+        "question"
+      ],
+      "counts_as": "event"
+    },
+    "no_change": {
+      "description": "Auxiliary round-level assertion that a round contains no research event. Not used in this corpus's expected labels and excluded from event precision/recall.",
+      "target": [],
+      "counts_as": "auxiliary"
+    },
+    "indeterminate": {
+      "description": "Abstention: the predictor cannot judge. Excluded from event precision/recall and reported as the indeterminate ratio.",
+      "target": [],
+      "counts_as": "abstention"
+    }
+  },
+  "abstention_aliases": [
+    "unknown"
+  ],
+  "abstention_statuses": [
+    "indeterminate",
+    "unknown",
+    "abstain",
+    "abstention"
+  ],
+  "auxiliary_types": [
+    "no_change"
+  ],
+  "type_families": {
+    "numeric_result": [
+      "numeric_added",
+      "numeric_modified",
+      "numeric_became_empty",
+      "numeric_from_empty",
+      "historical_result_restored"
+    ],
+    "data_deletion": [
+      "row_deleted",
+      "column_deleted",
+      "file_deleted"
+    ],
+    "model_change": [
+      "model_definition_changed",
+      "model_call_changed",
+      "model_replaced"
+    ],
+    "specification_change": [
+      "method_changed",
+      "protocol_restored",
+      "rollback_candidate"
+    ],
+    "result_status": [
+      "result_superseded",
+      "historical_result_restored",
+      "conclusion_changed"
+    ],
+    "narrative_status": [
+      "conclusion_changed",
+      "question_persistent"
+    ],
+    "cross_file": [
+      "cross_file_related"
+    ]
+  },
+  "control_kinds": [
+    "format_only",
+    "docs_only",
+    "no_change",
+    "seed_or_rerun_only"
+  ]
+}

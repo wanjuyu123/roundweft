@@ -36,7 +36,11 @@ The report is written to `<project>/.roundweft/basic/report.html` (or under
 | Current working state | On a Git project, staged/unstaged/non-ignored-untracked visible changes from `HEAD` to the working tree. This is not added as a round. |
 | Since last run | A continuous local baseline, updated after each successful run; reports files, code, and table/numeric changes since the previous Basic run for Git **and non-Git** projects. |
 | Repetition candidates | Rounds with no file changes, documentation-only changes, no research artifacts, exact duplicate changed content, or repeated changed-file sets. Candidates with explanations, not a stagnation verdict. |
-| Research history | The same deterministic research-history section as the Semantic report: recent-round cards, full timeline, method/specification changes, key numeric before/after values (including long-format `statistic,value` tables and XLSX/DTA tables), new result tables, natural-language note excerpts, retraction/conclusion candidates, rollback targets across earlier rounds, repeated attempts, superseded results, question persistence, and evidence-consistency scope. No audit model, claims, or verification labels are invented in Basic. |
+| Research history | The same deterministic research-history section as the Semantic report: recent-round cards, full timeline, method/specification changes, key numeric before/after values (including long-format `statistic,value` tables and XLSX/DTA tables), new result tables, natural-language note excerpts, retraction/conclusion candidates, rollback targets across earlier rounds, repeated attempts, superseded results, question persistence, result lifecycle, cross-file related results, file restoration candidates, Python model events, and evidence-consistency scope. No audit model, claims, or verification labels are invented in Basic. |
+| Result lifecycle | Per-round candidate events for numeric added, modified, removed (a value became empty or missing), numeric from empty, row/column/file added or deleted, historical result restoration and indeterminate transitions. Availability problems (`material_unavailable`, `parse_error`) are kept apart from real deletions; a changed header records column additions/deletions (if any) and skips row comparison; structural events carry numeric summaries while matched-cell events are per cell. |
+| Cross-file related results | Same-round result-table changes with the same field and the same before/after values within `1e-9` in at least two paths, shown as candidates. All sources are retained, `table_changes` is not merged, and long-format `value` matches across different row keys are flagged. Capped at 20 groups and 24 sources per group. |
+| File restoration candidates | Code/config and protocol files whose bytes match an earlier non-adjacent round and differ from the previous round (`code`/`protocol`); documentation restoration is not counted. Restoration does not suppress method or model events. Capped at 20 files per round. |
+| Python models and calls | Python AST static analysis of model definitions, replacements, fit/predict-family calls, model/call additions and removals, with per-round defined/called models, unresolved constructs and uncertainties. `execution.confirmed` is always false; `.py` only; capped at 20 files and 24 events per round. |
 | Scope and limits | Round-inference method/confidence and explicit limitations for anything that could not be compared. |
 
 The report marks the semantic layer as not included. Basic uses no audit effect
@@ -50,6 +54,9 @@ renderer: old observation records and the public offline demo without round view
 keep their previous markup. Unrecognized text is reported as a candidate (for
 example "结论变化候选（需核对原文）") rather than being asserted as unchanged;
 only identical selected views are described as unchanged within that scope.
+v0.0.16 adds result lifecycle, cross-file related results, file restoration
+candidates and the models/calls view to this shared section; the
+[research-history demo](demo/history.html) shows the 11-round v0.0.16 output.
 
 The report opens with a short reading note about confirmed numeric changes and
 the most recent rounds. Record metadata and statistical definitions are available
@@ -67,7 +74,7 @@ and since-last-run views. The real public regression numbers are reported below.
 
 ## Modes and the shared observation layer
 
-v0.0.15 implements the deterministic observation layer and the optional semantic layer:
+v0.0.16 implements the deterministic observation layer and the optional semantic layer:
 
 | Capability | Basic (`monitor --basic`) | Semantic (`monitor --agent/--runner`) |
 |---|:---:|:---:|
@@ -75,6 +82,7 @@ v0.0.15 implements the deterministic observation layer and the optional semantic
 | Result-table numeric change with row matching | ✓ | ✓ (via Basic facts / L3) |
 | Explicit labelled statement comparison | ✓ | ✓ (same-snapshot Basic facts) |
 | Continuous local baseline / working state | ✓ | snapshot audit baseline |
+| Result lifecycle, related results, restoration and model candidates | ✓ | ✓ (same deterministic extractor) |
 | Offline visual report | ✓ | ✓ |
 | Agent claim/effect judgments | — | ✓ (model-dependent) |
 | External model required | no | one |
@@ -86,6 +94,11 @@ manifest paths, and passes it in the auditor handoff. The semantic report
 separates directly checkable facts, rule-identified explicit statement findings,
 and agent interpretations, and retains conflicts without adjudicating them.
 Claim and effect judgments come from the external auditor.
+
+Both modes render the research-history section through
+`roundweft/round_history_report.py`; `roundweft.round_history.render_round_history_html`
+remains a compatibility export. Extraction is split across `round_history.py`,
+`result_lifecycle.py`, `result_linking.py`, `model_tracking.py` and `python_static.py`.
 
 ### Observation record v0.2
 
@@ -120,6 +133,11 @@ SHA-256 and table dimensions; for a non-Git fallback, it lists the current sourc
 files. Git rounds with no visible changed paths can produce empty `files`/`tables`;
 they are identified in `summary.inventory_only_round_ids` and the report's
 limitations.
+
+The research-history output is written separately to `runs/<id>/round-history.json`;
+the v0.0.16 lifecycle, related-result, restoration and model fields are documented
+under [Research history](monitor.md#research-history-homepage). The observation
+record version remains `0.2`.
 
 Each table entry names its `path`, `change`, `format`, `rows_before`,
 `rows_after`, `columns_before`, `columns_after`, `changed_rows`,
@@ -192,6 +210,67 @@ inference, Basic infers a design-column key
 changed rows for round 09. The inferred key is shown in the report and stored in
 the record so readers can inspect the alignment assumption; `--table-key` can
 override it.
+
+## Result lifecycle, related results, restoration and Python models
+
+v0.0.16 adds four deterministic outputs to the research-history section. They are
+shared with Semantic mode and rendered by `round_history_report.py`; full field
+definitions, caps and caveats are under
+[Research history](monitor.md#research-history-homepage) and
+[Result lifecycle](monitor.md#result-lifecycle).
+
+- **Result lifecycle** (`rounds[*].result_lifecycle`, top-level `result_lifecycle`):
+  `numeric_added`, `numeric_modified`, `numeric_removed`, `numeric_from_empty`,
+  `row_added`, `row_deleted`, `column_added`, `column_deleted`, `file_added`,
+  `file_deleted`, `historical_result_restored` and `indeterminate`.
+  `numeric_removed` covers a number becoming empty or a missing-value token
+  (`NA`, `NaN`, `null`, `.`, ...), recorded as missing data rather than a deleted
+  result; a number becoming non-numeric text is `indeterminate`. Missing
+  historical views, unreadable files, oversized tables and read-budget limits are
+  `material_unavailable`; malformed content is `parse_error`; only an absent row,
+  column or file in an available parsed view is a deletion. A changed header
+  (including a column reorder) records column additions/deletions, if any, and
+  does no row-by-row comparison; a pure reorder produces no column events.
+  Matched-cell numeric events are per cell; row,
+  column and file events carry numeric summaries and are not per-cell events.
+  `historical_result_restored` is a candidate based on a value matching an
+  earlier non-adjacent round within `1e-9`. Caps: 120 events per round, 240
+  top-level events, 6 value samples per event and 24 notes per round.
+- **Cross-file related results** (top-level `related_results`, per-round
+  `related_result_groups`): same-round and same-previous-round changes sharing a
+  field and the same before/after values within `1e-9`, spanning at least two
+  distinct paths. Every source is retained (up to 24 per group); groups are
+  capped at 20 and are candidates only, because equal values may come from
+  independent experiments. `table_changes` is never merged or reduced. Groups
+  whose field is `value`/`values` with differing row keys are flagged
+  `long_format`.
+- **File restoration candidates** (`rounds[*].restored_files`, top-level
+  `restored_files`): files whose bytes match an earlier non-adjacent round and
+  differ from the previous round. Code/config files are labelled `code`;
+  protocol-style paths are labelled `protocol`; documentation and other
+  restorations are not counted. Capped at 20 files per round. Restoration does
+  not suppress method or model events.
+- **Python models and calls** (per-round `model_analysis` and `model_changes`,
+  top-level `model_tracking`): AST static analysis of `.py` source reports
+  `model_definition_changed`, `model_replaced`, `model_call_changed`,
+  `model_added`, `model_removed`, `model_call_added` and `model_call_removed`,
+  plus per-round defined/called models, training/prediction calls,
+  reassignments, unresolved constructs and uncertainties. Seed-only constructor
+  changes do not count as definition changes; call-class changes caused by a
+  replacement are merged into the replacement event. Nothing is imported or
+  executed, `execution.confirmed` is always false, and only `.py` is analyzed
+  (no cross-file, R or dynamic analysis). Caps: 20 files per round (changed
+  paths first), 24 events per round, 120 top-level events and 40 entities per
+  list.
+
+Research-history table comparison uses a different row-key rule from the
+observation layer above: the shortest non-empty prefix of non-numeric columns
+unique on both sides, otherwise row order only when header and row count match
+(marked `candidate_row_order`), otherwise content-multiset row additions and
+deletions without numeric comparison. JSON result objects, Markdown report
+tables, structured claim/question files and protocol parameter files are not
+parsed by the v0.0.16 core extractor; the frozen held-out evaluation measured
+that scope gap ([`heldout-v016.md`](heldout-v016.md)).
 
 ## Public regression case: round 09 of `sensitivity-for-did`
 
@@ -278,12 +357,17 @@ Output layout:
     runs/0001/
       report.html
       observations.json
+      round-history.json        deterministic research-history brief
       run.json                  run metadata (model_calls: 0), workspace summary
     runs/0002/ ...
 ```
 
-The report's sections are: summary; historical numeric change; round timeline;
-current working state; since last run; repetition candidates; method and limits.
+The report opens with the research-history section (recent rounds, timeline,
+result lifecycle, cross-file related results, file restoration candidates, models
+and calls, key result changes, earlier-round comparison, question/conclusion
+evolution, evidence consistency and reading boundaries). The mechanical sections
+that follow are: summary; historical numeric change; round timeline; current
+working state; since last run; repetition candidates; method and limits.
 On a non-Git project the working-state section explains that Git is unavailable
 and points to the local baseline. On the first Git run, working state can already
 show uncommitted changes; on the first run of any project, the local baseline is
@@ -338,7 +422,10 @@ low-confidence confirmation run writes nothing and does not update the baseline.
   XLSX/XLSM (first worksheet, cached formula values) and Stata DTA 117/118, with
   headers that must match exactly. Parquet, SAS, SPSS, R data, legacy `.xls`, ODS,
   PDFs and other binary formats are reported as changed but not parsed
-  cell-by-cell. Numeric
+  cell-by-cell. Research-history table comparison reads the same table formats
+  and plain-text notes; JSON result objects, Markdown/LaTeX report tables,
+  structured claim/question files and protocol parameter files are not parsed by
+  core. Numeric
   equivalence does not prove semantic equivalence, and Basic is not a statistical
   replication test. Rule output prompts inspection; it is not a truth or quality
   judgment.
@@ -347,6 +434,17 @@ low-confidence confirmation run writes nothing and does not update the baseline.
   multiset differs, it is reported `unmatched` with warnings, and numeric change
   is not claimed. Composite inference is heuristic and bounded; unusual tables
   should use `--table-key`.
+- **Lifecycle and model boundaries.** Research-history lifecycle compares
+  adjacent available views with the research-history key rule described above,
+  not the observation layer's declared/inferred/multiset matching.
+  `material_unavailable` and `parse_error` are not deletions; a changed header
+  records column additions/deletions (if any); row, column and file numeric
+  summaries are not per-cell events. `historical_result_restored`, related groups
+  and restoration candidates are candidates. Restoration compares bytes only and
+  does not suppress method or model events. Python model analysis is static
+  (`.py` only; no imports, execution, cross-file resolution, R or dynamic
+  analysis; `execution.confirmed` is always false), and its caps and truncation
+  are recorded in the report and `round-history.json`.
 - **History and baselines.** Non-Git history begins at the first local baseline;
   Basic cannot reconstruct rounds or numeric changes that predate it, and a single
   baseline is retained (not a full local version history). Git working state

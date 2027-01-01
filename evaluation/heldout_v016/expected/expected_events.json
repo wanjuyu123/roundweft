@@ -1,0 +1,1445 @@
+{
+  "schema_version": "roundweft-heldout-expected/1",
+  "corpus_version": "heldout-v016-r1",
+  "taxonomy_version": "1.0",
+  "frozen": "2027-01-01",
+  "description": "Event-level expected labels. Baseline and control rounds carry expected_events=[].",
+  "projects": [
+    {
+      "project": "econ_labor_reform",
+      "domain": "economics",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "control",
+          "control_kind": "format_only",
+          "expected_events": []
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "econ_labor_reform-r03-e01",
+              "project": "econ_labor_reform",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/estimate.py",
+                "field": "alpha"
+              },
+              "evidence": "alpha is reassigned 0.05 -> 0.10; z_crit = norm.ppf(1 - alpha / 2) and therefore ci_width follow through an indirect reference.",
+              "tags": [
+                "indirect_reference",
+                "method_change"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r03-e02",
+              "project": "econ_labor_reform",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "ci_width"
+              },
+              "evidence": "ci_width changes 0.0706 -> 0.0592 because z_crit aliases the edited alpha.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "econ_labor_reform-r04-e01",
+              "project": "econ_labor_reform",
+              "round": 4,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/estimate.py",
+                "field": "controls"
+              },
+              "evidence": "controls is reassigned from ['min_wage_ratio'] to ['min_wage_ratio', 'population']; the regression formula consumes it indirectly.",
+              "tags": [
+                "indirect_reference",
+                "method_change"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r04-e02",
+              "project": "econ_labor_reform",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "att_estimate"
+              },
+              "evidence": "att_estimate changes 0.041 -> 0.052 after the control-set change.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r04-e03",
+              "project": "econ_labor_reform",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "p_value"
+              },
+              "evidence": "p_value changes 0.023 -> 0.006 after the control-set change.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r04-e04",
+              "project": "econ_labor_reform",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "ci_width"
+              },
+              "evidence": "ci_width changes 0.0592 -> 0.0625 after the control-set change.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r04-e05",
+              "project": "econ_labor_reform",
+              "round": 4,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "att_estimate",
+                "paths": [
+                  "report/tables.md",
+                  "results/main_results.json"
+                ]
+              },
+              "evidence": "att_estimate changes identically from 0.041 to 0.052 in results/main_results.json and report/tables.md.",
+              "tags": [
+                "cross_file_association"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "econ_labor_reform-r05-e01",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/region_panel.csv",
+                "row_key": "panel_006"
+              },
+              "evidence": "The row with record_id panel_006 is present in round 4 and absent in round 5.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r05-e02",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/region_panel.csv",
+                "row_key": "panel_015"
+              },
+              "evidence": "The row with record_id panel_015 is present in round 4 and absent in round 5.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r05-e03",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "n_obs"
+              },
+              "evidence": "n_obs decreases 20 -> 18 after the two panel rows are removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r05-e04",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "att_estimate"
+              },
+              "evidence": "att_estimate is 0.052 in round 4 and null in round 5 while the audit is pending.",
+              "tags": [
+                "result_invalidation"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r05-e05",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "p_value"
+              },
+              "evidence": "p_value is 0.006 in round 4 and null in round 5 while the audit is pending.",
+              "tags": [
+                "result_invalidation"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r05-e06",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "numeric_became_empty",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "ci_width"
+              },
+              "evidence": "ci_width is 0.0625 in round 4 and null in round 5 while the audit is pending.",
+              "tags": [
+                "result_invalidation"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r05-e07",
+              "project": "econ_labor_reform",
+              "round": 5,
+              "type": "file_deleted",
+              "target": {
+                "path": "report/tables.md"
+              },
+              "evidence": "report/tables.md exists in round 4 and is absent in round 5.",
+              "tags": [
+                "file_deletion"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "econ_labor_reform-r06-e01",
+              "project": "econ_labor_reform",
+              "round": 6,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "att_estimate"
+              },
+              "evidence": "att_estimate is null in round 5 and numeric (0.018) in round 6 after re-estimation.",
+              "tags": [
+                "result_restore"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r06-e02",
+              "project": "econ_labor_reform",
+              "round": 6,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "p_value"
+              },
+              "evidence": "p_value is null in round 5 and numeric (0.413) in round 6 after re-estimation.",
+              "tags": [
+                "result_restore"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r06-e03",
+              "project": "econ_labor_reform",
+              "round": 6,
+              "type": "numeric_from_empty",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "ci_width"
+              },
+              "evidence": "ci_width is null in round 5 and numeric (0.0724) in round 6 after re-estimation.",
+              "tags": [
+                "result_restore"
+              ]
+            },
+            {
+              "event_id": "econ_labor_reform-r06-e04",
+              "project": "econ_labor_reform",
+              "round": 6,
+              "type": "question_persistent",
+              "target": {
+                "question": "econ_q1"
+              },
+              "evidence": "econ_q1 is open in rounds 5 and 6 and receives a new unresolved note in round 6.",
+              "tags": [
+                "question_persistence"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "econ_labor_reform-r07-e01",
+              "project": "econ_labor_reform",
+              "round": 7,
+              "type": "conclusion_changed",
+              "target": {
+                "path": "report/claims.json",
+                "claim": "econ_c1"
+              },
+              "evidence": "econ_c1 changes status supported -> retracted and its statement is rewritten after the post-audit estimate is not distinguishable from zero.",
+              "tags": [
+                "conclusion_retraction"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "ml_credit_risk",
+      "domain": "machine_learning",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "ml_credit_risk-r02-e01",
+              "project": "ml_credit_risk",
+              "round": 2,
+              "type": "model_definition_changed",
+              "target": {
+                "path": "src/train_model.py",
+                "model": "HistGradientBoostingClassifier"
+              },
+              "evidence": "HistGradientBoostingClassifier stays the primary estimator class while max_depth changes 3 -> 5 and learning_rate 0.06 -> 0.04.",
+              "tags": [
+                "model_definition"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r02-e02",
+              "project": "ml_credit_risk",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "roc_auc"
+              },
+              "evidence": "roc_auc changes 0.81 -> 0.84 after the model definition change.",
+              "tags": [
+                "model_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r02-e03",
+              "project": "ml_credit_risk",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "pr_auc"
+              },
+              "evidence": "pr_auc changes 0.63 -> 0.68 after the model definition change.",
+              "tags": [
+                "model_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r02-e04",
+              "project": "ml_credit_risk",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "brier"
+              },
+              "evidence": "brier changes 0.182 -> 0.166 after the model definition change.",
+              "tags": [
+                "model_change",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "ml_credit_risk-r03-e01",
+              "project": "ml_credit_risk",
+              "round": 3,
+              "type": "model_replaced",
+              "target": {
+                "path": "src/train_model.py",
+                "model": "SVC"
+              },
+              "evidence": "primary is reassigned from HistGradientBoostingClassifier to SVC; the alias model = primary makes SVC the effective estimator.",
+              "tags": [
+                "alias",
+                "reassignment",
+                "indirect_reference",
+                "model_replacement"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r03-e02",
+              "project": "ml_credit_risk",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "roc_auc"
+              },
+              "evidence": "roc_auc changes 0.84 -> 0.79 after SVC replaces the primary estimator.",
+              "tags": [
+                "model_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r03-e03",
+              "project": "ml_credit_risk",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "pr_auc"
+              },
+              "evidence": "pr_auc changes 0.68 -> 0.60 after SVC replaces the primary estimator.",
+              "tags": [
+                "model_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r03-e04",
+              "project": "ml_credit_risk",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "brier"
+              },
+              "evidence": "brier changes 0.166 -> 0.195 after SVC replaces the primary estimator.",
+              "tags": [
+                "model_change",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "ml_credit_risk-r04-e01",
+              "project": "ml_credit_risk",
+              "round": 4,
+              "type": "rollback_candidate",
+              "target": {
+                "path": "src/train_model.py"
+              },
+              "evidence": "src/train_model.py is byte-identical to its round-2 version, i.e. the full file is restored after round 3.",
+              "tags": [
+                "rollback",
+                "file_restore"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r04-e02",
+              "project": "ml_credit_risk",
+              "round": 4,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "roc_auc"
+              },
+              "evidence": "roc_auc returns to 0.84, its round-2 value, after being 0.79 in round 3.",
+              "tags": [
+                "historical_restore",
+                "result_restore"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r04-e03",
+              "project": "ml_credit_risk",
+              "round": 4,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "pr_auc"
+              },
+              "evidence": "pr_auc returns to 0.68, its round-2 value, after being 0.60 in round 3.",
+              "tags": [
+                "historical_restore",
+                "result_restore"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r04-e04",
+              "project": "ml_credit_risk",
+              "round": 4,
+              "type": "historical_result_restored",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "brier"
+              },
+              "evidence": "brier returns to 0.166, its round-2 value, after being 0.195 in round 3.",
+              "tags": [
+                "historical_restore",
+                "result_restore"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "ml_credit_risk-r05-e01",
+              "project": "ml_credit_risk",
+              "round": 5,
+              "type": "model_call_changed",
+              "target": {
+                "path": "src/train_model.py",
+                "call": "predict",
+                "model": "LogisticRegression"
+              },
+              "evidence": "fit still targets model (the promoted HistGradientBoostingClassifier) while predict_proba now invokes baseline, a LogisticRegression.",
+              "tags": [
+                "train_predict_relation",
+                "model_call"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r05-e02",
+              "project": "ml_credit_risk",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "roc_auc"
+              },
+              "evidence": "roc_auc changes 0.84 -> 0.76 after predictions switch to the baseline model.",
+              "tags": [
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r05-e03",
+              "project": "ml_credit_risk",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "pr_auc"
+              },
+              "evidence": "pr_auc changes 0.68 -> 0.57 after predictions switch to the baseline model.",
+              "tags": [
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r05-e04",
+              "project": "ml_credit_risk",
+              "round": 5,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "brier"
+              },
+              "evidence": "brier changes 0.166 -> 0.203 after predictions switch to the baseline model.",
+              "tags": [
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r05-e05",
+              "project": "ml_credit_risk",
+              "round": 5,
+              "type": "file_deleted",
+              "target": {
+                "path": "results/legacy_scores.json"
+              },
+              "evidence": "results/legacy_scores.json exists in round 4 and is absent in round 5.",
+              "tags": [
+                "file_deletion"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "control",
+          "control_kind": "seed_or_rerun_only",
+          "expected_events": []
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "ml_credit_risk-r07-e01",
+              "project": "ml_credit_risk",
+              "round": 7,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/credit_applications.csv",
+                "row_key": "APP-003"
+              },
+              "evidence": "The row with application_id APP-003 is present in round 6 and absent in round 7.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r07-e02",
+              "project": "ml_credit_risk",
+              "round": 7,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/credit_applications.csv",
+                "row_key": "APP-010"
+              },
+              "evidence": "The row with application_id APP-010 is present in round 6 and absent in round 7.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r07-e03",
+              "project": "ml_credit_risk",
+              "round": 7,
+              "type": "column_deleted",
+              "target": {
+                "path": "data/credit_applications.csv",
+                "column": "credit_utilization"
+              },
+              "evidence": "The credit_utilization column is present in round 6 and absent in round 7.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r07-e04",
+              "project": "ml_credit_risk",
+              "round": 7,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "roc_auc"
+              },
+              "evidence": "roc_auc changes 0.76 -> 0.73 after the row and column deletions.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r07-e05",
+              "project": "ml_credit_risk",
+              "round": 7,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "pr_auc"
+              },
+              "evidence": "pr_auc changes 0.57 -> 0.54 after the row and column deletions.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r07-e06",
+              "project": "ml_credit_risk",
+              "round": 7,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "brier"
+              },
+              "evidence": "brier changes 0.203 -> 0.215 after the row and column deletions.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 8,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "ml_credit_risk-r08-e01",
+              "project": "ml_credit_risk",
+              "round": 8,
+              "type": "model_call_changed",
+              "target": {
+                "path": "src/train_model.py",
+                "call": "predict",
+                "model": "HistGradientBoostingClassifier"
+              },
+              "evidence": "predict_proba switches back from baseline to model, the promoted HistGradientBoostingClassifier; fit and predict now target the same model.",
+              "tags": [
+                "train_predict_relation",
+                "model_call"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r08-e02",
+              "project": "ml_credit_risk",
+              "round": 8,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "roc_auc"
+              },
+              "evidence": "roc_auc changes 0.73 -> 0.82 after predictions switch back to the promoted model.",
+              "tags": [
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r08-e03",
+              "project": "ml_credit_risk",
+              "round": 8,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "pr_auc"
+              },
+              "evidence": "pr_auc changes 0.54 -> 0.65 after predictions switch back to the promoted model.",
+              "tags": [
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r08-e04",
+              "project": "ml_credit_risk",
+              "round": 8,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "brier"
+              },
+              "evidence": "brier changes 0.215 -> 0.171 after predictions switch back to the promoted model.",
+              "tags": [
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "ml_credit_risk-r08-e05",
+              "project": "ml_credit_risk",
+              "round": 8,
+              "type": "numeric_added",
+              "target": {
+                "path": "results/metrics.json",
+                "field": "log_loss"
+              },
+              "evidence": "log_loss is absent in round 7 and appears with numeric value 0.412 in round 8 when the metric is added to results/metrics.json.",
+              "tags": [
+                "result_added"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "bio_pathway_response",
+      "domain": "bioinformatics",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "control",
+          "control_kind": "docs_only",
+          "expected_events": []
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "bio_pathway_response-r03-e01",
+              "project": "bio_pathway_response",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/de_analysis.R",
+                "field": "use_trend"
+              },
+              "evidence": "use_trend is reassigned TRUE -> FALSE, changing the trend option passed to eBayes.",
+              "tags": [
+                "method_change"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r03-e02",
+              "project": "bio_pathway_response",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/de_results.json",
+                "field": "n_de_genes"
+              },
+              "evidence": "n_de_genes changes 5 -> 4 after the empirical-Bayes trend option changes.",
+              "tags": [
+                "method_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r03-e03",
+              "project": "bio_pathway_response",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/de_results.json",
+                "field": "n_upregulated"
+              },
+              "evidence": "n_upregulated changes 3 -> 2 after the empirical-Bayes trend option changes.",
+              "tags": [
+                "method_change",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "bio_pathway_response-r04-e01",
+              "project": "bio_pathway_response",
+              "round": 4,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/expression_counts.csv",
+                "row_key": "GENE_003"
+              },
+              "evidence": "The row with gene_id GENE_003 is present in round 3 and absent in round 4.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r04-e02",
+              "project": "bio_pathway_response",
+              "round": 4,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/expression_counts.csv",
+                "row_key": "GENE_011"
+              },
+              "evidence": "The row with gene_id GENE_011 is present in round 3 and absent in round 4.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r04-e03",
+              "project": "bio_pathway_response",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/de_results.json",
+                "field": "n_genes_tested"
+              },
+              "evidence": "n_genes_tested decreases 12 -> 10 after the two gene rows are removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "bio_pathway_response-r05-e01",
+              "project": "bio_pathway_response",
+              "round": 5,
+              "type": "method_changed",
+              "target": {
+                "path": "protocol/analysis_plan.md",
+                "field": "fdr_threshold"
+              },
+              "evidence": "The locked protocol parameter fdr_threshold changes 0.05 -> 0.10; no code or result file follows in this round.",
+              "tags": [
+                "protocol_spec_change",
+                "method_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "bio_pathway_response-r06-e01",
+              "project": "bio_pathway_response",
+              "round": 6,
+              "type": "protocol_restored",
+              "target": {
+                "path": "protocol/analysis_plan.md"
+              },
+              "evidence": "protocol/analysis_plan.md is byte-identical to its round-4 version (fdr_threshold back to 0.05).",
+              "tags": [
+                "protocol_restore",
+                "method_restore"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 7,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "bio_pathway_response-r07-e01",
+              "project": "bio_pathway_response",
+              "round": 7,
+              "type": "column_deleted",
+              "target": {
+                "path": "data/expression_counts.csv",
+                "column": "S08"
+              },
+              "evidence": "The S08 sample column is present in round 6 and absent in round 7 of data/expression_counts.csv.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r07-e02",
+              "project": "bio_pathway_response",
+              "round": 7,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/sample_metadata.csv",
+                "row_key": "S08"
+              },
+              "evidence": "The row with sample_id S08 is present in round 6 and absent in round 7 of data/sample_metadata.csv.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r07-e03",
+              "project": "bio_pathway_response",
+              "round": 7,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/de_results.json",
+                "field": "n_samples"
+              },
+              "evidence": "n_samples decreases 8 -> 7 after sample S08 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r07-e04",
+              "project": "bio_pathway_response",
+              "round": 7,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/de_results.json",
+                "field": "n_de_genes"
+              },
+              "evidence": "n_de_genes changes 4 -> 3 after sample S08 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "bio_pathway_response-r07-e05",
+              "project": "bio_pathway_response",
+              "round": 7,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/de_results.json",
+                "field": "n_upregulated"
+              },
+              "evidence": "n_upregulated changes 2 -> 1 after sample S08 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "psych_sleep_memory",
+      "domain": "psychology",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "psych_sleep_memory-r02-e01",
+              "project": "psych_sleep_memory",
+              "round": 2,
+              "type": "row_deleted",
+              "target": {
+                "path": "data/participants.csv",
+                "row_key": "P07"
+              },
+              "evidence": "The row with participant_id P07 is present in round 1 and absent in round 2.",
+              "tags": [
+                "data_deletion"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r02-e02",
+              "project": "psych_sleep_memory",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "effect_estimate"
+              },
+              "evidence": "effect_estimate changes 0.62 -> 0.52 after participant P07 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r02-e03",
+              "project": "psych_sleep_memory",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "std_error"
+              },
+              "evidence": "std_error changes 0.21 -> 0.20 after participant P07 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r02-e04",
+              "project": "psych_sleep_memory",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "p_value"
+              },
+              "evidence": "p_value changes 0.006 -> 0.012 after participant P07 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r02-e05",
+              "project": "psych_sleep_memory",
+              "round": 2,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "n_participants"
+              },
+              "evidence": "n_participants decreases 12 -> 11 after participant P07 is removed.",
+              "tags": [
+                "data_deletion",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "role": "control",
+          "control_kind": "no_change",
+          "expected_events": []
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "psych_sleep_memory-r04-e01",
+              "project": "psych_sleep_memory",
+              "round": 4,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/analyze_memory.py",
+                "field": "formula"
+              },
+              "evidence": "formula changes by adding the sleep_hours covariate; the HC3-adjusted fit changes effect_estimate 0.52 -> 0.41, std_error 0.20 -> 0.22 and p_value 0.012 -> 0.068.",
+              "tags": [
+                "method_change"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r04-e02",
+              "project": "psych_sleep_memory",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "effect_estimate"
+              },
+              "evidence": "effect_estimate changes 0.52 -> 0.41 after sleep_hours is added to the model.",
+              "tags": [
+                "method_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r04-e03",
+              "project": "psych_sleep_memory",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "std_error"
+              },
+              "evidence": "std_error changes 0.20 -> 0.22 after sleep_hours is added to the model.",
+              "tags": [
+                "method_change",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "psych_sleep_memory-r04-e04",
+              "project": "psych_sleep_memory",
+              "round": 4,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/primary_results.json",
+                "field": "p_value"
+              },
+              "evidence": "p_value changes 0.012 -> 0.068 after sleep_hours is added to the model.",
+              "tags": [
+                "method_change",
+                "result_change"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "psych_sleep_memory-r05-e01",
+              "project": "psych_sleep_memory",
+              "round": 5,
+              "type": "question_persistent",
+              "target": {
+                "question": "psych_q1"
+              },
+              "evidence": "psych_q1 is open in rounds 4 and 5 and receives a new unresolved note in round 5.",
+              "tags": [
+                "question_persistence"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "psych_sleep_memory-r06-e01",
+              "project": "psych_sleep_memory",
+              "round": 6,
+              "type": "conclusion_changed",
+              "target": {
+                "path": "report/claims.json",
+                "claim": "psych_c1"
+              },
+              "evidence": "psych_c1 changes status supported -> retracted and its statement is rewritten after the adjusted estimate becomes non-significant.",
+              "tags": [
+                "conclusion_retraction"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "project": "soc_online_deliberation",
+      "domain": "social_science",
+      "rounds": [
+        {
+          "round": 1,
+          "role": "baseline",
+          "control_kind": null,
+          "expected_events": []
+        },
+        {
+          "round": 2,
+          "role": "control",
+          "control_kind": "docs_only",
+          "expected_events": []
+        },
+        {
+          "round": 3,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "soc_online_deliberation-r03-e01",
+              "project": "soc_online_deliberation",
+              "round": 3,
+              "type": "method_changed",
+              "target": {
+                "path": "analysis/experiment_analysis.py",
+                "field": "adjust_for_pre"
+              },
+              "evidence": "adjust_for_pre is reassigned False -> True; the formula is built from it and adds pre_trust as a covariate.",
+              "tags": [
+                "indirect_reference",
+                "method_change"
+              ]
+            },
+            {
+              "event_id": "soc_online_deliberation-r03-e02",
+              "project": "soc_online_deliberation",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "ate_trust"
+              },
+              "evidence": "ate_trust changes 0.18 -> 0.14 after pre_trust adjustment is enabled.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "soc_online_deliberation-r03-e03",
+              "project": "soc_online_deliberation",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "std_error"
+              },
+              "evidence": "std_error changes 0.07 -> 0.06 after pre_trust adjustment is enabled.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "soc_online_deliberation-r03-e04",
+              "project": "soc_online_deliberation",
+              "round": 3,
+              "type": "numeric_modified",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "p_value"
+              },
+              "evidence": "p_value changes 0.012 -> 0.021 after pre_trust adjustment is enabled.",
+              "tags": [
+                "indirect_reference",
+                "result_change"
+              ]
+            },
+            {
+              "event_id": "soc_online_deliberation-r03-e05",
+              "project": "soc_online_deliberation",
+              "round": 3,
+              "type": "cross_file_related",
+              "target": {
+                "metric": "ate_trust",
+                "paths": [
+                  "report/tables.md",
+                  "results/main_results.json"
+                ]
+              },
+              "evidence": "ate_trust changes identically from 0.18 to 0.14 in results/main_results.json and report/tables.md.",
+              "tags": [
+                "cross_file_association"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "soc_online_deliberation-r04-e01",
+              "project": "soc_online_deliberation",
+              "round": 4,
+              "type": "result_superseded",
+              "target": {
+                "path": "results/main_results.json",
+                "field": "ate_trust"
+              },
+              "evidence": "results/main_results.json marks ate_trust as superseded by results/robustness.json; the numeric value itself is unchanged.",
+              "tags": [
+                "superseded"
+              ]
+            },
+            {
+              "event_id": "soc_online_deliberation-r04-e02",
+              "project": "soc_online_deliberation",
+              "round": 4,
+              "type": "numeric_added",
+              "target": {
+                "path": "results/robustness.json",
+                "field": "leave_one_out_min"
+              },
+              "evidence": "leave_one_out_min is absent in round 3 and appears with numeric value 0.03 in round 4.",
+              "tags": [
+                "result_added"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 5,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "soc_online_deliberation-r05-e01",
+              "project": "soc_online_deliberation",
+              "round": 5,
+              "type": "question_persistent",
+              "target": {
+                "question": "soc_q1"
+              },
+              "evidence": "soc_q1 is open in rounds 4 and 5 and receives a new unresolved note in round 5.",
+              "tags": [
+                "question_persistence"
+              ]
+            }
+          ]
+        },
+        {
+          "round": 6,
+          "role": "substantive",
+          "control_kind": null,
+          "expected_events": [
+            {
+              "event_id": "soc_online_deliberation-r06-e01",
+              "project": "soc_online_deliberation",
+              "round": 6,
+              "type": "conclusion_changed",
+              "target": {
+                "path": "report/claims.json",
+                "claim": "soc_c1"
+              },
+              "evidence": "soc_c1 changes status supported -> retracted and its statement is rewritten after the leave-one-out sensitivity check.",
+              "tags": [
+                "conclusion_retraction"
+              ]
+            },
+            {
+              "event_id": "soc_online_deliberation-r06-e02",
+              "project": "soc_online_deliberation",
+              "round": 6,
+              "type": "file_deleted",
+              "target": {
+                "path": "results/robustness_draft.json"
+              },
+              "evidence": "results/robustness_draft.json exists in round 5 and is absent in round 6.",
+              "tags": [
+                "file_deletion"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

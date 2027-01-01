@@ -172,12 +172,35 @@ import io
 import math
 import os
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from .table_formats import BINARY_TABLE_FORMATS, parse_binary_table
 from .table_diff import _is_identifier_name
+from .result_lifecycle import (
+    EVENT_LABELS as LIFECYCLE_EVENT_LABELS,
+    LIFECYCLE_VERSION,
+    MAX_EVENTS_PER_ROUND as MAX_LIFECYCLE_EVENTS_PER_ROUND,
+    MAX_EVENTS_TOTAL as MAX_LIFECYCLE_EVENTS_TOTAL,
+    classify_problem as classify_lifecycle_problem,
+    column_events as lifecycle_column_events,
+    file_events as lifecycle_file_events,
+    historical_restore_event as lifecycle_historical_restore_event,
+    matched_row_events as lifecycle_matched_row_events,
+    numeric_modified_events as lifecycle_numeric_modified_events,
+    numeric_table_summary as lifecycle_numeric_table_summary,
+    row_events as lifecycle_row_events,
+    row_multiset_events as lifecycle_row_multiset_events,
+    summarize_history_lifecycle,
+    summarize_round_lifecycle,
+)
+from .result_linking import group_related_result_changes
+from .model_tracking import (
+    MODEL_TRACKING_VERSION,
+    analyze_python_models,
+)
 
 HISTORY_VERSION = "0.1"
 
@@ -189,6 +212,8 @@ MAX_TABLE_COLUMNS = 100
 MAX_TABLE_FILES_PER_ROUND = 60
 MAX_CODE_FILES = 40
 MAX_CODE_LINES = 8000
+MAX_RESTORED_FILES_PER_ROUND = 20
+MAX_MODEL_EVENTS_TOTAL = 120
 MAX_TEXT_FILES = 60
 MAX_TEXT_LINES = 8000
 MAX_NOTES_CHANGED = 8
@@ -325,6 +350,7 @@ EXECUTION_FOUND_CAVEAT = (
 EVENT_LABELS: dict[str, tuple[str, str]] = {
     "baseline": ("基线", "Baseline"),
     "method_change": ("方法调整", "Method change"),
+    "model_change": ("模型变化", "Model change"),
     "result_change": ("结果变化", "Result change"),
     "sample_change": ("样本变化", "Sample change"),
     "question_or_hypothesis_change": (
@@ -349,6 +375,7 @@ EVENT_LABELS: dict[str, tuple[str, str]] = {
 _EVENT_CSS = {
     "baseline": "baseline",
     "method_change": "method",
+    "model_change": "method",
     "result_change": "result",
     "sample_change": "sample",
     "question_or_hypothesis_change": "question",
@@ -919,6 +946,40 @@ def _is_code_path(path: str) -> bool:
     return _ext(path) in CODE_EXTENSIONS
 
 
+_CONFIG_EXTENSIONS = frozenset({"yaml", "yml", "toml", "ini", "cfg", "conf"})
+
+
+def _is_protocol_path(path: str) -> bool:
+    low = path.casefold()
+    name = low.rsplit("/", 1)[-1]
+    return (
+        low.startswith("protocol/")
+        or "/protocol/" in low
+        or "protocol" in name
+        or "prereg" in name
+        or "analysis_plan" in name
+        or "analysis-plan" in name
+        or "study_plan" in name
+        or "study-plan" in name
+    )
+
+
+def _restoration_kind(path: str) -> str:
+    """Classify a byte-restored file as protocol, analysis code/config or other."""
+
+    low = path.casefold()
+    ext = _ext(path)
+    if _is_protocol_path(path):
+        return "protocol"
+    if ext in CODE_EXTENSIONS:
+        return "code"
+    if ext in _CONFIG_EXTENSIONS and not low.startswith(
+        ("results/", "data/", "report/", "reports/")
+    ):
+        return "code"
+    return ""
+
+
 def _is_note_path(path: str) -> bool:
     return _ext(path) in NOTE_EXTENSIONS and not _is_metadata_doc(path)
 
@@ -1136,6 +1197,51 @@ def _trim_text_lines(
         "仅分析前部的文字行（text line cap）。",
     )
     return "\n".join(lines[:MAX_TEXT_LINES])
+
+
+def _python_sources_for_view(
+    view: Mapping[str, Any] | None,
+    round_id: str,
+    limitations: list[str],
+    *,
+    focus_paths: Sequence[str] = (),
+    limit: int = 20,
+) -> dict[str, str]:
+    """Read at most ``limit`` Python sources from a historical view.
+
+    Changed paths are prioritised before result-like path hints and lexical
+    order so that a large repository still analyzes the files touched by the
+    adjacent-round comparison.
+    """
+
+    if not isinstance(view, Mapping):
+        return {}
+    focus = {str(path) for path in focus_paths}
+    paths = [
+        path
+        for path, item in view.get("files", {}).items()
+        if _ext(path) == "py" and isinstance(item, Mapping)
+    ]
+    paths.sort(
+        key=lambda path: (
+            0 if path in focus else 1,
+            -_path_priority(path),
+            path,
+        )
+    )
+    if len(paths) > limit:
+        _add_limitation(
+            limitations,
+            f"第 {round_id} 轮：Python 文件共 {len(paths)} 个，"
+            f"模型静态分析仅检查变更优先的前 {limit} 个（model file cap）。",
+        )
+        paths = paths[:limit]
+    sources: dict[str, str] = {}
+    for path in paths:
+        text = _read_view_text(view, path, round_id, limitations)
+        if text is not None:
+            sources[path] = text
+    return sources
 
 
 # ---------------------------------------------------------------------------
@@ -1383,30 +1489,99 @@ def _compare_table_pair(
     current_round_id: str,
     limitations: list[str],
     round_notes: list[str],
-) -> tuple[list[dict[str, Any]], int, int, int]:
-    """Compare one parsed table pair.
+    lifecycle_events: list[dict[str, Any]] | None = None,
+    lifecycle_unresolved: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Compare one parsed table pair and collect result-lifecycle events.
 
-    Returns ``(changes, matched_rows, rows_added, rows_removed)``.
+    Numeric modifications stay in ``changes`` (one entry per changed numeric
+    cell).  ``lifecycle_events`` additionally receives numeric removed /
+    from-empty / non-numeric transitions, row and column events.  The returned
+    dict carries ``changes``, ``matched``, ``rows_added``, ``rows_removed``,
+    ``status``, ``matching`` and ``key_columns``.
     """
+
+    events = lifecycle_events if isinstance(lifecycle_events, list) else []
+    unresolved = (
+        lifecycle_unresolved if isinstance(lifecycle_unresolved, list) else []
+    )
     before_header = list(before_table["header"])
     after_header = list(after_table["header"])
     before_rows = list(before_table["rows"])
     after_rows = list(after_table["rows"])
+    result: dict[str, Any] = {
+        "changes": [],
+        "matched": 0,
+        "rows_added": 0,
+        "rows_removed": 0,
+        "status": "compared",
+        "matching": "",
+        "key_columns": [],
+        "lifecycle_events": events,
+        "lifecycle_unresolved": unresolved,
+    }
     if before_header != after_header:
+        removed_columns = Counter(before_header) - Counter(after_header)
+        added_columns = Counter(after_header) - Counter(before_header)
+        for index, name in enumerate(before_header):
+            if removed_columns.get(name, 0) <= 0:
+                continue
+            events.extend(
+                lifecycle_column_events(
+                    round_id=current_round_id,
+                    previous_round_id=previous_round_id,
+                    path=path,
+                    header=before_header,
+                    rows=before_rows,
+                    kind="deleted",
+                    column_index=index,
+                    rows_before=len(before_rows),
+                    rows_after=len(after_rows),
+                    columns_before=len(before_header),
+                    columns_after=len(after_header),
+                )
+            )
+            removed_columns[name] -= 1
+        for index, name in enumerate(after_header):
+            if added_columns.get(name, 0) <= 0:
+                continue
+            events.extend(
+                lifecycle_column_events(
+                    round_id=current_round_id,
+                    previous_round_id=previous_round_id,
+                    path=path,
+                    header=after_header,
+                    rows=after_rows,
+                    kind="added",
+                    column_index=index,
+                    rows_before=len(before_rows),
+                    rows_after=len(after_rows),
+                    columns_before=len(before_header),
+                    columns_after=len(after_header),
+                )
+            )
+            added_columns[name] -= 1
         round_notes.append(
-            f"「{path}」表头或列顺序发生变化，未做数值比较（header changed）。"
+            f"「{path}」表头或列顺序发生变化，未做逐行数值比较（header changed）。"
         )
         _add_limitation(
             limitations,
-            f"第 {current_round_id} 轮：{path} 的表头与第 {previous_round_id} 轮不同，未比较数值"
-            "（header change）。",
+            f"第 {current_round_id} 轮：{path} 的表头与第 {previous_round_id} 轮不同；"
+            "已记录列增删，但未对共有列做逐行数值比较（header change）。",
         )
-        return [], 0, 0, 0
+        result["status"] = "header_changed"
+        result["matching"] = "none"
+        return result
     key_columns = _pick_key_columns(after_header, before_rows, after_rows)
     changes: list[dict[str, Any]] = []
     matched = 0
     rows_added = 0
     rows_removed = 0
+    key_names = (
+        [_field_name(after_header, index) for index in key_columns]
+        if key_columns
+        else []
+    )
 
     def emit(
         before_cells: Sequence[str],
@@ -1437,7 +1612,9 @@ def _compare_table_pair(
                     "after": after_number,
                     "locator": f"row={after_line}",
                     "matching": matching,
-                    "key_columns": [_field_name(after_header, i) for i in key_columns_used],
+                    "key_columns": [
+                        _field_name(after_header, i) for i in key_columns_used
+                    ],
                     "before_text": before_cells[index].strip(),
                     "after_text": after_cells[index].strip(),
                     "previous_round_id": previous_round_id,
@@ -1445,17 +1622,63 @@ def _compare_table_pair(
                 }
             )
 
+    def add_matched_row_lifecycle(
+        before_cells: Sequence[str],
+        before_line: int,
+        after_cells: Sequence[str],
+        after_line: int,
+        row_key: str,
+        matching: str,
+        key_columns_used: Sequence[int],
+    ) -> None:
+        pair_events, pair_unresolved = lifecycle_matched_row_events(
+            round_id=current_round_id,
+            previous_round_id=previous_round_id,
+            path=path,
+            header=after_header,
+            before_cells=before_cells,
+            before_line=before_line,
+            after_cells=after_cells,
+            after_line=after_line,
+            row_key=row_key,
+            matching=matching,
+            key_columns=[
+                _field_name(after_header, index) for index in key_columns_used
+            ],
+        )
+        events.extend(pair_events)
+        unresolved.extend(pair_unresolved)
+
     if key_columns is not None:
         after_index: dict[tuple[str, ...], tuple[list[str], int]] = {}
         for cells, line_no in after_rows:
             key = _row_key_values(cells, key_columns)
             if key not in after_index:
                 after_index[key] = (cells, line_no)
+        before_keys: set[tuple[str, ...]] = set()
         for before_cells, before_line in before_rows:
             key = _row_key_values(before_cells, key_columns)
+            before_keys.add(key)
             match = after_index.get(key)
             if match is None:
                 rows_removed += 1
+                row_key = _format_row_key(before_header, key_columns, key)
+                events.extend(
+                    lifecycle_row_events(
+                        round_id=current_round_id,
+                        previous_round_id=previous_round_id,
+                        path=path,
+                        header=before_header,
+                        cells=before_cells,
+                        line=before_line,
+                        kind="deleted",
+                        row_key=row_key,
+                        matching="key",
+                        key_columns=key_names,
+                        rows_before=len(before_rows),
+                        rows_after=len(after_rows),
+                    )
+                )
                 continue
             after_cells, after_line = match
             matched += 1
@@ -1469,29 +1692,81 @@ def _compare_table_pair(
                 "key",
                 key_columns,
             )
-        rows_added = len(after_rows) - matched
+            add_matched_row_lifecycle(
+                before_cells,
+                before_line,
+                after_cells,
+                after_line,
+                row_key,
+                "key",
+                key_columns,
+            )
+        for after_cells, after_line in after_rows:
+            key = _row_key_values(after_cells, key_columns)
+            if key in before_keys:
+                continue
+            rows_added += 1
+            row_key = _format_row_key(after_header, key_columns, key)
+            events.extend(
+                lifecycle_row_events(
+                    round_id=current_round_id,
+                    previous_round_id=previous_round_id,
+                    path=path,
+                    header=after_header,
+                    cells=after_cells,
+                    line=after_line,
+                    kind="added",
+                    row_key=row_key,
+                    matching="key",
+                    key_columns=key_names,
+                    rows_before=len(before_rows),
+                    rows_after=len(after_rows),
+                )
+            )
     else:
         if len(before_rows) != len(after_rows):
+            row_events, row_unresolved = lifecycle_row_multiset_events(
+                round_id=current_round_id,
+                previous_round_id=previous_round_id,
+                path=path,
+                header=after_header,
+                before_rows=before_rows,
+                after_rows=after_rows,
+            )
+            events.extend(row_events)
+            unresolved.extend(row_unresolved)
             round_notes.append(
                 f"「{path}」没有唯一的非数值主键，且两轮行数不同"
-                f"（{len(before_rows)} vs {len(after_rows)}），未做数值比较。"
+                f"（{len(before_rows)} vs {len(after_rows)}），未按位置做数值比较。"
             )
             _add_limitation(
                 limitations,
-                f"第 {current_round_id} 轮：{path} 无唯一非数值主键且行数不同，未比较数值"
-                "（no stable row key, row count differs）。",
+                f"第 {current_round_id} 轮：{path} 无唯一非数值主键且行数不同，"
+                "仅按内容多重集报告新增/删除行，未比较数值（no stable row key）。",
             )
-            return [], 0, 0, 0
+            result["status"] = "row_count_changed_no_key"
+            result["matching"] = "content_multiset"
+            return result
         for (before_cells, before_line), (after_cells, after_line) in zip(
             before_rows, after_rows
         ):
             matched += 1
+            row_key = f"row={after_line}"
             emit(
                 before_cells,
                 before_line,
                 after_cells,
                 after_line,
-                f"row={after_line}",
+                row_key,
+                "row_order",
+                [],
+            )
+            add_matched_row_lifecycle(
+                before_cells,
+                before_line,
+                after_cells,
+                after_line,
+                row_key,
                 "row_order",
                 [],
             )
@@ -1508,14 +1783,23 @@ def _compare_table_pair(
     if rows_added or rows_removed:
         round_notes.append(
             f"「{path}」有 {rows_added} 行仅在本轮、{rows_removed} 行仅在上一轮；"
-            "未匹配行不计入数值变化。"
+            "已作为行新增/删除记录，未匹配行不计入数值修改。"
         )
     if key_columns is None and matched:
         round_notes.append(
             f"「{path}」无唯一非数值主键，{matched} 行按行序匹配"
             "（row order）；若行顺序变化，数值可能错配。"
         )
-    return changes, matched, rows_added, rows_removed
+    result.update(
+        changes=changes,
+        matched=matched,
+        rows_added=rows_added,
+        rows_removed=rows_removed,
+        status="compared",
+        matching="key" if key_columns is not None else "row_order",
+        key_columns=key_names,
+    )
+    return result
 
 
 def _compare_tables_for_round(
@@ -1527,10 +1811,15 @@ def _compare_tables_for_round(
     limitations: list[str],
 ) -> dict[str, Any]:
     """Compare all readable parsed tables present in both views."""
+
     changes: list[dict[str, Any]] = []
     table_notes: list[str] = []
     tables_compared = 0
+    lifecycle_events: list[dict[str, Any]] = []
+    lifecycle_unresolved: list[dict[str, Any]] = []
+    lifecycle_tables: list[dict[str, Any]] = []
     current_paths = _table_files(current_view)
+    current_table_paths = set(current_paths)
     if len(current_paths) > MAX_TABLE_FILES_PER_ROUND:
         _add_limitation(
             limitations,
@@ -1546,6 +1835,9 @@ def _compare_tables_for_round(
         if current_item["sha256"] == previous_item["sha256"]:
             # Byte-identical tables were compared and cannot have numeric changes.
             tables_compared += 1
+            lifecycle_tables.append(
+                {"path": path, "status": "unchanged", "reason": "byte-identical"}
+            )
             continue
         current_table, current_error = _parse_round_table(
             current_view, path, current_round_id, limitations
@@ -1555,13 +1847,25 @@ def _compare_tables_for_round(
         )
         if current_table is None or previous_table is None:
             error = current_error or previous_error
+            status = classify_lifecycle_problem(error)
             table_notes.append(f"「{path}」未能解析（{error}），未做数值比较。")
             _add_limitation(
                 limitations,
                 f"第 {current_round_id} 轮：{path} 未解析（{error}），未比较数值。",
             )
+            lifecycle_tables.append(
+                {"path": path, "status": status, "reason": error}
+            )
+            lifecycle_unresolved.append(
+                {
+                    "path": path,
+                    "status": status,
+                    "reason": error,
+                    "detail": "table could not be parsed in one of the two views",
+                }
+            )
             continue
-        pair_changes, matched, rows_added, rows_removed = _compare_table_pair(
+        pair_result = _compare_table_pair(
             previous_table,
             current_table,
             path=path,
@@ -1569,7 +1873,10 @@ def _compare_tables_for_round(
             current_round_id=current_round_id,
             limitations=limitations,
             round_notes=table_notes,
+            lifecycle_events=lifecycle_events,
+            lifecycle_unresolved=lifecycle_unresolved,
         )
+        pair_changes = list(pair_result["changes"])
         if len(changes) + len(pair_changes) > MAX_INTERNAL_TABLE_CHANGES:
             remaining = max(0, MAX_INTERNAL_TABLE_CHANGES - len(changes))
             changes.extend(pair_changes[:remaining])
@@ -1581,11 +1888,140 @@ def _compare_tables_for_round(
         else:
             changes.extend(pair_changes)
         tables_compared += 1
-    # Files removed entirely or added as new tables are not values comparisons.
+        lifecycle_tables.append(
+            {
+                "path": path,
+                "status": pair_result["status"],
+                "matching": pair_result["matching"],
+                "key_columns": list(pair_result["key_columns"]),
+                "rows_before": len(previous_table["rows"]),
+                "rows_after": len(current_table["rows"]),
+                "columns_before": len(previous_table["header"]),
+                "columns_after": len(current_table["header"]),
+                "rows_added": pair_result["rows_added"],
+                "rows_removed": pair_result["rows_removed"],
+                "changed_numeric_cells": len(pair_changes),
+            }
+        )
+
+    # Result files that disappeared from the current view.  Byte-identical
+    # content under a new path is a rename, not a deletion.  A file that is
+    # absent while its previous content cannot be parsed is still reported as
+    # deleted, with the parse problem recorded separately.
+    previous_paths = _table_files(previous_view)
+    if len(previous_paths) > MAX_TABLE_FILES_PER_ROUND:
+        _add_limitation(
+            limitations,
+            f"第 {current_round_id} 轮：上一轮结果表超过 {MAX_TABLE_FILES_PER_ROUND} 个，"
+            "仅检查按结果相关度排序的前若干个是否删除（previous table file cap）。",
+        )
+        previous_paths = previous_paths[:MAX_TABLE_FILES_PER_ROUND]
+    current_added_paths = {
+        path for path in current_view["files"] if path not in previous_view["files"]
+    }
+    for previous_path in previous_paths:
+        if previous_path in current_table_paths:
+            continue
+        previous_item = previous_view["files"].get(previous_path) or {}
+        renamed = any(
+            current_view["files"].get(path, {}).get("sha256")
+            == previous_item.get("sha256")
+            for path in current_added_paths
+        )
+        if renamed:
+            lifecycle_tables.append(
+                {
+                    "path": previous_path,
+                    "status": "renamed_identical",
+                    "reason": "content hash matches a new path",
+                }
+            )
+            continue
+        previous_table, error = _parse_round_table(
+            previous_view, previous_path, previous_round_id, limitations
+        )
+        if previous_table is not None:
+            numeric_count, numeric_fields, samples = lifecycle_numeric_table_summary(
+                previous_table["header"],
+                [cells for cells, _line in previous_table["rows"]],
+            )
+            lifecycle_events.extend(
+                lifecycle_file_events(
+                    round_id=current_round_id,
+                    previous_round_id=previous_round_id,
+                    path=previous_path,
+                    kind="deleted",
+                    rows=len(previous_table["rows"]),
+                    columns=len(previous_table["header"]),
+                    header=previous_table["header"],
+                    numeric_count=numeric_count,
+                    numeric_samples=samples,
+                    parsed=True,
+                )
+            )
+            lifecycle_tables.append(
+                {
+                    "path": previous_path,
+                    "status": "file_deleted",
+                    "rows_before": len(previous_table["rows"]),
+                    "rows_after": 0,
+                    "columns_before": len(previous_table["header"]),
+                    "columns_after": 0,
+                    "numeric_value_count": numeric_count,
+                }
+            )
+            table_notes.append(f"结果文件「{previous_path}」在本轮不存在（file deleted）。")
+            _add_limitation(
+                limitations,
+                f"第 {current_round_id} 轮：结果文件 {previous_path} 仅在上一轮存在，"
+                "按文件删除记录（file deleted）。",
+            )
+        else:
+            status = classify_lifecycle_problem(error)
+            lifecycle_events.extend(
+                lifecycle_file_events(
+                    round_id=current_round_id,
+                    previous_round_id=previous_round_id,
+                    path=previous_path,
+                    kind="deleted",
+                    parsed=False,
+                    error=error,
+                )
+            )
+            lifecycle_tables.append(
+                {
+                    "path": previous_path,
+                    "status": "file_deleted_unparsed",
+                    "reason": error,
+                }
+            )
+            lifecycle_unresolved.append(
+                {
+                    "path": previous_path,
+                    "status": status,
+                    "reason": error,
+                    "detail": (
+                        "file is absent from the current view, but its previous "
+                        "content could not be parsed"
+                    ),
+                }
+            )
+            table_notes.append(
+                f"结果文件「{previous_path}」在本轮不存在；上一轮内容未能解析（{error}）。"
+            )
+            _add_limitation(
+                limitations,
+                f"第 {current_round_id} 轮：结果文件 {previous_path} 仅在上一轮存在，"
+                f"按文件删除记录，但上一轮内容未能解析（{error}）。",
+            )
+
     return {
         "changes": changes,
         "tables_compared": tables_compared,
         "table_notes": table_notes,
+        "lifecycle_events": lifecycle_events,
+        "lifecycle_unresolved": lifecycle_unresolved,
+        "lifecycle_tables": lifecycle_tables,
     }
 
 
@@ -1593,9 +2029,10 @@ def _extract_initial_results(
     view: Mapping[str, Any],
     round_id: str,
     limitations: list[str],
-) -> tuple[list[dict[str, Any]], list[str]]:
+) -> tuple[list[dict[str, Any]], list[str], list[dict[str, Any]]]:
     values: list[dict[str, Any]] = []
     notes: list[str] = []
+    unresolved: list[dict[str, Any]] = []
     paths = _table_files(view)
     if len(paths) > MAX_TABLE_FILES_PER_ROUND:
         _add_limitation(
@@ -1609,6 +2046,14 @@ def _extract_initial_results(
         table, error = _parse_round_table(view, path, round_id, limitations)
         if table is None:
             notes.append(f"「{path}」未能解析（{error}），未提取初始数值。")
+            unresolved.append(
+                {
+                    "path": path,
+                    "status": classify_lifecycle_problem(error),
+                    "reason": error,
+                    "detail": "baseline table could not be parsed; initial values were not extracted",
+                }
+            )
             _add_limitation(
                 limitations,
                 f"第 {round_id} 轮：{path} 未解析（{error}），未提取初始数值。",
@@ -1657,7 +2102,7 @@ def _extract_initial_results(
             f"第 {round_id} 轮：初始数值超过内部上限 {MAX_INTERNAL_INITIAL_VALUES} 项，"
             "其余未进入结果（internal cap）。",
         )
-    return values, notes
+    return values, notes, unresolved
 
 
 # ---------------------------------------------------------------------------
@@ -1821,6 +2266,8 @@ def _extract_new_tables(
                 "columns": len(header),
                 "header": [_field_name(header, i) for i in range(min(len(header), 20))],
                 "numeric_fields": sorted(numeric_fields),
+                "numeric_value_count": total_values,
+                "numeric_field_count": len(numeric_fields),
                 "initial_values": values,
                 "summary": _new_table_summary(
                     path, len(rows), len(header), values
@@ -3904,6 +4351,175 @@ def _change_text(change: Mapping[str, Any]) -> str:
     )
 
 
+_LIFECYCLE_SUMMARY_LABELS: dict[tuple[str, str], str] = {
+    ("row_added", "numeric_added"): "新增行中的数值",
+    ("row_deleted", "numeric_removed"): "随行删除的数值",
+    ("column_added", "numeric_added"): "新增列中的数值",
+    ("column_deleted", "numeric_removed"): "随列删除的数值",
+    ("file_added", "numeric_added"): "新增文件中的数值",
+    ("file_deleted", "numeric_removed"): "随文件删除的数值",
+}
+
+
+def _lifecycle_event_label(event: Mapping[str, Any]) -> str:
+    """Label a lifecycle event, separating structural numeric summaries."""
+
+    event_type = str(event.get("type") or "")
+    source = str(event.get("source") or "")
+    summary = _LIFECYCLE_SUMMARY_LABELS.get((source, event_type))
+    if summary:
+        return summary
+    return LIFECYCLE_EVENT_LABELS.get(event_type, (event_type, event_type))[0]
+
+
+def _lifecycle_brief(
+    events: Sequence[Mapping[str, Any]], *, limit: int = 4
+) -> str:
+    """Compact Chinese count summary for lifecycle events."""
+
+    grouped: dict[tuple[int, int, str], int] = {}
+    for event in events:
+        if not isinstance(event, Mapping):
+            continue
+        event_type = str(event.get("type") or "")
+        if not event_type:
+            continue
+        label = _lifecycle_event_label(event)
+        order = (
+            list(LIFECYCLE_EVENT_LABELS).index(event_type)
+            if event_type in LIFECYCLE_EVENT_LABELS
+            else 99
+        )
+        summary_flag = 1 if label != LIFECYCLE_EVENT_LABELS.get(
+            event_type, (event_type, event_type)
+        )[0] else 0
+        key = (order, summary_flag, label)
+        grouped[key] = grouped.get(key, 0) + 1
+    parts = [
+        f"{label} {count}"
+        for (_order, _summary, label), count in sorted(grouped.items())
+    ]
+    if len(parts) > limit:
+        parts = parts[:limit] + [f"等 {len(parts)} 类"]
+    return "、".join(parts)
+
+
+def _lifecycle_event_phrase(event: Mapping[str, Any]) -> str:
+    """Plain-text change phrase for one lifecycle event."""
+
+    event_type = str(event.get("type") or "")
+    source = str(event.get("source") or "")
+    summary_label = _LIFECYCLE_SUMMARY_LABELS.get((source, event_type))
+    if summary_label:
+        count = event.get("numeric_value_count")
+        return summary_label + (
+            f"（{count} 个数值）" if isinstance(count, int) and count else ""
+        )
+    before_text = str(event.get("before_text") or "")
+    after_text = str(event.get("after_text") or "")
+    before = _number_text(event.get("before")) if event.get("before") is not None else ""
+    after = _number_text(event.get("after")) if event.get("after") is not None else ""
+    if event_type in {"numeric_modified", "indeterminate", "historical_result_restored"}:
+        text = f"{before_text or before or '—'} → {after_text or after or '—'}"
+        if event_type == "historical_result_restored":
+            text += f"（回到第 {event.get('target_round_id')} 轮）"
+        return text
+    if event_type == "numeric_removed":
+        return f"{before_text or before or '—'} → 空值/缺失"
+    if event_type == "numeric_from_empty":
+        return f"空值/缺失 → {after_text or after or '—'}"
+    if event_type == "numeric_added":
+        return f"新增数值 {after_text or after or '—'}"
+    if event_type in {"row_added", "row_deleted"}:
+        prefix = "新增" if event_type == "row_added" else "删除"
+        count = event.get("numeric_value_count")
+        return f"{prefix}结果行" + (
+            f"（随行 {count} 个数值）" if isinstance(count, int) and count else ""
+        )
+    if event_type in {"column_added", "column_deleted"}:
+        prefix = "新增" if event_type == "column_added" else "删除"
+        name = str(event.get("column") or event.get("field") or "")
+        return f"{prefix}结果列 {name}".strip()
+    if event_type in {"file_added", "file_deleted"}:
+        prefix = "新增" if event_type == "file_added" else "删除"
+        return f"{prefix}结果文件"
+    return str(event.get("note") or "")
+
+
+def _lifecycle_object_text(event: Mapping[str, Any]) -> str:
+    """Path and row/column/field target for one lifecycle event."""
+
+    path = str(event.get("path") or "")
+    row_key = str(event.get("row_key") or "")
+    field = str(event.get("field") or "")
+    column = str(event.get("column") or "")
+    target = " · ".join(part for part in (row_key, column or field) if part)
+    return f"{path} {target}".strip()
+
+
+MODEL_EVENT_LABELS: dict[str, tuple[str, str]] = {
+    "model_definition_changed": ("模型定义调整", "Model definition changed"),
+    "model_replaced": ("模型替换", "Model replaced"),
+    "model_call_changed": ("模型调用变化", "Model call changed"),
+    "model_added": ("模型新增", "Model added"),
+    "model_removed": ("模型移除", "Model removed"),
+    "model_call_added": ("新增模型调用", "Model call added"),
+    "model_call_removed": ("移除模型调用", "Model call removed"),
+}
+
+
+def _model_event_phrase(event: Mapping[str, Any]) -> str:
+    event_type = str(event.get("type") or "")
+    model = str(event.get("model") or event.get("class") or "")
+    previous_model = str(event.get("previous_model") or "")
+    if event_type == "model_replaced":
+        return f"{previous_model or '—'} → {model}"
+    if event_type == "model_definition_changed":
+        params = [
+            str(item.get("parameter") or "")
+            for item in (event.get("changed_params") or [])
+            if isinstance(item, Mapping)
+        ]
+        return f"{model}" + (
+            "（参数 " + "、".join(param for param in params if param) + "）"
+            if any(params)
+            else ""
+        )
+    if event_type == "model_call_changed":
+        call = str(event.get("call") or "call")
+        return f"{call}：{previous_model or '—'} → {model}"
+    if event_type in ("model_call_added", "model_added"):
+        return f"新增 {model}"
+    if event_type in ("model_call_removed", "model_removed"):
+        return f"不再出现 {model}"
+    return f"{model or event_type}"
+
+
+def _model_events_brief(
+    events: Sequence[Mapping[str, Any]], *, limit: int = 4
+) -> str:
+    counts: Counter[str] = Counter()
+    for event in events:
+        if isinstance(event, Mapping):
+            event_type = str(event.get("type") or "")
+            if event_type:
+                counts[event_type] += 1
+    order = list(MODEL_EVENT_LABELS)
+    parts = [
+        f"{MODEL_EVENT_LABELS.get(event_type, (event_type,))[0]} {count}"
+        for event_type, count in sorted(
+            counts.items(),
+            key=lambda item: (
+                order.index(item[0]) if item[0] in order else 99,
+                item[0],
+            ),
+        )
+    ]
+    if len(parts) > limit:
+        parts = parts[:limit] + [f"等 {len(parts)} 类"]
+    return "、".join(parts)
+
+
 def _method_transition_text(method_changes: Sequence[Mapping[str, Any]]) -> str:
     parts: list[str] = []
     for change in method_changes[:2]:
@@ -4049,10 +4665,18 @@ def _uncertainty_brief(
     metadata_reason: str,
     verification_unavailable: bool,
     table_notes: Sequence[str],
+    lifecycle_events: Sequence[Mapping[str, Any]] = (),
+    lifecycle_unresolved: Sequence[Mapping[str, Any]] = (),
+    model_changes: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[str, list[str]]:
     """Return a one-line round-specific caveat and short supporting details."""
     row_order = any(
         change.get("matching") == "row_order" for change in table_changes
+    )
+    indeterminate = any(
+        str(event.get("type") or "") == "indeterminate"
+        for event in lifecycle_events
+        if isinstance(event, Mapping)
     )
     if not view_available:
         summary = "历史视图不可用，未做前后比较；当前快照不能证明历史值。"
@@ -4069,10 +4693,16 @@ def _uncertainty_brief(
             if not new_tables
             else "尚无执行记录；设定变化为模式识别候选，新增表数值来自文件。"
         )
+    elif event_type == "model_change":
+        summary = (
+            "模型变化来自 Python AST 静态分析；不能证明代码已执行或结果由该模型生成。"
+        )
     elif new_tables:
         summary = "尚无执行记录；新增表数值来自文件，不能证明由本轮代码生成。"
     elif row_order:
         summary = "尚无执行记录；按行序匹配可能错配，结果变化不能证明由代码生成。"
+    elif indeterminate:
+        summary = "存在无法判断的结果生命周期项；保留原文，未按修改或删除处理。"
     elif event_type == "replication_change":
         summary = "尚无执行记录；重复/模拟次数只是设置调整，结果字段未变。"
     elif event_type == "documentation_change" and limitation_changed:
@@ -4092,6 +4722,13 @@ def _uncertainty_brief(
         summary = "尚无执行记录；初始数值来自文件，未验证计算过程。"
     else:
         summary = "尚无执行记录；代码/结果变化不能证明已运行。"
+    if (
+        indeterminate
+        and "无法判断" not in summary
+        and view_available
+        and comparison != "skipped_previous_unavailable"
+    ):
+        summary = summary.rstrip("。") + "；另有无法判断的结果生命周期项。"
 
     details: list[str] = []
 
@@ -4110,6 +4747,15 @@ def _uncertainty_brief(
         )
     if row_order:
         add("部分数值变化按行序匹配（无唯一非数值键），若行序变化可能错配。")
+    if indeterminate:
+        add("存在无法判断的结果生命周期项（例如数值变为非数值文本）；未按删除或修改处理。")
+    if lifecycle_unresolved:
+        add("存在材料不可用或解析失败项；详见结果生命周期与数据限制。")
+    if model_changes:
+        add(
+            "模型定义、别名与训练/预测调用来自 Python AST 静态分析（execution.confirmed=False）；"
+            "不能证明代码已执行或结果由当前模型生成。"
+        )
     for note in table_notes:
         add(str(note))
     if audit_conclusion_used:
@@ -4167,8 +4813,31 @@ def _headline_and_narrative(
     replication_changed: bool = False,
     limitation_changed: bool = False,
     conclusion_candidate: bool = False,
+    lifecycle_events: Sequence[Mapping[str, Any]] = (),
+    lifecycle_result_events: Sequence[Mapping[str, Any]] = (),
+    restored_files: Sequence[Mapping[str, Any]] = (),
+    model_changes: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[str, list[str]]:
     sentences: list[str] = []
+    lifecycle_text = _lifecycle_brief(lifecycle_events)
+    lifecycle_result_text = _lifecycle_brief(lifecycle_result_events)
+    has_lifecycle = bool(lifecycle_events)
+    has_lifecycle_result = bool(lifecycle_result_events)
+    has_model_changes = bool(model_changes)
+    model_text = _model_events_brief(model_changes)
+    new_table_paths = {
+        str(table.get("path") or "")
+        for table in new_tables
+        if isinstance(table, Mapping)
+    }
+    lifecycle_beyond_new_tables = any(
+        not (
+            str(event.get("source") or "") == "file_added"
+            and str(event.get("path") or "") in new_table_paths
+        )
+        for event in lifecycle_events
+        if isinstance(event, Mapping)
+    )
     method_text = _method_transition_text(method_changes)
     key_numeric = list(result_changes) + list(sample_changes)
     first_note = notes_changed[0]["excerpt"] if notes_changed else ""
@@ -4234,15 +4903,29 @@ def _headline_and_narrative(
                     f"结果表同时有 {len(table_changes)} 处数值变化，例如 {_change_text(_sort_table_changes(table_changes)[0])}。"
                 )
             elif new_tables:
-                sentences.append(
-                    "既有结果表没有数值变化；新增结果表 "
-                    + _new_tables_summary_text(new_tables)
-                    + "。"
-                )
+                if lifecycle_beyond_new_tables:
+                    sentences.append(
+                        "新增结果表：" + _new_tables_summary_text(new_tables) + "。"
+                    )
+                    sentences.append(f"结果生命周期：{lifecycle_text}。")
+                else:
+                    sentences.append(
+                        "既有结果表没有数值变化；新增结果表 "
+                        + _new_tables_summary_text(new_tables)
+                        + "。"
+                    )
             elif tables_compared:
-                sentences.append("在已比较的结果表中未检测到数值变化。")
+                if has_lifecycle:
+                    sentences.append(
+                        f"已比较结果表的结果生命周期变化：{lifecycle_text}。"
+                    )
+                else:
+                    sentences.append("在已比较的结果表中未检测到数值变化。")
             else:
-                sentences.append("视图中没有可比较的既有 CSV/TSV/XLSX/XLSM/DTA 结果表。")
+                if has_lifecycle:
+                    sentences.append(f"结果生命周期：{lifecycle_text}。")
+                else:
+                    sentences.append("视图中没有可比较的既有 CSV/TSV/XLSX/XLSM/DTA 结果表。")
             if notes_changed:
                 sentences.append(
                     f"笔记/论文新增 {len(notes_changed)} 行文字，例如{_inline_quote(first_note, 90)}。"
@@ -4258,15 +4941,29 @@ def _headline_and_narrative(
                     f"结果表同时有 {len(table_changes)} 处数值变化，例如 {_change_text(_sort_table_changes(table_changes)[0])}。"
                 )
             elif new_tables:
-                sentences.append(
-                    "既有结果表没有数值变化；新增结果表 "
-                    + _new_tables_summary_text(new_tables)
-                    + "。"
-                )
+                if lifecycle_beyond_new_tables:
+                    sentences.append(
+                        "新增结果表：" + _new_tables_summary_text(new_tables) + "。"
+                    )
+                    sentences.append(f"结果生命周期：{lifecycle_text}。")
+                else:
+                    sentences.append(
+                        "既有结果表没有数值变化；新增结果表 "
+                        + _new_tables_summary_text(new_tables)
+                        + "。"
+                    )
             elif tables_compared:
-                sentences.append("在已比较的结果表中未检测到数值变化。")
+                if has_lifecycle:
+                    sentences.append(
+                        f"已比较结果表的结果生命周期变化：{lifecycle_text}。"
+                    )
+                else:
+                    sentences.append("在已比较的结果表中未检测到数值变化。")
             else:
-                sentences.append("视图中没有可比较的既有 CSV/TSV/XLSX/XLSM/DTA 结果表。")
+                if has_lifecycle:
+                    sentences.append(f"结果生命周期：{lifecycle_text}。")
+                else:
+                    sentences.append("视图中没有可比较的既有 CSV/TSV/XLSX/XLSM/DTA 结果表。")
             if notes_changed:
                 sentences.append(
                     f"笔记/论文新增 {len(notes_changed)} 行文字，例如{_inline_quote(first_note, 90)}。"
@@ -4277,6 +4974,7 @@ def _headline_and_narrative(
                 )
     elif event_type == "result_change":
         ordered = _sort_table_changes(result_changes)
+        lifecycle_only = not ordered and not new_tables and has_lifecycle_result
         if new_tables and result_changes:
             headline = (
                 f"第 {round_id} 轮：结果变化（数值 {len(result_changes)} 项、"
@@ -4291,6 +4989,8 @@ def _headline_and_narrative(
                     f"（{first_value.get('row_key')} 的 {first_value.get('field')} = "
                     f"{first_value.get('value_text') or _number_text(first_value.get('value'))}）"
                 )
+        elif lifecycle_only:
+            headline = f"第 {round_id} 轮：结果生命周期变化（{lifecycle_text}）"
         else:
             headline = f"第 {round_id} 轮：结果数值变化 {len(result_changes)} 项"
             if ordered:
@@ -4305,6 +5005,8 @@ def _headline_and_narrative(
             sentences.append(
                 "新增结果表：" + _new_tables_summary_text(new_tables) + "。"
             )
+        if lifecycle_only:
+            sentences.append(f"结果生命周期：{lifecycle_text}。")
         if code_changed:
             sentences.append("本轮代码文件有改动，但未识别到方法或设定变化。")
         else:
@@ -4358,6 +5060,8 @@ def _headline_and_narrative(
             other_changes.append("代码文件有改动")
         if other_changes:
             sentences.append("同时，" + "，".join(other_changes) + "。")
+        elif has_lifecycle:
+            sentences.append(f"结果生命周期：{lifecycle_text}。")
         else:
             sentences.append("所选历史视图中未检测到数值表或代码文件改动。")
         if claim_changes and not text_state.get("conclusion_text"):
@@ -4391,8 +5095,12 @@ def _headline_and_narrative(
             sentences.append("研究问题或假设相关的标题结构发生变化。")
         sentences.append(
             "所选历史视图中未检测到数值表或代码文件改动。"
-            if not table_changes and not code_changed
-            else "本轮同时还有数值表或代码改动，详见关键变化。"
+            if not table_changes and not code_changed and not has_lifecycle
+            else (
+                f"结果生命周期：{lifecycle_text}。"
+                if not table_changes and not code_changed
+                else "本轮同时还有数值表或代码改动，详见关键变化。"
+            )
         )
     elif event_type == "replication_change":
         rep_examples: list[str] = []
@@ -4428,6 +5136,29 @@ def _headline_and_narrative(
             sentences.append(
                 f"笔记/论文新增文字，例如{_inline_quote(first_note, 90)}。"
             )
+    elif event_type == "model_change":
+        examples = "；".join(
+            f"{_model_event_phrase(event)}（{event.get('path')} {event.get('locator')}）"
+            for event in model_changes[:2]
+            if isinstance(event, Mapping)
+        )
+        headline = f"第 {round_id} 轮：模型/调用关系变化（{model_text}）"
+        sentences.append(
+            f"Python AST 静态分析检测到模型变化：{examples}"
+            + (" 等。" if len(model_changes) > 2 else "。")
+        )
+        sentences.append(
+            "这些是源码中的模型定义、别名或 fit/predict 调用关系，不能证明代码已执行，"
+            "也不能证明结果由该模型或当前代码生成。"
+        )
+        if table_changes:
+            sentences.append(f"结果表同时有 {len(table_changes)} 处数值变化。")
+        elif has_lifecycle:
+            sentences.append(f"结果生命周期：{lifecycle_text}。")
+        if notes_changed:
+            sentences.append(
+                f"笔记/论文新增文字，例如{_inline_quote(first_note, 90)}。"
+            )
     elif event_type == "code_change":
         headline = f"第 {round_id} 轮：代码改动，方法集合未变"
         stats = code_stats
@@ -4442,6 +5173,8 @@ def _headline_and_narrative(
         )
         if table_changes:
             sentences.append(f"结果表有 {len(table_changes)} 处数值变化。")
+        elif has_lifecycle:
+            sentences.append(f"结果生命周期：{lifecycle_text}。")
         else:
             sentences.append("在已比较的结果表中未检测到数值变化。")
         if notes_changed:
@@ -4468,10 +5201,13 @@ def _headline_and_narrative(
                 "系统未将其判定为明确的结论改写，但这不等于“结论未变”，请对照原文。"
             )
         else:
-            sentences.append(
-                "所选历史视图中未检测到代码或结果表改动；"
-                "这不等于没有进行方法或结果工作。"
-            )
+            if has_lifecycle:
+                sentences.append(f"结果生命周期：{lifecycle_text}。")
+            else:
+                sentences.append(
+                    "所选历史视图中未检测到代码或结果表改动；"
+                    "这不等于没有进行方法或结果工作。"
+                )
     elif event_type == "repeat":
         headline = f"第 {round_id} 轮：所选历史文件与上一轮相同"
         sentences.append(
@@ -4491,6 +5227,16 @@ def _headline_and_narrative(
             components.append(f"结果数值变化 {len(result_changes)} 项")
         if new_tables:
             components.append(f"新增结果表 {len(new_tables)} 个")
+        if has_model_changes:
+            components.append(f"模型变化（{model_text}）")
+        if not result_changes and not new_tables and has_lifecycle_result:
+            components.append(f"结果生命周期变化（{lifecycle_result_text}）")
+        elif any(
+            str(event.get("type") or "") == "indeterminate"
+            for event in lifecycle_events
+            if isinstance(event, Mapping)
+        ) and not has_lifecycle_result:
+            components.append("结果生命周期存在无法判断项")
         if sample_changes:
             components.append(f"样本字段变化 {len(sample_changes)} 项")
         if text_state.get("question_changed"):
@@ -4508,6 +5254,16 @@ def _headline_and_narrative(
             details.append(
                 "代码设定变化：" + _spec_summary(specification_changes) + "。"
             )
+        if model_changes:
+            details.append(
+                "模型静态分析："
+                + "；".join(
+                    f"{_model_event_phrase(event)}（{event.get('path')}）"
+                    for event in model_changes[:2]
+                    if isinstance(event, Mapping)
+                )
+                + "。"
+            )
         ordered = _sort_table_changes(key_numeric)
         if ordered:
             details.append(
@@ -4515,6 +5271,8 @@ def _headline_and_narrative(
                 + (f"、{_change_text(ordered[1])}" if len(ordered) > 1 else "")
                 + "。"
             )
+        elif has_lifecycle and not new_tables:
+            details.append(f"结果生命周期：{lifecycle_text}。")
         if new_tables:
             details.append(
                 "新增结果表：" + _new_tables_summary_text(new_tables) + "。"
@@ -4554,7 +5312,13 @@ def _headline_and_narrative(
                 )
             else:
                 sentences.append("当前视图中未识别到预设方法；事件类型记为未知。")
-        elif table_notes and not table_changes and not notes_changed and not code_changed:
+        elif (
+            table_notes
+            and not table_changes
+            and not notes_changed
+            and not code_changed
+            and not has_lifecycle
+        ):
             headline = f"第 {round_id} 轮：文件有改动，但未归类为方法/数值/笔记变化"
             sentences.append(
                 "本轮结果表存在非数值或结构性改动，但未发现可报告的数值变化。"
@@ -4566,14 +5330,46 @@ def _headline_and_narrative(
             sentences.append("无法判断这些改动是否构成实质研究变化，事件类型记为未知。")
         else:
             headline = f"第 {round_id} 轮：文件有改动，但未归类为方法/数值/笔记变化"
-            sentences.append(
-                "本轮检测到文件改动，但未识别到方法变化、数值表变化或笔记/论文新增文字。"
-            )
+            if notes_changed:
+                sentences.append(
+                    f"本轮检测到文件改动，并提取到 {len(notes_changed)} 行新增笔记/论文文字，"
+                    f"例如{_inline_quote(first_note, 90)}。"
+                )
+            elif has_lifecycle:
+                sentences.append(
+                    f"本轮检测到结果生命周期变化（{lifecycle_text}），"
+                    "未识别到方法变化或新增笔记文字。"
+                    + (
+                        ""
+                        if has_lifecycle_result
+                        else "无法判断项保留原文，未按修改或删除处理。"
+                    )
+                )
+            else:
+                sentences.append(
+                    "本轮检测到文件改动，但未识别到方法变化、数值表变化或笔记/论文新增文字。"
+                )
             sentences.append("事件类型记为未知；这不等于没有发生研究变化。")
         if claim_changes and not view_available:
             sentences.append(
                 f"审计记录有 {len(claim_changes)} 条主张变化（模型解读），但不作为文件事件的依据。"
             )
+    if has_lifecycle and not any("结果生命周期" in sentence for sentence in sentences):
+        sentences.append(f"结果生命周期：{lifecycle_text}。")
+    if has_model_changes and not any("模型" in sentence for sentence in sentences):
+        sentences.append(
+            f"模型静态分析：{model_text}（仅源码中的模型定义或调用关系，不证明执行）。"
+        )
+    if restored_files:
+        restored_bits = "、".join(
+            f"{item.get('path')}（回到第 {item.get('target_round_id')} 轮）"
+            for item in restored_files[:3]
+            if isinstance(item, Mapping)
+        )
+        sentences.append(
+            f"文件字节级恢复候选：{restored_bits}；仅表示内容与更早轮次一致，"
+            "不代表执行、结论或研究方案语义已恢复。"
+        )
     return headline, _finalize_narrative(sentences)
 
 
@@ -6021,17 +6817,28 @@ def build_round_history(
         )
         round_states[rid] = state
         question_states[rid] = _extract_question_state(view, rid, limitations)
+    view_hashes: dict[str, dict[str, str]] = {
+        rid: {
+            path: str(item.get("sha256") or "")
+            for path, item in view["files"].items()
+            if isinstance(item, Mapping)
+        }
+        for rid, view in views.items()
+    }
 
     # --- iterate rounds ---------------------------------------------------
     rounds_out: list[dict[str, Any]] = []
     all_numeric_changes: list[dict[str, Any]] = []
     all_new_tables: list[dict[str, Any]] = []
+    all_restored_files: list[dict[str, Any]] = []
+    all_model_events: list[dict[str, Any]] = []
     initial_candidates: list[dict[str, Any]] = []
     total_claim_changes: list[dict[str, Any]] = []
     claim_changes_omitted = False
     baseline_methods: list[str] | None = None
     baseline_values: dict[tuple[str, str, str], float] = {}
     state_history: list[tuple[str, int, dict[str, Any]]] = []
+    lifecycle_pending: dict[str, dict[str, Any]] = {}
     for index, audit_round in enumerate(audit_rounds):
         rid = round_ids[index]
         is_first = index == 0
@@ -6046,6 +6853,63 @@ def build_round_history(
             spec_scans.get(previous_round_id or "") or {"entries": {}}
         )
         previous_methods_view_available = previous_view is not None
+
+        # Full-file restorations: byte-identical to an earlier non-adjacent
+        # round and different from the previous round.  Code/config restorations
+        # suppress method/model changes for those files in this round; protocol
+        # restorations are recorded separately.  Documentation restorations are
+        # not treated as research events.
+        restored_files: list[dict[str, Any]] = []
+        if not is_first and view_available and previous_view is not None:
+            current_hashes = view_hashes.get(rid, {})
+            previous_hashes = view_hashes.get(previous_round_id or "", {})
+            earlier_ids = round_ids[: max(0, index - 1)]
+            for path in sorted(current_hashes):
+                sha = current_hashes[path]
+                prev_sha = previous_hashes.get(path)
+                if not sha or not prev_sha or prev_sha == sha:
+                    continue
+                matches = [
+                    earlier_id
+                    for earlier_id in earlier_ids
+                    if view_hashes.get(earlier_id, {}).get(path) == sha
+                ]
+                if not matches:
+                    continue
+                kind = _restoration_kind(path)
+                if not kind:
+                    continue
+                restored_files.append(
+                    {
+                        "round_id": rid,
+                        "previous_round_id": previous_round_id or "",
+                        "path": path,
+                        "kind": kind,
+                        "category": "code" if kind == "code" else "protocol",
+                        "sha256": sha,
+                        "previous_sha256": prev_sha,
+                        "target_round_id": matches[-1],
+                        "matching_round_ids": matches,
+                        "locator": "whole file",
+                        "certainty": "observed",
+                        "note": (
+                            "该文件与更早轮次字节级一致，且不同于上一轮；记录为文件恢复候选。"
+                            + (
+                                "代码/配置内容恢复不等于方法、模型执行或研究结论恢复；"
+                                "本轮其他方法/模型变化仍按各自规则另行记录。"
+                                if kind == "code"
+                                else "仅表示方案文件回到更早内容，不代表执行或结论已恢复。"
+                            )
+                        ),
+                    }
+                )
+            if len(restored_files) > MAX_RESTORED_FILES_PER_ROUND:
+                _add_limitation(
+                    limitations,
+                    f"第 {rid} 轮：字节级恢复的文件超过 {MAX_RESTORED_FILES_PER_ROUND} 个，"
+                    "仅记录前若干个（restored file cap）。",
+                )
+                restored_files = restored_files[:MAX_RESTORED_FILES_PER_ROUND]
 
         # Round metadata: title, date, commit.
         audit_title = audit_round.get("title") if isinstance(audit_round.get("title"), str) else ""
@@ -6196,6 +7060,41 @@ def build_round_history(
                 previous_round_id or "",
                 rid,
             )
+        # Python model definitions, aliases and fit/predict relations (AST).
+        changed_python_paths = [
+            str(path) for path in touched if _ext(str(path)) == "py"
+        ]
+        python_sources = _python_sources_for_view(
+            current_view,
+            rid,
+            limitations,
+            focus_paths=changed_python_paths,
+        )
+        if comparison == "compared" and previous_view is not None:
+            previous_python_sources = _python_sources_for_view(
+                previous_view,
+                previous_round_id or "",
+                limitations,
+                focus_paths=changed_python_paths,
+            )
+            model_previous_round_id = previous_round_id or ""
+        else:
+            # No adjacent comparison: keep the static inventory without
+            # inventing model_added events for a baseline or unavailable view.
+            previous_python_sources = python_sources
+            model_previous_round_id = ""
+        model_analysis = analyze_python_models(
+            python_sources,
+            previous_sources=previous_python_sources,
+            round_id=rid,
+            previous_round_id=model_previous_round_id,
+        )
+        model_changes = [
+            dict(item)
+            for item in (model_analysis.get("events") or [])
+            if isinstance(item, Mapping)
+        ]
+        model_changed = bool(model_changes)
 
         # Tables: baseline initial values or adjacent comparison.
         table_changes: list[dict[str, Any]] = []
@@ -6203,6 +7102,10 @@ def build_round_history(
         table_notes: list[str] = []
         tables_compared = 0
         round_initial: list[dict[str, Any]] = []
+        lifecycle_events: list[dict[str, Any]] = []
+        lifecycle_unresolved: list[dict[str, Any]] = []
+        lifecycle_tables: list[dict[str, Any]] = []
+        lifecycle_status = "baseline" if is_first else "not_compared"
         if comparison == "compared" and previous_view is not None and current_view is not None:
             table_result = _compare_tables_for_round(
                 previous_view,
@@ -6214,6 +7117,9 @@ def build_round_history(
             table_changes = table_result["changes"]
             table_notes = table_result["table_notes"]
             tables_compared = int(table_result["tables_compared"])
+            lifecycle_events.extend(table_result.get("lifecycle_events") or [])
+            lifecycle_unresolved.extend(table_result.get("lifecycle_unresolved") or [])
+            lifecycle_tables.extend(table_result.get("lifecycle_tables") or [])
             new_tables = _extract_new_tables(
                 previous_view,
                 current_view,
@@ -6221,12 +7127,91 @@ def build_round_history(
                 rid,
                 limitations,
             )
+            for table in new_tables:
+                if table.get("rows") is None or not table.get("result_like"):
+                    continue
+                lifecycle_events.extend(
+                    lifecycle_file_events(
+                        round_id=rid,
+                        previous_round_id=previous_round_id or "",
+                        path=str(table.get("path") or ""),
+                        kind="added",
+                        rows=int(table.get("rows") or 0),
+                        columns=int(table.get("columns") or 0),
+                        header=[str(item) for item in (table.get("header") or [])],
+                        numeric_count=(
+                            int(table["numeric_value_count"])
+                            if isinstance(table.get("numeric_value_count"), int)
+                            else None
+                        ),
+                        numeric_samples=[
+                            item
+                            for item in (table.get("initial_values") or [])
+                            if isinstance(item, Mapping)
+                        ],
+                        parsed=True,
+                    )
+                )
+                lifecycle_tables.append(
+                    {
+                        "path": str(table.get("path") or ""),
+                        "status": "file_added",
+                        "rows_before": 0,
+                        "rows_after": int(table.get("rows") or 0),
+                        "columns_before": 0,
+                        "columns_after": int(table.get("columns") or 0),
+                    }
+                )
+            problem_statuses = {
+                str(item.get("status") or "")
+                for item in lifecycle_tables
+                if isinstance(item, Mapping)
+            } | {
+                str(item.get("status") or "")
+                for item in lifecycle_unresolved
+                if isinstance(item, Mapping)
+            }
+            problem_statuses &= {
+                "parse_error",
+                "material_unavailable",
+                "file_deleted_unparsed",
+            }
+            if not lifecycle_tables:
+                lifecycle_status = "no_tables"
+            elif problem_statuses and tables_compared:
+                lifecycle_status = "partial"
+            elif problem_statuses:
+                lifecycle_status = "not_compared"
+            else:
+                lifecycle_status = "compared"
         elif is_first and view_available and current_view is not None:
-            round_initial, initial_notes = _extract_initial_results(
+            round_initial, initial_notes, initial_unresolved = _extract_initial_results(
                 current_view, rid, limitations
             )
             table_notes.extend(initial_notes)
+            lifecycle_unresolved.extend(initial_unresolved)
             initial_candidates.extend(round_initial)
+            lifecycle_status = "baseline"
+        elif not view_available:
+            lifecycle_status = "view_unavailable"
+            lifecycle_unresolved.append(
+                {
+                    "scope": "round",
+                    "status": "material_unavailable",
+                    "reason": "historical view unavailable",
+                    "detail": "该轮没有可用的历史视图，不能推断文件或结果生命周期。",
+                }
+            )
+        elif comparison == "skipped_previous_unavailable":
+            lifecycle_status = "previous_view_unavailable"
+            lifecycle_unresolved.append(
+                {
+                    "scope": "round",
+                    "status": "material_unavailable",
+                    "reason": "previous historical view unavailable",
+                    "detail": "上一轮历史视图不可用，未做结果生命周期比较。",
+                }
+            )
         if is_first and view_available:
             baseline_methods = list(methods_after)
             for item in round_initial:
@@ -6306,14 +7291,79 @@ def build_round_history(
         result_changes = [
             change for change in non_sample_changes if not _is_replication_change(change)
         ]
+        lifecycle_events.extend(
+            lifecycle_numeric_modified_events(table_changes, round_id=rid)
+        )
+        for event in lifecycle_events:
+            event_type_name = str(event.get("type") or "")
+            if (
+                event_type_name
+                in {
+                    "numeric_modified",
+                    "numeric_added",
+                    "numeric_removed",
+                    "numeric_from_empty",
+                    "historical_result_restored",
+                }
+                and event.get("field")
+            ):
+                if _is_replication_change(event):
+                    event["category"] = "replication"
+                elif _is_sample_change(event):
+                    event["category"] = "sample"
+                else:
+                    event["category"] = "result"
+        lifecycle_numeric_events = [
+            event
+            for event in lifecycle_events
+            if event.get("type")
+            in {
+                "numeric_modified",
+                "numeric_added",
+                "numeric_removed",
+                "numeric_from_empty",
+                "historical_result_restored",
+            }
+        ]
+        # ``numeric_changed`` keeps its v0.0.15 meaning for new tables and
+        # added rows (those stay structural events), but now also covers
+        # matched-cell transitions such as numeric -> empty or empty -> numeric.
+        lifecycle_cell_numeric_events = [
+            event
+            for event in lifecycle_numeric_events
+            if event.get("source") == "matched_cell"
+        ]
+        lifecycle_result_events = [
+            event
+            for event in lifecycle_events
+            if event.get("category") in ("result", "structure")
+        ]
+        lifecycle_sample_events = [
+            event for event in lifecycle_events if event.get("category") == "sample"
+        ]
+        lifecycle_replication_events = [
+            event
+            for event in lifecycle_events
+            if event.get("category") == "replication"
+        ]
         methods_changed = bool(method_changes)
         specification_changed = bool(specification_changes)
         new_result_tables = bool(new_tables)
-        replication_changed = bool(replication_table_changes or replication_code_changes)
+        replication_changed = bool(
+            replication_table_changes
+            or replication_code_changes
+            or lifecycle_replication_events
+        )
         method_signal = methods_changed or specification_changed
-        numeric_changed = bool(table_changes)
-        sample_changed = bool(sample_changes)
-        result_changed = bool(result_changes) or new_result_tables
+        numeric_changed = bool(table_changes) or bool(lifecycle_cell_numeric_events)
+        sample_changed = bool(sample_changes) or bool(lifecycle_sample_events)
+        result_changed = (
+            bool(result_changes)
+            or new_result_tables
+            or bool(lifecycle_result_events)
+        )
+        lifecycle_changed = bool(lifecycle_events)
+        lifecycle_numeric_changed = bool(lifecycle_numeric_events)
         conclusion_changed = False
         conclusion_candidate = False
         rollback_basis: list[str] = []
@@ -6339,6 +7389,8 @@ def build_round_history(
             substantive: list[str] = []
             if method_signal:
                 substantive.append("method_change")
+            if model_changed:
+                substantive.append("model_change")
             if result_changed:
                 substantive.append("result_change")
             if sample_changed:
@@ -6356,6 +7408,8 @@ def build_round_history(
                     event_basis.append("method_code_patterns")
                 if specification_changed:
                     event_basis.append("code_specification_change")
+                if model_changed:
+                    event_basis.append("model_static_analysis")
                 if result_changes:
                     event_basis.append("numeric_table_changes")
                 if new_result_tables:
@@ -6370,6 +7424,8 @@ def build_round_history(
                         event_basis.append("method_code_patterns")
                     if specification_changed:
                         event_basis.append("code_specification_change")
+                if event_type == "model_change":
+                    event_basis.append("model_static_analysis")
                 if event_type == "result_change":
                     if result_changes:
                         event_basis.append("numeric_table_changes")
@@ -6424,6 +7480,14 @@ def build_round_history(
             ]
             if view_available:
                 event_basis.append("current_state_only")
+        if lifecycle_events and not is_first:
+            event_basis = list(event_basis)
+            if "result_lifecycle" not in event_basis:
+                event_basis.append("result_lifecycle")
+        if model_changed and not is_first:
+            event_basis = list(event_basis)
+            if "model_static_analysis" not in event_basis:
+                event_basis.append("model_static_analysis")
         # ----- narrative and headline -------------------------------------
         text_state = {
             "question_changed": question_changed,
@@ -6585,6 +7649,10 @@ def build_round_history(
             replication_changed=replication_changed,
             limitation_changed=limitation_changed,
             conclusion_candidate=conclusion_candidate,
+            lifecycle_events=lifecycle_events,
+            lifecycle_result_events=lifecycle_result_events,
+            restored_files=restored_files,
+            model_changes=model_changes,
         )
         if rollback_candidate:
             headline = "回退候选：" + headline
@@ -6763,6 +7831,9 @@ def build_round_history(
                 and rid in verification_data.get("unavailable_round_ids", [])
             ),
             table_notes=table_notes,
+            lifecycle_events=lifecycle_events,
+            lifecycle_unresolved=lifecycle_unresolved,
+            model_changes=model_changes,
         )
 
         # ----- evidence refs ----------------------------------------------
@@ -6827,6 +7898,54 @@ def build_round_history(
             add_ref(note["path"], f"line={note['line']}", "note")
         for path in execution.get("paths") or []:
             add_ref(path, "whole file", "execution_log")
+        for event in lifecycle_events:
+            if len(evidence_refs) >= MAX_EVIDENCE_REFS:
+                break
+            event_type_name = str(event.get("type") or "")
+            if event_type_name == "numeric_modified":
+                continue
+            path = str(event.get("path") or "")
+            locator = str(event.get("locator") or "")
+            if path and locator:
+                add_ref(
+                    path,
+                    locator,
+                    "result_lifecycle",
+                    {"lifecycle_type": event_type_name},
+                )
+        for event in model_changes:
+            if len(evidence_refs) >= MAX_EVIDENCE_REFS:
+                break
+            path = str(event.get("path") or "")
+            locator = str(event.get("locator") or "")
+            if path and locator:
+                add_ref(
+                    path,
+                    locator,
+                    "model_static",
+                    {
+                        "model_event": str(event.get("type") or ""),
+                        "model": str(event.get("model") or ""),
+                    },
+                )
+
+        lifecycle_pending[rid] = {
+            "status": lifecycle_status,
+            "events": lifecycle_events,
+            "unresolved": lifecycle_unresolved,
+            "tables": lifecycle_tables,
+            "notes": table_notes,
+            "event_counts_hint": {
+                event_type: sum(
+                    1
+                    for event in lifecycle_events
+                    if event.get("type") == event_type
+                )
+                for event_type in sorted(
+                    {str(event.get("type") or "") for event in lifecycle_events}
+                )
+            },
+        }
 
         # ----- per-round evidence counts ----------------------------------
         evidence = evidence_rounds.get(rid)
@@ -6915,6 +8034,12 @@ def build_round_history(
             "rollback_basis": list(rollback_basis),
             "rollback_targets": rollback_targets,
             "repeated_attempts": repeated_attempts,
+            "restored_files": restored_files,
+            "model_analysis": model_analysis,
+            "model_changes": model_changes,
+            "model_changed": bool(model_changed),
+            "result_lifecycle": {},
+            "lifecycle_changed": bool(lifecycle_changed),
             "result_state": _public_result_state(current_state),
             "question_state": _public_question_state(question_states.get(rid)),
             "superseded_results": [],
@@ -6946,8 +8071,231 @@ def build_round_history(
             )
         for table in new_tables:
             all_new_tables.append({"round_id": rid, **dict(table)})
+        all_restored_files.extend(restored_files)
+        all_model_events.extend(model_changes)
         if view_available and rid in round_states:
             state_history.append((rid, index, round_states[rid]))
+
+    # --- result lifecycle: historical restores and per-round summaries ---
+    for index, round_entry in enumerate(rounds_out):
+        rid = str(round_entry.get("id") or "")
+        pending = lifecycle_pending.get(rid) or {
+            "status": "not_compared",
+            "events": [],
+            "unresolved": [],
+            "tables": [],
+            "notes": [],
+        }
+        events = list(pending.get("events") or [])
+        if index >= 2:
+            restore_keys: set[tuple[str, str, str, str]] = {
+                (
+                    str(event.get("path") or ""),
+                    str(event.get("row_key") or ""),
+                    str(event.get("field") or ""),
+                    str(event.get("target_round_id") or ""),
+                )
+                for event in events
+                if event.get("type") == "historical_result_restored"
+            }
+            for event in list(events):
+                if event.get("type") not in {
+                    "numeric_modified",
+                    "numeric_from_empty",
+                    "numeric_added",
+                }:
+                    continue
+                field = str(event.get("field") or "")
+                path = str(event.get("path") or "")
+                row_key = str(event.get("row_key") or "")
+                after = event.get("after")
+                if (
+                    not field
+                    or not path
+                    or not row_key
+                    or not isinstance(after, (int, float))
+                    or isinstance(after, bool)
+                ):
+                    continue
+                target_entry: Mapping[str, Any] | None = None
+                target_round_id = ""
+                for earlier_index in range(index - 2, -1, -1):
+                    earlier_round = rounds_out[earlier_index]
+                    earlier_id = str(earlier_round.get("id") or "")
+                    earlier_state = round_states.get(earlier_id)
+                    if (
+                        not isinstance(earlier_state, Mapping)
+                        or earlier_state.get("available") is False
+                    ):
+                        continue
+                    values = (
+                        earlier_state.get("values")
+                        if isinstance(earlier_state.get("values"), Mapping)
+                        else {}
+                    )
+                    candidate = values.get((path, row_key, field))
+                    if not isinstance(candidate, Mapping):
+                        continue
+                    value = candidate.get("value")
+                    if (
+                        isinstance(value, (int, float))
+                        and not isinstance(value, bool)
+                        and abs(float(value) - float(after)) <= NUMERIC_TOLERANCE
+                    ):
+                        target_entry = candidate
+                        target_round_id = earlier_id
+                        break
+                if target_entry is None or not target_round_id:
+                    continue
+                restore_key = (path, row_key, field, target_round_id)
+                if restore_key in restore_keys:
+                    continue
+                restore_keys.add(restore_key)
+                restore = lifecycle_historical_restore_event(
+                    round_id=rid,
+                    path=path,
+                    row_key=row_key,
+                    field=field,
+                    before=event.get("before"),
+                    after=after,
+                    before_text=str(event.get("before_text") or ""),
+                    after_text=str(event.get("after_text") or ""),
+                    locator=str(event.get("locator") or ""),
+                    before_locator=str(event.get("before_locator") or ""),
+                    target_round_id=target_round_id,
+                    target_locator=str(target_entry.get("locator") or ""),
+                    matching=str(event.get("matching") or ""),
+                    key_columns=list(event.get("key_columns") or []),
+                    source="historical_value",
+                )
+                restore["previous_round_id"] = str(
+                    event.get("previous_round_id") or ""
+                )
+                if _is_replication_change(restore):
+                    restore["category"] = "replication"
+                elif _is_sample_change(restore):
+                    restore["category"] = "sample"
+                events.append(restore)
+        pending["events"] = events
+        summary = summarize_round_lifecycle(
+            rid,
+            status=str(pending.get("status") or "not_compared"),
+            events=events,
+            tables=pending.get("tables") or [],
+            unresolved=pending.get("unresolved") or [],
+            notes=pending.get("notes") or [],
+            max_events=MAX_LIFECYCLE_EVENTS_PER_ROUND,
+        )
+        round_entry["result_lifecycle"] = summary
+        round_entry["lifecycle_changed"] = bool(events)
+        lifecycle_pending[rid] = {**pending, "summary": summary}
+
+    result_lifecycle = summarize_history_lifecycle(
+        rounds_out, max_events=MAX_LIFECYCLE_EVENTS_TOTAL
+    )
+    if result_lifecycle.get("events_omitted"):
+        _add_limitation(
+            limitations,
+            f"结果生命周期事件共 {len(result_lifecycle.get('events') or []) + int(result_lifecycle.get('events_omitted') or 0)} 条，"
+            f"顶层 events 仅保留按生命周期优先级排序的前 {MAX_LIFECYCLE_EVENTS_TOTAL} 条；"
+            "各轮 result_lifecycle.events 仍分别保留（每轮有独立上限）。",
+        )
+    _add_limitation(
+        limitations,
+        "结果生命周期把数据缺失（单元格为空/缺失标记）、解析失败（非数值文本或表格未解析）、"
+        "材料不可用（历史视图缺失、读取/大小上限）和真实删除（行/列/文件在可用且已解析的相邻视图中消失）"
+        "分开记录；列增删或表头变化时只记录列级事件，不对共有列做逐行数值比较。"
+        "行新增/删除和列/文件增删附带的数值汇总事件与结构性事件按不同粒度记录，计数不可直接相加。",
+    )
+    _add_limitation(
+        limitations,
+        "historical_result_restored 只表示本轮数值回到更早非相邻轮次出现过的值；"
+        "不代表研究方案、结论或数据来源已恢复；按行序匹配的结果标为候选风险。",
+    )
+
+    # --- cross-file related result candidates -----------------------------
+    related_results = group_related_result_changes(
+        [dict(wrapper["change"]) for wrapper in all_numeric_changes]
+    )
+    for round_entry in rounds_out:
+        rid = str(round_entry.get("id") or "")
+        round_entry["related_result_groups"] = [
+            dict(group)
+            for group in related_results["groups"]
+            if str(group.get("round_id") or "") == rid
+        ]
+    if related_results["groups"]:
+        _add_limitation(
+            limitations,
+            "跨文件关联结果（related_results）只在同一轮、同一指标名且 before/after 数值相同"
+            "（容差 1e-9）且至少涉及两张结果表时成组；相同指标名与相同前后值可能来自独立实验，"
+            "仅作为关联展示候选，未确认同源，未合并或删除 table_changes；"
+            "long-format 表中不同行键的同值关联更弱，需人工核对。",
+        )
+    related_meta = related_results.get("meta") or {}
+    if related_meta.get("groups_truncated"):
+        _add_limitation(
+            limitations,
+            f"related_results 共 {related_meta.get('groups_before_cap', 0)} 组，"
+            f"仅保留前 {related_meta.get('groups_kept', 0)} 组（related groups cap）；"
+            "其余组未展示。",
+        )
+    if related_meta.get("sources_truncated_groups"):
+        _add_limitation(
+            limitations,
+            "related_results 部分组的来源超过单组上限，sources 仅保留按路径/定位排序的前若干项，"
+            "截断数量记录在 sources_omitted 与 meta 中。",
+        )
+    if all_restored_files:
+        _add_limitation(
+            limitations,
+            "restored_files 只记录与更早非相邻可用轮次字节级一致、且不同于上一轮的文件："
+            "代码/配置恢复标为 code；方案文件按路径或文件名启发式识别并标为 protocol，"
+            "仅表示文件内容恢复，"
+            "不表示执行、结论或研究方案语义一致；文件恢复不自动抑制方法/模型变化事件；"
+            "其他文档恢复不计入。",
+        )
+
+    model_tracking = {
+        "version": MODEL_TRACKING_VERSION,
+        "events": all_model_events[:MAX_MODEL_EVENTS_TOTAL],
+        "events_total": len(all_model_events),
+        "events_omitted": max(0, len(all_model_events) - MAX_MODEL_EVENTS_TOTAL),
+        "counts": dict(
+            sorted(Counter(str(event.get("type") or "") for event in all_model_events).items())
+        ),
+        "rounds_with_events": sorted(
+            {
+                str(event.get("round_id") or "")
+                for event in all_model_events
+                if event.get("round_id")
+            },
+            key=lambda value: (
+                0 if value.isdigit() else 1,
+                int(value) if value.isdigit() else value,
+            ),
+        ),
+        "execution": {"confirmed": False, "reason": "static_analysis_only"},
+        "note": (
+            "模型定义、别名、重赋值和 fit/predict 调用关系来自 Python AST 静态分析；"
+            "不导入或执行被分析代码，不能证明模型已执行或结果由该模型生成；"
+            "模型替换时同一轮的调用类变化随替换归并。"
+        ),
+    }
+    if model_tracking["events_omitted"]:
+        _add_limitation(
+            limitations,
+            f"模型静态分析事件共 {model_tracking['events_total']} 条，"
+            f"顶层仅保留前 {MAX_MODEL_EVENTS_TOTAL} 条；各轮 model_changes 仍分别保留。",
+        )
+    if all_model_events:
+        _add_limitation(
+            limitations,
+            "模型变化由 Python AST 静态分析得出：只解析源码结构，不导入/执行被分析代码，"
+            "execution.confirmed 恒为 false；每轮最多检查 20 个 Python 文件（变更路径优先），"
+            "每个文件限制源码大小/节点数；语法错误、动态导入/getattr/eval 与无法解析的接收者"
+            "进入 unresolved/uncertainties，未识别的模型不等于未被使用。",
+        )
 
     # --- global selections ------------------------------------------------
     key_sorted = sorted(
@@ -7142,6 +8490,10 @@ def build_round_history(
         "key_result_changes": key_result_changes,
         "initial_results": initial_results,
         "superseded_results": superseded_results,
+        "result_lifecycle": result_lifecycle,
+        "related_results": related_results,
+        "restored_files": all_restored_files,
+        "model_tracking": model_tracking,
         "question_persistence": question_spans,
         "question_and_conclusion_changes": question_and_conclusion_changes,
         "evidence_summary": evidence_summary,
@@ -7159,1919 +8511,23 @@ def build_round_history(
 
 
 # ---------------------------------------------------------------------------
-# HTML rendering
-
-
-def _esc(value: Any) -> str:
-    return html.escape("" if value is None else str(value), quote=True)
-
-
-def _display_date(value: Any) -> str:
-    text = str(value or "").strip()
-    if re.match(r"^\d{4}-\d{2}-\d{2}", text):
-        return text[:10]
-    return text
-
-
-def _badge(event_type: Any, label_zh: Any, label_en: Any, *, small: bool = False) -> str:
-    event = str(event_type) if str(event_type) in EVENT_LABELS else "unknown"
-    suffix = _EVENT_CSS.get(event, "unknown")
-    default_zh, default_en = EVENT_LABELS[event]
-    zh = str(label_zh) if isinstance(label_zh, str) and label_zh.strip() else default_zh
-    en = str(label_en) if isinstance(label_en, str) and label_en.strip() else default_en
-    size = " rh-badge-sm" if small else ""
-    return (
-        f'<span class="rh-badge rh-badge-{suffix}{size}">'
-        f'<span class="rh-badge-zh">{_esc(zh)}</span>'
-        f'<span class="rh-badge-en" lang="en"> / {_esc(en)}</span>'
-        f"</span>"
-    )
-
-
-def _scope_label(scope: Any) -> str:
-    return _SCOPE_LABELS.get(str(scope), "无历史视图")
-
-
-def _evidence_chips(round_item: Mapping[str, Any]) -> str:
-    evidence = round_item.get("evidence") if isinstance(round_item.get("evidence"), Mapping) else {}
-    scope = str(evidence.get("scope") or "unavailable")
-    verified = int(evidence.get("verified") or 0)
-    failed = int(evidence.get("failed") or 0)
-    unsupported = int(evidence.get("unsupported") or 0)
-    chips: list[tuple[str, str]] = []
-    if scope == "historical_round":
-        chips.append(("scope", "历史视图"))
-        if verified:
-            chips.append(("ok", f"已核验 {verified}"))
-        if failed:
-            chips.append(("bad", f"冲突 {failed}"))
-        if unsupported:
-            chips.append(("warn", f"无法核验 {unsupported}"))
-        if not (verified or failed or unsupported):
-            chips.append(("neutral", "尚无核验记录"))
-    elif scope == "current_snapshot_fallback":
-        chips.append(("warn", "当前快照回退"))
-        if verified:
-            chips.append(("ok", f"已核验 {verified}（当前快照，非历史）"))
-        if failed:
-            chips.append(("bad", f"冲突 {failed}（当前快照）"))
-        if unsupported:
-            chips.append(("warn", f"无法核验 {unsupported}"))
-        if not (verified or failed or unsupported):
-            chips.append(("neutral", "尚无核验记录"))
-    elif scope == "historical_unavailable":
-        chips.append(("warn", "无法核验（历史视图不可用）"))
-        if unsupported:
-            chips.append(("warn", f"无法核验 {unsupported}"))
-    else:
-        chips.append(("warn", "无法核验（未提供历史视图）"))
-    rendered = "".join(
-        f'<span class="rh-chip rh-chip-{_esc(tone)}">{_esc(text)}</span>'
-        for tone, text in chips
-    )
-    return rendered
-
-
-def _claim_state_short(value: Any, limit: int = 42) -> str:
-    return _short_text(value, limit) if isinstance(value, str) else "—"
-
-
-def _claim_change_summary(change: Mapping[str, Any]) -> str:
-    before = change.get("before") if isinstance(change.get("before"), Mapping) else {}
-    after = change.get("after") if isinstance(change.get("after"), Mapping) else {}
-    labels = (
-        ("evidence", "证据"),
-        ("scope", "范围"),
-        ("disposition", "处置"),
-        ("maturity", "成熟度"),
-    )
-    parts: list[str] = []
-    for key, label in labels:
-        before_value = before.get(key)
-        after_value = after.get(key)
-        if before_value is None and after_value is None:
-            continue
-        if str(before_value) != str(after_value):
-            parts.append(
-                f"{label}：{_claim_state_short(before_value)} → {_claim_state_short(after_value)}"
-            )
-    if not parts:
-        current = _claim_state_short(after.get("evidence") or before.get("evidence"), 24)
-        parts.append("状态未变" + (f"（证据 {current}）" if current != "—" else ""))
-    return "；".join(parts[:4])
-
-
-_CLAIM_CHANGE_LABELS_ZH = {
-    "introduced": "引入",
-    "strengthened": "加强",
-    "weakened": "削弱",
-    "narrowed": "收窄",
-    "unchanged": "未变",
-    "withdrawn": "撤回",
-}
-
-
-def _claim_change_label(change: Any) -> str:
-    key = str(change or "")
-    zh = _CLAIM_CHANGE_LABELS_ZH.get(key)
-    if zh:
-        return f"{zh}（{key}）"
-    return key or "未记录"
-
-
-def _render_key_change_items(round_item: Mapping[str, Any]) -> str:
-    items: list[str] = []
-    event_type = str(round_item.get("event_type") or "unknown")
-    view_available = round_item.get("view_available") is not False
-    methods_after = round_item.get("methods_after") if isinstance(round_item.get("methods_after"), list) else []
-    method_changes = round_item.get("method_changes") if isinstance(round_item.get("method_changes"), list) else []
-    if method_changes:
-        for change in method_changes[:3]:
-            if not isinstance(change, Mapping):
-                continue
-            before = str(change.get("before") or "—")
-            after = str(change.get("after") or "—")
-            path = str(change.get("path") or "")
-            items.append(
-                '<li><span class="rh-change-kind rh-change-kind-method">方法</span>'
-                f'<span class="rh-method-before">{_esc(before)}</span>'
-                '<span class="rh-arrow" aria-hidden="true">→</span>'
-                f'<span class="rh-method-after">{_esc(after)}</span>'
-                + (f' <span class="rh-source">{_esc(path)}</span>' if path else "")
-                + "</li>"
-            )
-    elif methods_after and event_type == "baseline":
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-method">方法</span>'
-            + _esc("、".join(str(method) for method in methods_after[:4]))
-            + "（代码文本模式识别）</li>"
-        )
-    visible_specs = _visible_spec_changes(round_item)
-    if visible_specs:
-        for change in visible_specs[:3]:
-            phrase = _spec_phrase(change)
-            source_path = str(change.get("path") or "")
-            items.append(
-                '<li><span class="rh-change-kind rh-change-kind-method">设定</span>'
-                + _esc(phrase)
-                + (f' <span class="rh-source">{_esc(source_path)}</span>' if source_path else "")
-                + "</li>"
-            )
-        if len(visible_specs) > 3:
-            items.append(
-                f'<li class="rh-more">另有 {len(visible_specs) - 3} 项设定变化未逐条展示。</li>'
-            )
-    elif (
-        event_type == "code_change"
-        and not method_changes
-        and round_item.get("methods_changed") is False
-    ):
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-method">方法</span>未识别到方法集合变化'
-            + ("（本轮代码未改动）" if round_item.get("code_changed") is False else "")
-            + "。</li>"
-        )
-    table_changes = round_item.get("table_changes") if isinstance(round_item.get("table_changes"), list) else []
-    display_table_changes = [
-        change
-        for change in table_changes
-        if isinstance(change, Mapping) and not _is_replication_change(change)
-    ]
-    replication_display_changes = [
-        change
-        for change in table_changes
-        if isinstance(change, Mapping) and _is_replication_change(change)
-    ]
-    new_tables = round_item.get("new_tables") if isinstance(round_item.get("new_tables"), list) else []
-    initial_results = round_item.get("initial_results") if isinstance(round_item.get("initial_results"), list) else []
-    if display_table_changes:
-        for change in display_table_changes[:1]:
-            if not isinstance(change, Mapping):
-                continue
-            match_note = (
-                '<span class="rh-match-note">按行序匹配</span>'
-                if change.get("matching") == "row_order"
-                else ""
-            )
-            items.append(
-                '<li><span class="rh-change-kind rh-change-kind-num">数值</span>'
-                f'<span class="rh-indicator">{_esc(change.get("row_key"))} · {_esc(change.get("field"))}</span>'
-                f'<span class="rh-before">{_esc(change.get("before_text") or _number_text(change.get("before")))}</span>'
-                '<span class="rh-arrow" aria-hidden="true">→</span>'
-                f'<span class="rh-after">{_esc(change.get("after_text") or _number_text(change.get("after")))}</span>'
-                f' <span class="rh-source">{_esc(change.get("path"))} · {_esc(change.get("locator"))}</span>'
-                + match_note
-                + "</li>"
-            )
-    if replication_display_changes:
-        for change in replication_display_changes[:1]:
-            items.append(
-                '<li><span class="rh-change-kind rh-change-kind-method">设置</span>'
-                f'<span class="rh-indicator">{_esc(change.get("row_key"))} · {_esc(change.get("field"))}</span>'
-                f'<span class="rh-before">{_esc(change.get("before_text") or _number_text(change.get("before")))}</span>'
-                '<span class="rh-arrow" aria-hidden="true">→</span>'
-                f'<span class="rh-after">{_esc(change.get("after_text") or _number_text(change.get("after")))}</span>'
-                f' <span class="rh-source">{_esc(change.get("path"))} · {_esc(change.get("locator"))}</span>'
-                "（重复/模拟次数，不作结果变化）</li>"
-            )
-    replication_code_changes = (
-        round_item.get("replication_code_changes")
-        if isinstance(round_item.get("replication_code_changes"), list)
-        else []
-    )
-    for change in replication_code_changes[:1]:
-        if not isinstance(change, Mapping):
-            continue
-        before_text = str(
-            change.get("before") or change.get("similar_to_before") or "（无）"
-        )
-        after_text = str(
-            change.get("after") or change.get("similar_to_after") or "（无）"
-        )
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-method">设置</span>'
-            "代码重复/模拟次数："
-            f'<span class="rh-before">{_esc(_short_text(before_text, 55))}</span>'
-            '<span class="rh-arrow" aria-hidden="true">→</span>'
-            f'<span class="rh-after">{_esc(_short_text(after_text, 55))}</span>'
-            ' <span class="rh-source">不作结果变化</span></li>'
-        )
-    if event_type == "baseline" and initial_results and not display_table_changes:
-        for item in initial_results[:3]:
-            if not isinstance(item, Mapping):
-                continue
-            items.append(
-                '<li><span class="rh-change-kind rh-change-kind-num">初始</span>'
-                f'<span class="rh-indicator">{_esc(item.get("row_key"))} · {_esc(item.get("field"))}</span>'
-                f'= <span class="rh-after">{_esc(item.get("value_text") or _number_text(item.get("value")))}</span>'
-                f' <span class="rh-source">{_esc(item.get("path"))} · {_esc(item.get("locator"))}</span></li>'
-            )
-    if new_tables:
-        for table in new_tables[:1]:
-            if not isinstance(table, Mapping):
-                continue
-            values = table.get("initial_values") if isinstance(table.get("initial_values"), list) else []
-            first = values[0] if values and isinstance(values[0], Mapping) else None
-            if first is not None:
-                value_html = (
-                    f'<span class="rh-indicator">{_esc(first.get("row_key"))} · {_esc(first.get("field"))}</span>'
-                    f' = <span class="rh-after">{_esc(first.get("value_text") or _number_text(first.get("value")))}</span>'
-                    f' <span class="rh-source">{_esc(first.get("locator"))}</span>'
-                )
-            else:
-                value_html = f'<span class="rh-source">{_esc(table.get("summary"))}</span>'
-            rows = table.get("rows")
-            size_note = f"（{_esc(rows)} 行）" if rows is not None else ""
-            items.append(
-                '<li><span class="rh-change-kind rh-change-kind-num">新增表</span>'
-                f'<span class="rh-indicator">{_esc(table.get("path"))}</span>{size_note} '
-                + value_html
-                + "</li>"
-            )
-    rollback_targets = [
-        item
-        for item in (round_item.get("rollback_targets") or [])
-        if isinstance(item, Mapping)
-    ]
-    if rollback_targets:
-        target_bits: list[str] = []
-        for target in rollback_targets[:3]:
-            target_round = target.get("round_id")
-            details: list[str] = []
-            if target.get("methods_return") and target.get("methods"):
-                details.append(
-                    "方法 "
-                    + "、".join(str(method) for method in (target.get("methods") or [])[:2])
-                    + " 相同"
-                )
-            matched_count = int(target.get("matched_value_count") or 0)
-            if matched_count:
-                details.append(f"{matched_count} 项数值相同")
-            if not details:
-                details.append("方法/数值匹配")
-            target_bits.append(
-                f'第 <a href="#round-{_esc(target_round)}">{_esc(target_round)}</a> 轮'
-                f'（{_esc("、".join(details))}）'
-            )
-        sample_html = ""
-        for target in rollback_targets:
-            values = (
-                target.get("matched_values")
-                if isinstance(target.get("matched_values"), list)
-                else []
-            )
-            if values and isinstance(values[0], Mapping):
-                value = values[0]
-                sample_html = (
-                    ' <span class="rh-source">例如 '
-                    f'{_esc(value.get("row_key"))} · {_esc(value.get("field"))} = '
-                    f'<span class="rh-after">{_esc(value.get("value_text") or _number_text(value.get("value")))}</span>'
-                    f'（第 {_esc(target.get("round_id"))} 轮 {_esc(value.get("target_locator"))}）</span>'
-                )
-                break
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-history">回退</span>'
-            f'<span class="rh-indicator">回退候选</span>：与更早的 {"、".join(target_bits)} 匹配，'
-            "疑似回到该轮状态（候选，需核对原文）。"
-            f"{sample_html}</li>"
-        )
-    repeated_attempts = [
-        item
-        for item in (round_item.get("repeated_attempts") or [])
-        if isinstance(item, Mapping)
-    ]
-    for attempt in repeated_attempts[:2]:
-        target_round = attempt.get("round_id")
-        methods_text = "、".join(
-            str(method) for method in (attempt.get("methods") or [])[:3]
-        )
-        difference = (
-            attempt.get("result_difference")
-            if isinstance(attempt.get("result_difference"), Mapping)
-            else {}
-        )
-        status_label = (
-            "结果不同"
-            if difference.get("status") == "different"
-            else "结果不可比"
-        )
-        example_html = ""
-        examples = (
-            difference.get("examples")
-            if isinstance(difference.get("examples"), list)
-            else []
-        )
-        if examples and isinstance(examples[0], Mapping):
-            example = examples[0]
-            example_html = (
-                ' 例如 <span class="rh-indicator">'
-                f'{_esc(example.get("row_key"))} · {_esc(example.get("field"))}</span> '
-                f'<span class="rh-before">{_esc(example.get("target_value_text") or _number_text(example.get("target_value")))}</span>'
-                '<span class="rh-arrow" aria-hidden="true">→</span>'
-                f'<span class="rh-after">{_esc(example.get("current_value_text") or _number_text(example.get("current_value")))}</span>'
-                f' <span class="rh-source">第 {_esc(example.get("target_round_id"))} 轮 '
-                f'{_esc(example.get("target_locator"))} → 本轮 {_esc(example.get("current_locator"))}</span>'
-            )
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-history">重复</span>'
-            f'<span class="rh-indicator">重复尝试候选</span>：与第 '
-            f'<a href="#round-{_esc(target_round)}">{_esc(target_round)}</a> 轮'
-            f'方法 {_esc(methods_text)} 相同，但{_esc(status_label)}。'
-            f"{example_html}（候选，需核对原文）</li>"
-        )
-    if len(repeated_attempts) > 2:
-        items.append(
-            f'<li class="rh-more">另有 {len(repeated_attempts) - 2} 个重复尝试候选见下方对照表。</li>'
-        )
-    superseded_results = [
-        item
-        for item in (round_item.get("superseded_results") or [])
-        if isinstance(item, Mapping)
-    ]
-    for record in superseded_results[:2]:
-        context_parts: list[str] = []
-        previous_change = record.get("previous_change_round_id")
-        if previous_change:
-            context_parts.append(
-                f'替代第 <a href="#round-{_esc(previous_change)}">{_esc(previous_change)}</a> 轮结果'
-            )
-        else:
-            context_parts.append("链中首次变化")
-        if record.get("superseded"):
-            next_round = record.get("superseded_by_round_id")
-            context_parts.append(
-                f'本轮值后续又被第 <a href="#round-{_esc(next_round)}">{_esc(next_round)}</a> 轮'
-                f'更新为 <span class="rh-after">{_esc(_number_text(record.get("superseded_by_value")))}</span>'
-            )
-        else:
-            context_parts.append("本轮值尚未被后续轮次更新")
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-history">替代</span>'
-            f'<span class="rh-indicator">{_esc(record.get("row_key"))} · {_esc(record.get("field"))}</span> '
-            f'<span class="rh-before">{_esc(record.get("previous_text"))}</span>'
-            '<span class="rh-arrow" aria-hidden="true">→</span>'
-            f'<span class="rh-after">{_esc(record.get("current_text"))}</span>'
-            f' <span class="rh-source">{_esc(record.get("path"))} · {_esc(record.get("current_locator"))}</span>'
-            f'；{"；".join(context_parts)}（链第 {_esc(record.get("change_index"))}/'
-            f'{_esc(record.get("change_count"))} 步）</li>'
-        )
-    if len(superseded_results) > 2:
-        items.append(
-            f'<li class="rh-more">另有 {len(superseded_results) - 2} 条结果替代记录见下方对照表。</li>'
-        )
-    persistence = round_item.get("question_persistence")
-    if isinstance(persistence, Mapping):
-        persistence_parts: list[str] = []
-        if persistence.get("methods_changed"):
-            persistence_parts.append("方法/设定变化")
-        if persistence.get("results_changed"):
-            persistence_parts.append("结果变化")
-        change_text = "、".join(persistence_parts) or "方法/结果变化"
-        title = _short_text(persistence.get("question_title") or "", 40)
-        title_html = f"（{_esc(title)}）" if title else ""
-        excerpt = _short_text(
-            persistence.get("question_excerpt")
-            or persistence.get("question_title")
-            or "",
-            70,
-        )
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-question">持续</span>'
-            f'<span class="rh-indicator">问题/假设持续</span>：自第 '
-            f'{_esc(persistence.get("stable_since_round_id"))} 轮起文字保持稳定'
-            f'（{_esc(persistence.get("stable_round_count"))} 轮）；期间{_esc(change_text)}'
-            f"{title_html}（文字候选，不代表判断未变）。"
-            f'<span class="rh-excerpt">“{_esc(excerpt)}”</span> '
-            f'<span class="rh-source">{_esc(persistence.get("question_path"))} · '
-            f'{_esc(persistence.get("question_locator"))}</span></li>'
-        )
-    notes_changed = round_item.get("notes_changed") if isinstance(round_item.get("notes_changed"), list) else []
-    for note in notes_changed[:1]:
-        if not isinstance(note, Mapping):
-            continue
-        section = str(note.get("section") or "").strip()
-        section_note = f' <span class="rh-section-note">§ {_esc(section)}</span>' if section else ""
-        items.append(
-            '<li class="rh-note-item"><span class="rh-change-kind rh-change-kind-note">文字</span>'
-            f'<span class="rh-excerpt">“{_esc(_short_text(note.get("excerpt") or "", 110))}”</span>{section_note}'
-            f' <span class="rh-source">{_esc(note.get("path"))}:{_esc(note.get("line"))}</span></li>'
-        )
-    execution = round_item.get("execution_evidence") if isinstance(round_item.get("execution_evidence"), Mapping) else {}
-    if execution.get("found"):
-        items.append(
-            '<li><span class="rh-change-kind rh-change-kind-exec">运行</span>发现运行类文件改动：'
-            + _esc("、".join(str(path) for path in execution.get("paths") or []))
-            + "（只提示存在运行记录，不能证明结果由当前代码生成）。</li>"
-        )
-    if not items:
-        if not view_available:
-            items.append('<li class="rh-empty-line">历史视图不可用，未做前后比较。</li>')
-        else:
-            items.append('<li class="rh-empty-line">本轮没有可列出的关键变化。</li>')
-    return "".join(items)
-
-
-def _render_card_details(
-    round_item: Mapping[str, Any], title: str, title_source: Any
-) -> str:
-    """Closed-by-default details: files, claim labels, model title, short caveats."""
-    lines: list[str] = []
-    files_added = round_item.get("files_added") if isinstance(round_item.get("files_added"), list) else []
-    files_modified = round_item.get("files_modified") if isinstance(round_item.get("files_modified"), list) else []
-    files_removed = round_item.get("files_removed") if isinstance(round_item.get("files_removed"), list) else []
-    files_renamed = round_item.get("files_renamed") if isinstance(round_item.get("files_renamed"), list) else []
-    if files_added or files_modified or files_removed or files_renamed:
-        parts = []
-        for label, values in (
-            ("新增", files_added),
-            ("修改", files_modified),
-            ("删除", files_removed),
-            ("重命名", files_renamed),
-        ):
-            if values:
-                parts.append(f"{label} {len(values)}")
-        paths = [str(path) for path in (files_added + files_modified + files_removed)[:4]]
-        if files_renamed:
-            for rename in files_renamed[:2]:
-                if isinstance(rename, Mapping):
-                    paths.append(f"{rename.get('from')} → {rename.get('to')}")
-        path_note = "、".join(paths)
-        if len(files_added) + len(files_modified) + len(files_removed) > len(paths):
-            path_note += " 等"
-        lines.append(
-            '<li><span class="rh-detail-label">文件</span>'
-            + _esc("、".join(parts))
-            + (f"：{_esc(path_note)}" if path_note else "")
-            + "</li>"
-        )
-    code_stats = round_item.get("code_stats") if isinstance(round_item.get("code_stats"), Mapping) else {}
-    if code_stats.get("source") in ("observations", "computed_from_views") and (
-        isinstance(code_stats.get("added"), int)
-        or isinstance(code_stats.get("removed"), int)
-    ):
-        added = code_stats.get("added") if isinstance(code_stats.get("added"), int) else "?"
-        removed = code_stats.get("removed") if isinstance(code_stats.get("removed"), int) else "?"
-        scope = "代码/配置" if code_stats.get("scope") == "code_and_config" else "代码"
-        lines.append(
-            f'<li><span class="rh-detail-label">行数</span>{_esc(scope)} +{_esc(added)} / −{_esc(removed)} 行'
-            "（观测层统计，仅作规模参考）。</li>"
-        )
-    method_changes = round_item.get("method_changes") if isinstance(round_item.get("method_changes"), list) else []
-    for change in method_changes[:2]:
-        if not isinstance(change, Mapping):
-            continue
-        before_cmd = str(change.get("command_before") or "（无）")
-        after_cmd = str(change.get("command_after") or "（无）")
-        lines.append(
-            '<li><span class="rh-detail-label">方法证据</span>'
-            f"<code>{_esc(before_cmd)}</code> → <code>{_esc(after_cmd)}</code></li>"
-        )
-    specification_changes = (
-        round_item.get("specification_changes")
-        if isinstance(round_item.get("specification_changes"), list)
-        else []
-    )
-    for change in specification_changes[:3]:
-        if not isinstance(change, Mapping):
-            continue
-        before_text = change.get("before") or "（无）"
-        after_text = change.get("after") or "（无）"
-        lines.append(
-            '<li><span class="rh-detail-label">设定候选</span>'
-            f"<code>{_esc(before_text)}</code> → <code>{_esc(after_text)}</code>"
-            "（文本模式识别，可能不代表实际拟合设定）。</li>"
-        )
-    notes_changed = round_item.get("notes_changed") if isinstance(round_item.get("notes_changed"), list) else []
-    for note in notes_changed[1:3]:
-        if not isinstance(note, Mapping):
-            continue
-        lines.append(
-            '<li><span class="rh-detail-label">更多文字</span>'
-            f"“{_esc(note.get('excerpt'))}” "
-            f'<span class="rh-source">{_esc(note.get("path"))}:{_esc(note.get("line"))}</span></li>'
-        )
-    claim_changes = round_item.get("claim_changes") if isinstance(round_item.get("claim_changes"), list) else []
-    if claim_changes:
-        claim_bits = []
-        for change in claim_changes[:4]:
-            if isinstance(change, Mapping):
-                claim_bits.append(
-                    f"{change.get('claim_id') or '?'} {_claim_change_label(change.get('change'))}"
-                )
-        lines.append(
-            '<li><span class="rh-detail-label">主张</span>审计记录 '
-            + _esc(f"{len(claim_changes)} 条主张变化（模型解读）")
-            + (f"：{_esc('；'.join(claim_bits))}" if claim_bits else "")
-            + "。详见「研究问题与结论演化」。</li>"
-        )
-    uncertainty_details = round_item.get("uncertainty_details") if isinstance(round_item.get("uncertainty_details"), list) else []
-    for detail in uncertainty_details[:4]:
-        if isinstance(detail, str) and detail.strip():
-            lines.append(
-                f'<li><span class="rh-detail-label">本轮限制</span>{_esc(detail)}</li>'
-            )
-    if title_source == "audit":
-        lines.append(
-            '<li><span class="rh-model-tag">模型解读</span>'
-            '<span class="rh-detail-label">审计标题</span> '
-            + _esc(title)
-            + "</li>"
-        )
-    elif title_source == "commit":
-        lines.append(
-            '<li><span class="rh-detail-label">提交说明</span>' + _esc(title) + "</li>"
-        )
-    if not lines:
-        return ""
-    return (
-        '<details class="rh-card-details">'
-        "<summary>更多细节 <span class=\"rh-details-hint\">文件、审计标题与限制</span></summary>"
-        f'<ul class="rh-detail-list">{"".join(lines)}</ul>'
-        "</details>"
-    )
-
-
-def _render_recent_cards(recent: Sequence[Mapping[str, Any]]) -> str:
-    cards: list[str] = []
-    for item in recent:
-        rid = item.get("id")
-        event_type = item.get("event_type")
-        title = item.get("title") or f"第 {rid} 轮"
-        title_source = item.get("title_source")
-        narrative = item.get("narrative") if isinstance(item.get("narrative"), list) else []
-        narrative_text = " ".join(
-            sentence.strip()
-            for sentence in narrative[:4]
-            if isinstance(sentence, str) and sentence.strip()
-        ) or "暂无确定性叙述。"
-        uncertainty_summary = item.get("uncertainty_summary")
-        if not isinstance(uncertainty_summary, str) or not uncertainty_summary.strip():
-            uncertainty_summary = "尚无执行记录；代码/结果变化不能证明已运行。"
-        headline = item.get("headline") or f"第 {rid} 轮"
-        date_text = _display_date(item.get("date")) or "日期未知"
-        commit_text = str(item.get("commit") or "")
-        commit_html = f'<span class="rh-commit">提交 <code>{_esc(commit_text)}</code></span>' if commit_text else ""
-        details_html = _render_card_details(item, title, title_source)
-        cards.append(
-            f'<article class="rh-card rh-tone-{_esc(_EVENT_CSS.get(str(event_type), "unknown"))}" '
-            f'id="rh-card-{_esc(rid)}">'
-            '<header class="rh-card-head">'
-            '<div class="rh-card-kicker">'
-            f'<span class="rh-round-no">第 {_esc(rid)} 轮</span>'
-            f'<span class="rh-date">{_esc(date_text)}</span>'
-            f"{commit_html}"
-            f"{_badge(event_type, item.get('event_label_zh'), item.get('event_label_en'), small=True)}"
-            "</div>"
-            f'<h3 class="rh-card-title">{_esc(headline)}</h3>'
-            "</header>"
-            f'<p class="rh-narrative">{_esc(narrative_text)}</p>'
-            '<div class="rh-card-grid">'
-            '<section class="rh-keychanges" aria-label="关键变化">'
-            "<h4>关键变化</h4>"
-            f'<ul class="rh-changes">{_render_key_change_items(item)}</ul>'
-            f"{details_html}"
-            "</section>"
-            '<aside class="rh-card-side" aria-label="尚无法确认">'
-            '<p class="rh-uncertainty-line">'
-            '<span class="rh-uncertainty-label">尚无法确认</span>'
-            f"{_esc(uncertainty_summary)}</p>"
-            f'<div class="rh-chips">{_evidence_chips(item)}</div>'
-            '<div class="rh-links">'
-            f'<a href="#round-{_esc(rid)}">审计轮次详情</a>'
-            '<a href="#claims">审计主张</a>'
-            '<a href="#verification">证据核验</a>'
-            "</div>"
-            "</aside>"
-            "</div>"
-            "</article>"
-        )
-    return "".join(cards)
-
-
-def _render_timeline(rounds: Sequence[Mapping[str, Any]]) -> str:
-    rows: list[str] = []
-    for item in rounds:
-        rid = item.get("id")
-        date_text = _display_date(item.get("date")) or "—"
-        rows.append(
-            '<tr class="rh-tl-row">'
-            f'<td class="rh-tl-id"><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a></td>'
-            f'<td class="rh-tl-date">{_esc(date_text)}</td>'
-            f'<td class="rh-tl-event">{_badge(item.get("event_type"), item.get("event_label_zh"), item.get("event_label_en"), small=True)}</td>'
-            f'<td class="rh-tl-headline">{_esc(item.get("headline"))}</td>'
-            "</tr>"
-        )
-    body = "".join(rows) or '<tr><td colspan="4">暂无轮次。</td></tr>'
-    return (
-        '<div class="rh-table-wrap">'
-        '<table class="rh-timeline">'
-        "<caption>全部轮次的确定性摘要；点击轮次可跳到审计详情。</caption>"
-        "<thead><tr><th scope=\"col\">轮次</th><th scope=\"col\">日期</th>"
-        "<th scope=\"col\">事件</th><th scope=\"col\">一句话摘要</th></tr></thead>"
-        f"<tbody>{body}</tbody>"
-        "</table>"
-        "</div>"
-    )
-
-
-def _render_key_results(
-    key_changes: Sequence[Mapping[str, Any]],
-    initial_results: Sequence[Mapping[str, Any]],
-    new_tables: Sequence[Mapping[str, Any]] = (),
-) -> str:
-    parts: list[str] = []
-    if key_changes:
-        rows: list[str] = []
-        for item in key_changes[:MAX_KEY_RESULT_CHANGES]:
-            match_note = (
-                ' <span class="rh-match-note">按行序匹配</span>'
-                if item.get("matching") == "row_order"
-                else ""
-            )
-            rows.append(
-                "<tr>"
-                f'<td><a href="#round-{_esc(item.get("round_id"))}">第 {_esc(item.get("round_id"))} 轮</a></td>'
-                f'<td><span class="rh-indicator">{_esc(item.get("row_key"))} · {_esc(item.get("field"))}</span>{match_note}</td>'
-                f'<td class="rh-value-change"><span class="rh-before">{_esc(item.get("before_text") or _number_text(item.get("before")))}</span>'
-                '<span class="rh-arrow" aria-hidden="true">→</span>'
-                f'<span class="rh-after">{_esc(item.get("after_text") or _number_text(item.get("after")))}</span></td>'
-                f'<td class="rh-source"><code>{_esc(item.get("path"))}</code> · {_esc(item.get("locator"))}'
-                + (
-                    f' <span class="rh-prev-note">对比第 {_esc(item.get("previous_round_id"))} 轮</span>'
-                    if item.get("previous_round_id")
-                    else ""
-                )
-                + "</td></tr>"
-            )
-        parts.append(
-            '<div class="rh-table-wrap">'
-            '<table class="rh-key-table">'
-            "<caption>按结果/系数表优先选取，最多 12 条跨轮数值变化；仅比较相邻且均可用的历史视图。</caption>"
-            '<thead><tr><th scope="col">轮次</th><th scope="col">指标</th>'
-            '<th scope="col">变化</th><th scope="col">来源（路径 · 定位）</th></tr></thead>'
-            f"<tbody>{''.join(rows)}</tbody>"
-            "</table>"
-            "</div>"
-        )
-    elif not new_tables:
-        parts.append('<p class="rh-muted">未提取到跨轮数值变化。</p>')
-    if new_tables:
-        table_rows: list[str] = []
-        for table in new_tables[:MAX_TOTAL_NEW_TABLES]:
-            if not isinstance(table, Mapping):
-                continue
-            rid = table.get("round_id")
-            values = table.get("initial_values") if isinstance(table.get("initial_values"), list) else []
-            value_parts: list[str] = []
-            for value in values[:3]:
-                if not isinstance(value, Mapping):
-                    continue
-                value_parts.append(
-                    f'<span class="rh-indicator">{_esc(value.get("row_key"))} · {_esc(value.get("field"))}</span>'
-                    f' = <span class="rh-after">{_esc(value.get("value_text") or _number_text(value.get("value")))}</span>'
-                    f' <span class="rh-source">{_esc(value.get("locator"))}</span>'
-                )
-            if value_parts:
-                values_html = "<br />".join(value_parts)
-                if len(values) > 3:
-                    values_html += f'<br /><span class="rh-more">另有 {len(values) - 3} 个首次数值</span>'
-            else:
-                values_html = _esc(table.get("summary") or "未提取到数值")
-            rows_count = table.get("rows")
-            columns_count = table.get("columns")
-            size = (
-                f"{_esc(rows_count)} 行 × {_esc(columns_count)} 列"
-                if rows_count is not None and columns_count is not None
-                else "未能解析"
-            )
-            table_rows.append(
-                "<tr>"
-                f'<td><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a></td>'
-                f'<td><code>{_esc(table.get("path"))}</code><div class="rh-prev-note">{size}</div></td>'
-                f'<td>{values_html}</td>'
-                f'<td class="rh-source">{_esc(_short_text(table.get("summary") or "", 120))}</td>'
-                "</tr>"
-            )
-        parts.append(
-            '<h4 class="rh-subhead">新增结果表（首次数值）</h4>'
-            '<div class="rh-table-wrap">'
-            '<table class="rh-newtable">'
-            "<caption>本轮新出现的 CSV/TSV/XLSX/XLSM/DTA 结果表；数值是文件中的首次数值（无上一轮可比），"
-            "不能证明由本轮代码生成。</caption>"
-            '<thead><tr><th scope="col">轮次</th><th scope="col">新增结果表</th>'
-            '<th scope="col">首次数值</th><th scope="col">摘要</th></tr></thead>'
-            f"<tbody>{''.join(table_rows)}</tbody>"
-            "</table>"
-            "</div>"
-        )
-    if initial_results:
-        items = "".join(
-            '<li>'
-            f'<span class="rh-indicator">{_esc(item.get("row_key"))} · {_esc(item.get("field"))}</span>'
-            f' = <span class="rh-init-value">{_esc(item.get("value_text") or _number_text(item.get("value")))}</span>'
-            f' <span class="rh-source"><code>{_esc(item.get("path"))}</code> · {_esc(item.get("locator"))}</span>'
-            "</li>"
-            for item in initial_results[:MAX_INITIAL_RESULTS]
-        )
-        parts.append(
-            '<details class="rh-details">'
-            f"<summary>基线初始结果（{len(initial_results)} 项，来自首轮历史视图）</summary>"
-            f'<ul class="rh-init-list">{items}</ul>'
-            "</details>"
-        )
-    return "".join(parts)
-
-
-def _render_history_depth_section(history: Mapping[str, Any]) -> str:
-    """Render earlier-round rollback, repeated attempts, supersession and persistence."""
-    raw_rounds = history.get("rounds") if isinstance(history.get("rounds"), list) else []
-    rounds = [item for item in raw_rounds if isinstance(item, Mapping)]
-    raw_superseded = (
-        history.get("superseded_results")
-        if isinstance(history.get("superseded_results"), list)
-        else []
-    )
-    superseded = [item for item in raw_superseded if isinstance(item, Mapping)]
-    if not superseded:
-        for round_item in rounds:
-            per_round = (
-                round_item.get("superseded_results")
-                if isinstance(round_item.get("superseded_results"), list)
-                else []
-            )
-            for record in per_round:
-                if isinstance(record, Mapping):
-                    superseded.append(record)
-    raw_spans = (
-        history.get("question_persistence")
-        if isinstance(history.get("question_persistence"), list)
-        else []
-    )
-    spans = [item for item in raw_spans if isinstance(item, Mapping)]
-    if not spans:
-        latest_by_start: dict[str, Mapping[str, Any]] = {}
-        for round_item in rounds:
-            persistence = round_item.get("question_persistence")
-            if isinstance(persistence, Mapping):
-                latest_by_start[str(persistence.get("stable_since_round_id") or "")] = (
-                    persistence
-                )
-        spans = list(latest_by_start.values())
-
-    truncated_bits: list[str] = []
-
-    # --- rollback targets -------------------------------------------------
-    rollback_rows: list[str] = []
-    for round_item in rounds:
-        targets = [
-            target
-            for target in (round_item.get("rollback_targets") or [])
-            if isinstance(target, Mapping)
-        ]
-        if not targets:
-            continue
-        rid = round_item.get("id")
-        target_bits: list[str] = []
-        matched_items: list[str] = []
-        for target in targets:
-            target_round = target.get("round_id")
-            details: list[str] = []
-            if target.get("methods_match") and target.get("methods"):
-                methods_text = "、".join(
-                    str(method) for method in (target.get("methods") or [])[:3]
-                )
-                details.append(
-                    "方法 "
-                    + methods_text
-                    + (" 回退" if target.get("methods_return") else " 相同")
-                )
-            matched_count = int(target.get("matched_value_count") or 0)
-            if matched_count:
-                details.append(f"数值回退 {matched_count} 项")
-            if not details:
-                details.append("方法/数值匹配")
-            baseline_note = (
-                ' <span class="rh-prev-note">基线</span>'
-                if target.get("is_baseline")
-                else ""
-            )
-            target_bits.append(
-                f'<a href="#round-{_esc(target_round)}">第 {_esc(target_round)} 轮</a>'
-                f"{baseline_note}：{_esc('、'.join(details))}"
-            )
-            values = (
-                target.get("matched_values")
-                if isinstance(target.get("matched_values"), list)
-                else []
-            )
-            for value in values[:2]:
-                if not isinstance(value, Mapping):
-                    continue
-                matched_items.append(
-                    '<li><span class="rh-indicator">'
-                    f'{_esc(value.get("row_key"))} · {_esc(value.get("field"))}</span> = '
-                    f'<span class="rh-after">{_esc(value.get("value_text") or _number_text(value.get("value")))}</span>'
-                    f' <span class="rh-source">本轮 {_esc(value.get("current_locator"))}；'
-                    f'第 {_esc(target_round)} 轮 {_esc(value.get("target_locator"))}</span></li>'
-                )
-            if target.get("matched_values_truncated"):
-                truncated_bits.append("回退匹配数值")
-                matched_items.append(
-                    f'<li class="rh-more">第 {_esc(target_round)} 轮另有匹配数值未逐条展示'
-                    f"（共 {matched_count} 项）。</li>"
-                )
-            if target.get("method_basis_truncated"):
-                truncated_bits.append("回退方法依据")
-        matched_html = (
-            f'<ul class="rh-mini-list">{"".join(matched_items)}</ul>'
-            if matched_items
-            else '<span class="rh-muted-inline">仅方法集合匹配，未提取到数值回退</span>'
-        )
-        rollback_rows.append(
-            "<tr>"
-            f'<td><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a>'
-            f'<div class="rh-prev-note">{_esc(round_item.get("event_label_zh") or "")}</div></td>'
-            f'<td>{"<br />".join(target_bits)}</td>'
-            f"<td>{matched_html}</td>"
-            '<td class="rh-source">候选；不证明研究意图回退或结论/笔记同步回退，需核对原文。</td>'
-            "</tr>"
-        )
-    parts: list[str] = ['<h4 class="rh-subhead">回退候选（任意更早轮次）</h4>']
-    if rollback_rows:
-        parts.append(
-            '<div class="rh-table-wrap"><table class="rh-depth-table">'
-            "<caption>本轮方法集合或数值回到更早轮次（不限于第 01 轮）；按目标轮次从早到晚最多展示 "
-            f"{MAX_ROLLBACK_TARGETS} 个；每个目标最多展示 {MAX_TARGET_MATCHED_VALUES} 个匹配数值。"
-            "回退候选不是动作发生或结论回退的证明。</caption>"
-            '<thead><tr><th scope="col">轮次</th><th scope="col">更早目标轮次</th>'
-            '<th scope="col">回退到目标的数值</th><th scope="col">匹配依据与边界</th></tr></thead>'
-            f"<tbody>{''.join(rollback_rows)}</tbody></table></div>"
-        )
-    else:
-        parts.append(
-            '<p class="rh-muted">未检测到方法或数值回到更早轮次的候选。</p>'
-        )
-
-    # --- repeated attempts ------------------------------------------------
-    repeated_rows: list[str] = []
-    for round_item in rounds:
-        attempts = [
-            attempt
-            for attempt in (round_item.get("repeated_attempts") or [])
-            if isinstance(attempt, Mapping)
-        ]
-        rid = round_item.get("id")
-        for attempt in attempts:
-            target_round = attempt.get("round_id")
-            methods_text = "、".join(
-                str(method) for method in (attempt.get("methods") or [])[:4]
-            )
-            basis_items: list[str] = []
-            for basis in attempt.get("method_basis") or []:
-                if not isinstance(basis, Mapping):
-                    continue
-                refs: list[str] = []
-                current = basis.get("current")
-                target = basis.get("target")
-                if isinstance(current, Mapping):
-                    refs.append(
-                        f'本轮 <code>{_esc(current.get("path"))}</code> · '
-                        f'{_esc(current.get("locator"))}'
-                    )
-                if isinstance(target, Mapping):
-                    refs.append(
-                        f'第 {_esc(target_round)} 轮 <code>{_esc(target.get("path"))}</code> · '
-                        f'{_esc(target.get("locator"))}'
-                    )
-                basis_items.append(
-                    f'<li><strong>{_esc(basis.get("method"))}</strong>：{"；".join(refs)}</li>'
-                )
-            basis_html = (
-                f'<ul class="rh-mini-list">{"".join(basis_items)}</ul>'
-                if basis_items
-                else '<span class="rh-muted-inline">未记录代码定位</span>'
-            )
-            if attempt.get("method_basis_truncated"):
-                truncated_bits.append("重复尝试方法依据")
-                basis_html += '<div class="rh-prev-note">方法集合多于 4 项，仅展示前 4 项依据。</div>'
-            difference = (
-                attempt.get("result_difference")
-                if isinstance(attempt.get("result_difference"), Mapping)
-                else {}
-            )
-            status = str(difference.get("status") or "")
-            status_label = "结果不同" if status == "different" else "结果不可比"
-            status_class = "rh-status-diff" if status == "different" else "rh-status-incomp"
-            examples_html_items: list[str] = []
-            examples = (
-                difference.get("examples")
-                if isinstance(difference.get("examples"), list)
-                else []
-            )
-            for example in examples:
-                if not isinstance(example, Mapping):
-                    continue
-                examples_html_items.append(
-                    '<li><span class="rh-indicator">'
-                    f'{_esc(example.get("row_key"))} · {_esc(example.get("field"))}</span> '
-                    f'<span class="rh-before">{_esc(example.get("target_value_text") or _number_text(example.get("target_value")))}</span>'
-                    '<span class="rh-arrow" aria-hidden="true">→</span>'
-                    f'<span class="rh-after">{_esc(example.get("current_value_text") or _number_text(example.get("current_value")))}</span>'
-                    f' <span class="rh-source">第 {_esc(target_round)} 轮 '
-                    f'{_esc(example.get("target_locator"))} → 本轮 '
-                    f'{_esc(example.get("current_locator"))}</span></li>'
-                )
-            if difference.get("examples_truncated"):
-                truncated_bits.append("重复尝试结果样例")
-                examples_html_items.append(
-                    f'<li class="rh-more">另有结果差异样例未逐条展示'
-                    f'（共 {_esc(difference.get("different_value_count"))} 项不同）。</li>'
-                )
-            examples_html = (
-                f'<ul class="rh-mini-list">{"".join(examples_html_items)}</ul>'
-                if examples_html_items
-                else ""
-            )
-            risk_html = (
-                '<div class="rh-prev-note">含按行序匹配，存在错配风险。</div>'
-                if difference.get("matching_risk")
-                else ""
-            )
-            repeated_rows.append(
-                "<tr>"
-                f'<td><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a></td>'
-                f'<td><a href="#round-{_esc(target_round)}">第 {_esc(target_round)} 轮</a>'
-                f'<div class="rh-prev-note">早 {_esc(attempt.get("distance"))} 轮</div></td>'
-                f'<td><strong>{_esc(methods_text)}</strong>{basis_html}</td>'
-                f'<td><span class="rh-status {status_class}">{_esc(status_label)}</span> '
-                f'{_esc(difference.get("summary") or "")}{examples_html}{risk_html}'
-                '<div class="rh-prev-note">候选，需核对原文；不等同重复劳动或错误。</div></td>'
-                "</tr>"
-            )
-    parts.append('<h4 class="rh-subhead">重复尝试候选</h4>')
-    if repeated_rows:
-        parts.append(
-            '<div class="rh-table-wrap"><table class="rh-depth-table">'
-            "<caption>本轮方法集合相对上一轮改变，并回到更早非相邻轮次的同一非空方法集合，"
-            "而数值结果不同或不可比；连续使用同一方法不会列为重复尝试，结果相同者按回退候选记录。"
-            f"每个回退目标最多展示 {MAX_REPEATED_VALUE_SAMPLES} 个结果差异样例。</caption>"
-            '<thead><tr><th scope="col">轮次</th><th scope="col">更早轮次</th>'
-            '<th scope="col">方法依据（本轮 ↔ 目标）</th>'
-            '<th scope="col">结果差异概况</th></tr></thead>'
-            f"<tbody>{''.join(repeated_rows)}</tbody></table></div>"
-        )
-    else:
-        parts.append(
-            '<p class="rh-muted">未检测到重复尝试候选；连续使用同一方法不会被列为重复尝试。</p>'
-        )
-
-    # --- superseded chains ------------------------------------------------
-    superseded_rows: list[str] = []
-    for record in superseded[:MAX_SUPERSEDED_RESULTS]:
-        rid = record.get("round_id")
-        path = str(record.get("path") or "")
-        row_key = str(record.get("row_key") or "")
-        field = str(record.get("field") or "")
-        context_bits: list[str] = []
-        previous_change = record.get("previous_change_round_id")
-        if previous_change:
-            context_bits.append(
-                f'此前变化轮 <a href="#round-{_esc(previous_change)}">第 {_esc(previous_change)} 轮</a>'
-            )
-        else:
-            context_bits.append("此前变化轮无（链首）")
-        context_bits.append(
-            f'链第 {_esc(record.get("change_index"))}/{_esc(record.get("change_count"))} 步'
-        )
-        if record.get("superseded"):
-            next_round = record.get("superseded_by_round_id")
-            context_bits.append(
-                f'本轮值被 <a href="#round-{_esc(next_round)}">第 {_esc(next_round)} 轮</a>'
-                f' 更新为 <span class="rh-after">{_esc(_number_text(record.get("superseded_by_value")))}</span>（已替代）'
-            )
-        else:
-            context_bits.append("本轮值尚未被后续轮次替代")
-        if record.get("chain_truncated"):
-            truncated_bits.append("结果替代链步骤")
-            context_bits.append(
-                f'更早 {_esc(record.get("omitted_change_count"))} 步未保存（链截断）'
-            )
-        locator_bits = [
-            f'本轮 <code>{_esc(path)}</code> · {_esc(record.get("current_locator"))}'
-        ]
-        if record.get("previous_round_id"):
-            locator_bits.append(
-                f'第 {_esc(record.get("previous_round_id"))} 轮 · '
-                f'{_esc(record.get("previous_locator"))}'
-            )
-        matching_note = (
-            ' <span class="rh-match-note">按行序匹配</span>'
-            if record.get("matching") == "row_order"
-            else ""
-        )
-        superseded_rows.append(
-            "<tr>"
-            f'<td><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a></td>'
-            f'<td><span class="rh-indicator">{_esc(row_key)} · {_esc(field)}</span>'
-            f'<div class="rh-prev-note"><code>{_esc(path)}</code></div></td>'
-            '<td class="rh-value-change">'
-            f'<span class="rh-before">{_esc(record.get("previous_text"))}</span>'
-            '<span class="rh-arrow" aria-hidden="true">→</span>'
-            f'<span class="rh-after">{_esc(record.get("current_text"))}</span>{matching_note}</td>'
-            f'<td>{"；".join(context_bits)}</td>'
-            f'<td class="rh-source">{"；".join(locator_bits)}</td>'
-            "</tr>"
-        )
-    parts.append('<h4 class="rh-subhead">结果替代链（同一表/行键/字段的多轮数值变化）</h4>')
-    if superseded_rows:
-        parts.append(
-            '<div class="rh-table-wrap"><table class="rh-depth-table">'
-            "<caption>同一表/行键/字段在相邻历史视图比较中至少发生两次数值变化时，按轮次串联；"
-            "排除重复/模拟次数字段，包含样本字段；按行序匹配的链可能错配；"
-            "数值被后续更新不等于研究结论被替代。</caption>"
-            '<thead><tr><th scope="col">变化轮次</th><th scope="col">指标</th>'
-            '<th scope="col">此前值 → 当前值</th>'
-            '<th scope="col">链式上下文（此前变化轮 / 是否被更新值替代）</th>'
-            '<th scope="col">证据定位</th></tr></thead>'
-            f"<tbody>{''.join(superseded_rows)}</tbody></table></div>"
-        )
-    else:
-        parts.append(
-            '<p class="rh-muted">未检测到多轮链式数值变化（同一字段至少两次变化）的结果替代记录。</p>'
-        )
-
-    # --- question persistence --------------------------------------------
-    persistence_rows: list[str] = []
-    for span in spans:
-        start_round = span.get("stable_since_round_id")
-        through_round = span.get("stable_through_round_id")
-        title = _short_text(span.get("question_title") or "", 80)
-        excerpt = _short_text(
-            span.get("question_excerpt")
-            or span.get("question_title")
-            or "",
-            120,
-        )
-        text_bits: list[str] = []
-        if title:
-            text_bits.append(f'<div class="rh-indicator">{_esc(title)}</div>')
-        if excerpt and excerpt != title:
-            text_bits.append(f'<div class="rh-excerpt">“{_esc(excerpt)}”</div>')
-        if not text_bits:
-            text_bits.append('<span class="rh-muted-inline">未提取到问题文字</span>')
-
-        def round_links(values: Any) -> str:
-            if not isinstance(values, list):
-                return ""
-            return "、".join(
-                f'<a href="#round-{_esc(str(rid))}">第 {_esc(str(rid))} 轮</a>'
-                for rid in values
-            )
-
-        change_bits: list[str] = []
-        if round_links(span.get("method_change_round_ids")):
-            change_bits.append(
-                "方法：" + round_links(span.get("method_change_round_ids"))
-            )
-        if round_links(span.get("specification_change_round_ids")):
-            change_bits.append(
-                "设定：" + round_links(span.get("specification_change_round_ids"))
-            )
-        if round_links(span.get("result_change_round_ids")):
-            change_bits.append(
-                "结果：" + round_links(span.get("result_change_round_ids"))
-            )
-        change_html = (
-            "<br />".join(change_bits)
-            if change_bits
-            else '<span class="rh-muted-inline">未记录到具体变化轮次</span>'
-        )
-        persistence_rows.append(
-            "<tr>"
-            f'<td><a href="#round-{_esc(start_round)}">第 {_esc(start_round)} 轮</a> → '
-            f'<a href="#round-{_esc(through_round)}">第 {_esc(through_round)} 轮</a>'
-            f'<div class="rh-prev-note">连续 {_esc(span.get("stable_round_count"))} 轮</div></td>'
-            f'<td>{"".join(text_bits)}'
-            f'<div class="rh-source">{_esc(span.get("question_path"))} · '
-            f'{_esc(span.get("question_locator"))}</div></td>'
-            f"<td>{change_html}</td>"
-            '<td class="rh-source">文字层持续，不代表研究判断或结论未变；候选，需核对原文。</td>'
-            "</tr>"
-        )
-    parts.append('<h4 class="rh-subhead">研究问题/假设持续</h4>')
-    if persistence_rows:
-        parts.append(
-            '<div class="rh-table-wrap"><table class="rh-depth-table">'
-            "<caption>可识别的问题/假设标题或正文行在至少连续两轮中文字一致，"
-            "且稳定起始轮之后出现过方法、设定或结果变化；"
-            "只统计文字层面的持续，不判断研究判断、结论或质量是否变化。</caption>"
-            '<thead><tr><th scope="col">稳定跨度</th><th scope="col">问题/假设文字</th>'
-            '<th scope="col">期间变化轮次</th><th scope="col">边界</th></tr></thead>'
-            f"<tbody>{''.join(persistence_rows)}</tbody></table></div>"
-        )
-    else:
-        parts.append(
-            '<p class="rh-muted">未检测到问题/假设文字连续 ≥2 轮保持稳定且期间方法或结果变化的情况。</p>'
-        )
-
-    if truncated_bits:
-        unique_bits = list(dict.fromkeys(truncated_bits))
-        parts.append(
-            '<p class="rh-muted">部分条目因上限截断（'
-            + _esc("、".join(unique_bits))
-            + "）；具体上限、省略数量与完整记录见 limitations 及 JSON 字段。</p>"
-        )
-    parts.append(
-        '<div class="rh-caveat rh-depth-caveat">'
-        "<h4>这些对照能说明什么、不能说明什么</h4>"
-        '<ul class="rh-caveat-list">'
-        "<li>回退候选只说明本轮方法集合或数值与更早某轮匹配；不证明研究意图回退，"
-        "也不证明结论、笔记或假设同步回退。</li>"
-        "<li>重复尝试候选只说明方法集合回到更早非相邻轮次且结果不同/不可比；"
-        "不等同重复劳动、错误或可忽略的结果。</li>"
-        "<li>结果替代链只串联已解析表格（CSV/TSV/XLSX/XLSM/DTA）数值字段的机械变化；数值被后续更新不等于"
-        "研究结论被替代，按行序匹配的链存在错配风险。</li>"
-        "<li>问题/假设持续只说明可识别文字未变；期间方法/结果变化已列出，"
-        "但文字稳定不代表研究判断、样本或结论未变。</li>"
-        "</ul></div>"
-    )
-    return "".join(parts)
-
-
-def _render_claim_evolution(changes: Sequence[Mapping[str, Any]]) -> str:
-    if not changes:
-        return (
-            '<p class="rh-muted">审计记录中没有记载研究问题或结论相关的主张变化'
-            "（none recorded）。</p>"
-        )
-    rows: list[str] = []
-    for item in changes:
-        rid = item.get("round_id")
-        claim_id = item.get("claim_id")
-        statement = _short_text(item.get("statement") or "", 100)
-        statement_html = f'<div class="rh-claim-statement">{_esc(statement)}</div>' if statement else ""
-        rows.append(
-            "<tr>"
-            f'<td><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a></td>'
-            f'<td><code class="rh-claim-id">{_esc(claim_id)}</code>{statement_html}</td>'
-            f'<td><span class="rh-claim-change">{_esc(_claim_change_label(item.get("change")))}</span></td>'
-            f'<td class="rh-claim-states">{_esc(_claim_change_summary(item))}</td>'
-            f'<td class="rh-claim-note">{_esc(_short_text(item.get("note") or "", 140))}</td>'
-            "</tr>"
-        )
-    return (
-        '<div class="rh-table-wrap">'
-        '<table class="rh-claim-table">'
-        "<caption>来自审计记录 claim_changes 与 claims 陈述；是审计模型的解读，不是历史文件直接核验的事实。</caption>"
-        '<thead><tr><th scope="col">轮次</th><th scope="col">主张</th>'
-        '<th scope="col">变化</th><th scope="col">状态摘要（前 → 后）</th>'
-        '<th scope="col">审计说明（摘录）</th></tr></thead>'
-        f"<tbody>{''.join(rows)}</tbody>"
-        "</table>"
-        "</div>"
-    )
-
-
-def _render_evidence_section(
-    history: Mapping[str, Any],
-) -> str:
-    summary = history.get("evidence_summary") if isinstance(history.get("evidence_summary"), Mapping) else {}
-    rounds = history.get("rounds") if isinstance(history.get("rounds"), list) else []
-    verified = int(summary.get("verified_assertions") or 0)
-    failed = int(summary.get("failed_assertions") or 0)
-    unsupported = int(summary.get("unsupported_assertions") or 0)
-    ambiguous = int(summary.get("ambiguous_assertions") or 0)
-    current_only = int(summary.get("current_only_assertions") or 0)
-    locator_count = int(summary.get("evidence_locator_assertions") or 0)
-    value_count = int(summary.get("value_assertions") or 0)
-    verification_provided = summary.get("verification_provided") is True
-    historical_ids = [str(item) for item in (summary.get("historical_round_ids") or [])]
-    unavailable_ids = [str(item) for item in (summary.get("unavailable_round_ids") or [])]
-    fallback_ids = [str(item) for item in (summary.get("current_fallback_round_ids") or [])]
-
-    def id_list(ids: Sequence[str], empty: str = "无") -> str:
-        if not ids:
-            return f'<span class="rh-muted-inline">{_esc(empty)}</span>'
-        return "、".join(
-            f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a>' for rid in ids
-        )
-
-    parts: list[str] = [
-        '<div class="rh-stats">'
-        f'<div class="rh-stat rh-stat-ok"><span class="rh-stat-num">{verified}</span><span class="rh-stat-label">已核验断言</span></div>'
-        f'<div class="rh-stat rh-stat-bad"><span class="rh-stat-num">{failed}</span><span class="rh-stat-label">冲突断言</span></div>'
-        f'<div class="rh-stat rh-stat-warn"><span class="rh-stat-num">{unsupported}</span><span class="rh-stat-label">无法核验断言</span></div>'
-        "</div>"
-    ]
-    if not verification_provided:
-        parts.append(
-            '<p class="rh-evidence-note rh-evidence-note-quiet">'
-            "本次构建没有提供核验结果（verification=None）：上面的计数为 0，只表示尚未核验，"
-            "不表示没有问题。下面的轮次范围仍然来自历史视图元数据。</p>"
-        )
-    else:
-        parts.append(
-            '<p class="rh-evidence-note">'
-            "「已核验」表示核验器在对应轮次的历史视图中机械定位到所引用的字段或数值；"
-            "「冲突」表示断言与文件内容不符；「无法核验」汇总 unsupported、ambiguous、粗粒度定位"
-            "以及历史视图不可用。计数同时覆盖证据定位（L2）与数值断言（L3）。"
-            "这些结果只说明文件/数值一致性，不证明审计判断或研究结论正确。</p>"
-        )
-        if locator_count or value_count:
-            parts.append(
-                f'<p class="rh-evidence-note rh-evidence-note-quiet">本次共统计 '
-                f"{locator_count} 项证据定位（L2）与 {value_count} 项数值断言（L3）。</p>"
-            )
-    if ambiguous:
-        parts.append(
-            f'<p class="rh-evidence-note">其中 {ambiguous} 项为 ambiguous（歧义），已计入「无法核验」。</p>'
-        )
-    if current_only:
-        parts.append(
-            f'<p class="rh-evidence-note rh-evidence-note-warn">其中 {current_only} 项针对当前快照回退'
-            "或未标明历史范围的检查，不代表对应轮次的历史状态。</p>"
-        )
-    parts.append(
-        '<div class="rh-scope-summary">'
-        f'<div><span class="rh-scope-label">历史视图可用</span>{id_list(historical_ids)}</div>'
-        f'<div><span class="rh-scope-label">历史视图不可用</span>{id_list(unavailable_ids, "无")}</div>'
-        f'<div><span class="rh-scope-label">当前快照回退</span>{id_list(fallback_ids, "无")}</div>'
-        "</div>"
-    )
-    if unavailable_ids:
-        parts.append(
-            '<p class="rh-evidence-note rh-evidence-note-warn">'
-            + _esc("不可用轮次：" + "、".join(f"第 {rid} 轮" for rid in unavailable_ids))
-            + "的历史状态不能由当前快照核验；这些轮次的相关断言已归入「无法核验」。</p>"
-        )
-    if fallback_ids:
-        parts.append(
-            '<p class="rh-evidence-note rh-evidence-note-warn">'
-            + _esc("回退轮次：" + "、".join(f"第 {rid} 轮" for rid in fallback_ids))
-            + "只对当前快照做了核验，不能代表该轮历史状态。</p>"
-        )
-    # Compact per-round evidence table: only rows with counts or non-historical scope.
-    per_round = summary.get("rounds") if isinstance(summary.get("rounds"), Mapping) else {}
-    rows: list[str] = []
-    for item in rounds:
-        rid = str(item.get("id"))
-        counts = per_round.get(rid) if isinstance(per_round.get(rid), Mapping) else {}
-        scope = str(counts.get("scope") or (item.get("evidence") or {}).get("scope") or "unavailable")
-        row_verified = int(counts.get("verified") or 0)
-        row_failed = int(counts.get("failed") or 0)
-        row_unsupported = int(counts.get("unsupported") or 0)
-        row_current = int(counts.get("current_only") or 0)
-        if not (row_verified or row_failed or row_unsupported) and scope == "historical_round":
-            continue
-        rows.append(
-            "<tr>"
-            f'<td><a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a></td>'
-            f"<td>{_esc(_scope_label(scope))}</td>"
-            f'<td class="rh-num">{row_verified}</td>'
-            f'<td class="rh-num">{row_failed}</td>'
-            f'<td class="rh-num">{row_unsupported}</td>'
-            f'<td class="rh-num">{row_current}</td>'
-            "</tr>"
-        )
-    if rows:
-        parts.append(
-            '<details class="rh-details" open>'
-            "<summary>逐轮核验计数（有计数或非历史范围的轮次）</summary>"
-            '<div class="rh-table-wrap"><table class="rh-evidence-table">'
-            "<thead><tr><th scope=\"col\">轮次</th><th scope=\"col\">视图范围</th>"
-            '<th scope="col">已核验</th><th scope="col">冲突</th><th scope="col">无法核验</th>'
-            '<th scope="col">当前快照核验</th></tr></thead>'
-            f"<tbody>{''.join(rows)}</tbody></table></div></details>"
-        )
-    errors = []
-    for key, label in (("evidence_errors", "证据核对错误"), ("value_errors", "数值核对错误")):
-        raw = summary.get(key)
-        if isinstance(raw, list):
-            for error in raw[:3]:
-                if isinstance(error, str) and error.strip():
-                    errors.append(f"{label}：{_short_text(error, 200)}")
-    if errors:
-        parts.append(
-            '<p class="rh-evidence-note rh-evidence-note-warn">核验报告记录了以下错误：'
-            + _esc("；".join(errors))
-            + "</p>"
-        )
-    return "".join(parts)
-
-
-_RH_STYLE = """
-<style>
-.rh-section {
-  --rh-paper: #fbfaf6;
-  --rh-panel: #ffffff;
-  --rh-panel-soft: #f4f1ea;
-  --rh-ink: #1d252c;
-  --rh-ink-soft: #3d4a54;
-  --rh-muted: #64717a;
-  --rh-line: #ddd7c9;
-  --rh-line-strong: #bcb4a1;
-  --rh-accent: #22595d;
-  --rh-accent-soft: #e6f0ee;
-  --rh-amber: #9a5a12;
-  --rh-amber-soft: #fbf1df;
-  --rh-red: #a23a2b;
-  --rh-red-soft: #faeae6;
-  --rh-green: #28664c;
-  --rh-green-soft: #e8f2ec;
-  --rh-blue: #2d4f78;
-  --rh-blue-soft: #eaf0f8;
-  --rh-violet: #5b4471;
-  --rh-violet-soft: #f0ebf5;
-  --rh-radius: 16px;
-  box-sizing: border-box;
-  margin: 24px 0;
-  padding: clamp(18px, 3vw, 34px);
-  background: var(--rh-paper);
-  color: var(--rh-ink);
-  border: 1px solid var(--rh-line);
-  border-radius: var(--rh-radius);
-  box-shadow: 0 1px 0 rgba(29, 37, 44, 0.04), 0 12px 32px rgba(29, 37, 44, 0.06);
-  font-family: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  font-size: 15.5px;
-  line-height: 1.82;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.rh-section * { box-sizing: border-box; }
-.rh-section h2, .rh-section h3, .rh-section h4, .rh-section h5 {
-  margin: 0;
-  color: var(--rh-ink);
-  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
-  font-weight: 700;
-  line-height: 1.35;
-  letter-spacing: 0.01em;
-}
-.rh-section h2 { font-size: clamp(24px, 3.2vw, 34px); }
-.rh-section h3 { font-size: clamp(19px, 2vw, 23px); margin: 26px 0 10px; }
-.rh-section h4 { font-size: 14px; letter-spacing: 0.04em; margin: 0 0 8px; }
-.rh-section p { margin: 0 0 10px; }
-.rh-section ul, .rh-section ol { margin: 0; padding: 0; list-style: none; }
-.rh-section a { color: var(--rh-accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.rh-section a:hover { color: #143e41; }
-.rh-section a:focus-visible { outline: 2px solid var(--rh-accent); outline-offset: 3px; border-radius: 4px; }
-.rh-section code {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 0.86em;
-  background: var(--rh-panel-soft);
-  border: 1px solid var(--rh-line);
-  border-radius: 5px;
-  padding: 0.06em 0.38em;
-  color: var(--rh-ink-soft);
-  overflow-wrap: anywhere;
-}
-.rh-head { border-bottom: 1px solid var(--rh-line); padding-bottom: 18px; margin-bottom: 18px; }
-.rh-eyebrow {
-  margin: 0 0 6px;
-  color: var(--rh-accent);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-.rh-head h2 { margin-bottom: 8px; }
-.rh-subtitle { color: var(--rh-muted); font-size: 13.5px; margin: 0; }
-.rh-lead {
-  margin: 0 0 12px;
-  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
-  font-size: 15.5px;
-  color: var(--rh-ink-soft);
-}
-.rh-section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin: 18px 0 8px; }
-.rh-section-title h3 { margin: 0; }
-.rh-section-title .rh-kicker { color: var(--rh-muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
-.rh-glance { display: grid; gap: 4px; margin: 0 0 8px; padding: 9px 12px; background: var(--rh-panel); border: 1px solid var(--rh-line); border-radius: 10px; }
-.rh-glance li { display: flex; flex-wrap: wrap; gap: 3px 9px; align-items: baseline; font-size: 13px; line-height: 1.6; }
-.rh-glance li + li { border-top: 1px dashed var(--rh-line); padding-top: 4px; }
-.rh-glance-round { font-weight: 700; white-space: nowrap; }
-.rh-glance-badge { color: var(--rh-muted); font-size: 12px; white-space: nowrap; }
-.rh-glance-text { color: var(--rh-ink-soft); }
-.rh-card {
-  position: relative;
-  margin: 0 0 10px;
-  padding: 10px 14px 9px;
-  background: var(--rh-panel);
-  border: 1px solid var(--rh-line);
-  border-left: 4px solid var(--rh-line-strong);
-  border-radius: 12px;
-}
-.rh-card.rh-tone-method { border-left-color: var(--rh-amber); }
-.rh-card.rh-tone-result { border-left-color: var(--rh-accent); }
-.rh-card.rh-tone-sample { border-left-color: var(--rh-blue); }
-.rh-card.rh-tone-conclusion { border-left-color: var(--rh-violet); }
-.rh-card.rh-tone-replication { border-left-color: var(--rh-blue); }
-.rh-card.rh-tone-question { border-left-color: var(--rh-violet); }
-.rh-card.rh-tone-code { border-left-color: var(--rh-blue); }
-.rh-card.rh-tone-doc { border-left-color: #7a858d; }
-.rh-card.rh-tone-mixed { border-left-color: var(--rh-amber); }
-.rh-card.rh-tone-unknown { border-left-color: #b9b2a3; }
-.rh-card.rh-tone-baseline { border-left-color: #6d7f6f; }
-.rh-card-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 2px; }
-.rh-card-kicker { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: center; color: var(--rh-muted); font-size: 12px; }
-.rh-card-kicker .rh-badge { align-self: center; }
-.rh-round-no { color: var(--rh-ink); font-weight: 700; letter-spacing: 0.02em; }
-.rh-date, .rh-commit, .rh-compare-note { white-space: nowrap; }
-.rh-commit code { font-size: 0.9em; }
-.rh-compare-note { color: var(--rh-amber); }
-.rh-card-title { font-size: 19px; line-height: 1.42; margin: 0; }
-.rh-title-tag {
-  display: inline-block;
-  margin-right: 8px;
-  padding: 1px 7px;
-  border: 1px solid var(--rh-line-strong);
-  border-radius: 999px;
-  color: var(--rh-muted);
-  font-family: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  vertical-align: 1px;
-}
-.rh-title-tag.rh-title-commit { color: var(--rh-accent); border-color: #b9d3cf; background: var(--rh-accent-soft); }
-.rh-headline { margin: 6px 0 8px; font-size: 14.5px; font-weight: 700; color: var(--rh-ink-soft); }
-.rh-narrative { display: block; margin: 3px 0 8px; padding-left: 0; color: var(--rh-ink-soft); font-size: 15px; line-height: 1.72; }
-.rh-narrative li { position: relative; padding-left: 24px; }
-.rh-narrative li::before {
-  counter-increment: rh-sentence;
-  content: counter(rh-sentence);
-  position: absolute;
-  left: 0;
-  top: 0.22em;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: var(--rh-panel-soft);
-  border: 1px solid var(--rh-line);
-  color: var(--rh-muted);
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 10px;
-  line-height: 15px;
-  text-align: center;
-}
-.rh-card-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px 18px; align-items: start; }
-.rh-keychanges { min-width: 0; }
-.rh-keychanges h4 { margin-bottom: 5px; }
-.rh-changes { display: grid; gap: 3px; font-size: 14px; }
-.rh-changes li { line-height: 1.62; }
-.rh-card-side { min-width: 0; display: grid; gap: 7px; align-content: start; }
-.rh-uncertainty-line {
-  margin: 0;
-  padding: 8px 10px;
-  background: var(--rh-amber-soft);
-  border: 1px solid #ead6b4;
-  border-radius: 9px;
-  color: #5c4a30;
-  font-size: 13px;
-  line-height: 1.62;
-}
-.rh-uncertainty-label {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 0 6px;
-  border: 1px solid #e4cda8;
-  border-radius: 4px;
-  background: #fff9ee;
-  color: var(--rh-amber);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  vertical-align: 1px;
-  white-space: nowrap;
-}
-.rh-card-details {
-  margin-top: 6px;
-  padding: 4px 8px;
-  border: 1px dashed var(--rh-line);
-  border-radius: 8px;
-  background: var(--rh-panel-soft);
-  font-size: 12px;
-}
-.rh-card-details summary { cursor: pointer; color: var(--rh-muted); font-weight: 600; line-height: 1.6; }
-.rh-details-hint { color: var(--rh-muted); font-weight: 400; opacity: 0.82; }
-.rh-detail-list { display: grid; gap: 4px; margin: 6px 0 0; color: var(--rh-ink-soft); line-height: 1.65; }
-.rh-detail-label { display: inline-block; margin-right: 6px; color: var(--rh-muted); font-size: 11px; font-weight: 600; }
-.rh-model-tag {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 0 5px;
-  border: 1px solid var(--rh-line-strong);
-  border-radius: 999px;
-  color: var(--rh-muted);
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.rh-changes li.rh-note-item { padding-left: 0; }
-.rh-change-kind {
-  display: inline-block;
-  min-width: 2.9em;
-  margin-right: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--rh-line);
-  border-radius: 5px;
-  background: var(--rh-panel-soft);
-  color: var(--rh-muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-align: center;
-  vertical-align: 1px;
-}
-.rh-change-kind-method { color: var(--rh-amber); border-color: #e4cda8; background: var(--rh-amber-soft); }
-.rh-change-kind-num { color: var(--rh-accent); border-color: #b9d3cf; background: var(--rh-accent-soft); }
-.rh-change-kind-note { color: var(--rh-violet); border-color: #d6c9e2; background: var(--rh-violet-soft); }
-.rh-change-kind-question { color: var(--rh-violet); border-color: #d6c9e2; background: var(--rh-violet-soft); }
-.rh-change-kind-history { color: #7a4b12; border-color: #e4cda8; background: var(--rh-amber-soft); }
-.rh-change-kind-audit { color: var(--rh-muted); border-color: var(--rh-line); }
-.rh-change-kind-exec { color: var(--rh-red); border-color: #e8c3bc; background: var(--rh-red-soft); }
-.rh-method-before, .rh-before { color: #7b3d31; }
-.rh-method-after, .rh-after { color: var(--rh-accent); font-weight: 700; }
-.rh-before, .rh-after { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.92em; }
-.rh-arrow { display: inline-block; margin: 0 5px; color: var(--rh-muted); font-weight: 400; }
-.rh-source { color: var(--rh-muted); font-size: 11.5px; white-space: normal; }
-.rh-source code { background: transparent; border: 0; padding: 0; font-size: 0.95em; color: var(--rh-muted); }
-.rh-indicator { font-weight: 600; color: var(--rh-ink-soft); }
-.rh-match-note { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: var(--rh-amber-soft); color: var(--rh-amber); font-size: 10px; }
-.rh-section-note { color: var(--rh-violet); font-size: 11px; }
-.rh-excerpt { color: var(--rh-ink-soft); }
-.rh-command { margin: 4px 0 2px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; font-size: 11.5px; }
-.rh-command code { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; color: var(--rh-ink-soft); }
-.rh-command-arrow { color: var(--rh-muted); }
-.rh-more { color: var(--rh-muted); font-size: 12px; list-style: none; }
-.rh-empty-line { color: var(--rh-muted); font-size: 13px; }
-.rh-caveat {
-  min-width: 0;
-  padding: 11px 12px 9px;
-  background: var(--rh-amber-soft);
-  border: 1px solid #ead6b4;
-  border-radius: 10px;
-}
-.rh-caveat h4 { color: var(--rh-amber); }
-.rh-caveat-list { display: grid; gap: 4px; color: #5c4a30; font-size: 12px; line-height: 1.6; }
-.rh-caveat-list li { position: relative; padding-left: 11px; }
-.rh-caveat-list li::before { content: "·"; position: absolute; left: 1px; color: var(--rh-amber); font-weight: 700; }
-.rh-card-foot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 9px; border-top: 1px dashed var(--rh-line); }
-.rh-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.rh-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rh-line); background: var(--rh-panel-soft); color: var(--rh-muted); font-size: 11px; white-space: nowrap; }
-.rh-chip-ok { color: var(--rh-green); border-color: #b8d5c3; background: var(--rh-green-soft); }
-.rh-chip-bad { color: var(--rh-red); border-color: #e4bdb5; background: var(--rh-red-soft); }
-.rh-chip-warn { color: var(--rh-amber); border-color: #ead6b4; background: var(--rh-amber-soft); }
-.rh-chip-scope { color: var(--rh-accent); border-color: #b9d3cf; background: var(--rh-accent-soft); }
-.rh-links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
-.rh-links a { white-space: nowrap; }
-.rh-badge {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-  align-self: flex-start;
-  padding: 2px 10px;
-  border: 1px solid var(--rh-line-strong);
-  border-radius: 999px;
-  background: var(--rh-panel-soft);
-  color: var(--rh-ink-soft);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.6;
-  white-space: normal;
-}
-.rh-badge-en { font-weight: 500; opacity: 0.82; }
-.rh-badge-sm { padding: 0 7px; font-size: 10.5px; }
-.rh-badge-method { color: var(--rh-amber); border-color: #e4cda8; background: var(--rh-amber-soft); }
-.rh-badge-result { color: var(--rh-accent); border-color: #b9d3cf; background: var(--rh-accent-soft); }
-.rh-badge-sample { color: var(--rh-blue); border-color: #c3d3e8; background: var(--rh-blue-soft); }
-.rh-badge-conclusion { color: var(--rh-violet); border-color: #d6c9e2; background: var(--rh-violet-soft); }
-.rh-badge-replication { color: var(--rh-blue); border-color: #c3d3e8; background: var(--rh-blue-soft); }
-.rh-badge-question { color: var(--rh-violet); border-color: #d6c9e2; background: var(--rh-violet-soft); }
-.rh-badge-code { color: var(--rh-blue); border-color: #c3d3e8; background: var(--rh-blue-soft); }
-.rh-badge-doc { color: #56616a; border-color: var(--rh-line); background: var(--rh-panel-soft); }
-.rh-badge-mixed { color: var(--rh-amber); border-color: #e4cda8; background: var(--rh-amber-soft); }
-.rh-badge-repeat { color: var(--rh-muted); border-color: var(--rh-line); }
-.rh-badge-unknown { color: var(--rh-muted); border-color: var(--rh-line-strong); border-style: dashed; }
-.rh-badge-baseline { color: #4d6152; border-color: #c6d3c8; background: #eef3ee; }
-.rh-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--rh-line); border-radius: 10px; background: var(--rh-panel); }
-.rh-section table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.62; }
-.rh-section caption { caption-side: top; text-align: left; padding: 8px 12px; color: var(--rh-muted); font-size: 12px; line-height: 1.55; border-bottom: 1px solid var(--rh-line); }
-.rh-section th { text-align: left; padding: 6px 9px; background: var(--rh-panel-soft); color: var(--rh-ink-soft); font-size: 12px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; border-bottom: 1px solid var(--rh-line); }
-.rh-section td { padding: 6px 9px; border-top: 1px solid #ebe6da; vertical-align: top; }
-.rh-section tbody tr:first-child td { border-top: 0; }
-.rh-table-wrap td:first-child { white-space: nowrap; }
-.rh-subhead { margin: 16px 0 8px; font-size: 14px; letter-spacing: 0.03em; }
-.rh-depth-table td { font-size: 12.5px; }
-.rh-depth-table td.rh-value-change { white-space: nowrap; }
-.rh-mini-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.rh-mini-list li { line-height: 1.58; }
-.rh-status { display: inline-block; padding: 0 6px; border-radius: 999px; border: 1px solid var(--rh-line); font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
-.rh-status-diff { color: var(--rh-amber); border-color: #e4cda8; background: var(--rh-amber-soft); }
-.rh-status-incomp { color: var(--rh-muted); border-color: var(--rh-line-strong); background: var(--rh-panel-soft); }
-.rh-depth-caveat { margin-top: 12px; }
-.rh-timeline td.rh-tl-id { white-space: nowrap; font-weight: 700; }
-.rh-timeline td.rh-tl-date { white-space: nowrap; color: var(--rh-muted); font-family: "Cascadia Code", Consolas, monospace; font-size: 11.5px; }
-.rh-timeline td.rh-tl-event { min-width: 148px; }
-.rh-timeline td.rh-tl-headline { color: var(--rh-ink-soft); min-width: 240px; }
-.rh-key-table td.rh-value-change { white-space: nowrap; }
-.rh-key-table td.rh-source { min-width: 150px; }
-.rh-prev-note { display: inline-block; color: var(--rh-muted); font-size: 10.5px; white-space: nowrap; }
-.rh-details { margin-top: 12px; padding: 9px 12px; background: var(--rh-panel); border: 1px solid var(--rh-line); border-radius: 10px; }
-.rh-details summary { cursor: pointer; color: var(--rh-ink-soft); font-weight: 600; font-size: 12.5px; }
-.rh-details[open] summary { margin-bottom: 8px; }
-.rh-init-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 4px 14px; font-size: 12px; }
-.rh-init-list li { line-height: 1.6; }
-.rh-init-value { font-family: "Cascadia Code", Consolas, monospace; color: var(--rh-accent); font-weight: 700; }
-.rh-claim-table td { font-size: 12px; }
-.rh-claim-id { font-weight: 700; }
-.rh-claim-statement { color: var(--rh-muted); font-size: 11.5px; margin-top: 2px; }
-.rh-claim-change { white-space: nowrap; font-weight: 600; color: var(--rh-violet); }
-.rh-claim-states { min-width: 180px; }
-.rh-claim-note { color: var(--rh-ink-soft); min-width: 160px; }
-.rh-muted { color: var(--rh-muted); font-size: 13.5px; }
-.rh-muted-inline { color: var(--rh-muted); font-size: 12px; }
-.rh-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
-.rh-stat { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--rh-line); border-radius: 10px; background: var(--rh-panel); }
-.rh-stat-num { font-family: "Cascadia Code", Consolas, monospace; font-size: 24px; font-weight: 700; line-height: 1.2; }
-.rh-stat-label { color: var(--rh-muted); font-size: 11.5px; }
-.rh-stat-ok .rh-stat-num { color: var(--rh-green); }
-.rh-stat-bad .rh-stat-num { color: var(--rh-red); }
-.rh-stat-warn .rh-stat-num { color: var(--rh-amber); }
-.rh-evidence-note { font-size: 12.5px; color: var(--rh-ink-soft); }
-.rh-evidence-note-quiet { color: var(--rh-muted); }
-.rh-evidence-note-warn { color: #7b4c16; }
-.rh-scope-summary { display: grid; gap: 3px; margin: 10px 0; padding: 9px 12px; background: var(--rh-panel); border: 1px solid var(--rh-line); border-radius: 10px; font-size: 12.5px; }
-.rh-scope-label { display: inline-block; min-width: 7.5em; color: var(--rh-muted); font-size: 11.5px; margin-right: 8px; }
-.rh-boundaries { display: grid; gap: 6px; margin: 0 0 10px; padding: 0 0 0 2px; font-size: 13px; color: var(--rh-ink-soft); }
-.rh-boundaries li { position: relative; padding-left: 14px; }
-.rh-boundaries li::before { content: "—"; position: absolute; left: 0; color: var(--rh-accent); }
-.rh-limitations { display: grid; gap: 4px; font-size: 11.5px; color: var(--rh-muted); line-height: 1.65; }
-.rh-limitations li { position: relative; padding-left: 12px; }
-.rh-limitations li::before { content: "·"; position: absolute; left: 1px; color: var(--rh-line-strong); font-weight: 700; }
-.rh-foot { margin: 22px 0 0; padding-top: 10px; border-top: 1px solid var(--rh-line); color: var(--rh-muted); font-size: 11px; letter-spacing: 0.02em; }
-.rh-empty { padding: 18px 20px; border: 1px dashed var(--rh-line-strong); border-radius: 12px; background: var(--rh-panel); }
-.rh-empty p { margin: 0 0 6px; }
-.rh-empty-title { font-weight: 700; color: var(--rh-ink); }
-.rh-divider { height: 1px; background: var(--rh-line); border: 0; margin: 26px 0 4px; }
-@media (max-width: 760px) {
-  .rh-section { padding: 16px 14px; border-radius: 12px; }
-  .rh-card { padding: 14px 13px 12px; }
-  .rh-card-grid { grid-template-columns: 1fr; }
-  .rh-stats { grid-template-columns: 1fr; }
-  .rh-section table { font-size: 12px; }
-  .rh-section th, .rh-section td { padding: 6px 8px; }
-  .rh-narrative { font-size: 13.5px; }
-}
-@media print {
-  .rh-section { box-shadow: none; border-color: #bbb; break-inside: auto; }
-  .rh-card, .rh-details, .rh-table-wrap, .rh-caveat { break-inside: avoid; }
-  .rh-details { display: block; }
-}
-</style>
-"""
-
-
-def _render_empty_state(history: Mapping[str, Any]) -> str:
-    limitations = history.get("limitations") if isinstance(history.get("limitations"), list) else []
-    limitation_html = ""
-    if limitations:
-        limitation_html = (
-            '<div class="rh-limitations-wrap"><h4>数据限制</h4>'
-            '<ul class="rh-limitations">'
-            + "".join(
-                f"<li>{_esc(item)}</li>"
-                for item in limitations[:6]
-                if isinstance(item, str) and item.strip()
-            )
-            + "</ul></div>"
-        )
-    return (
-        f'<section id="research-history" class="rh-section" lang="zh-CN">'
-        f"{_RH_STYLE}"
-        '<header class="rh-head">'
-        '<p class="rh-eyebrow">Research history</p>'
-        '<h2>研究历程 / Research history</h2>'
-        '<p class="rh-subtitle">由历史文件与审计元数据按固定规则提取；不使用模型生成叙述。</p>'
-        "</header>"
-        '<div class="rh-empty" role="status">'
-        '<p class="rh-empty-title">没有可用的轮次历史。</p>'
-        '<p>No round history was available. 未从审计数据或历史视图中读到任何轮次，'
-        "因此不生成时间线、数值变化或证据摘要。</p>"
-        f"{limitation_html}"
-        "</div>"
-        "</section>"
-    )
+# HTML rendering compatibility wrapper (implementation in round_history_report)
 
 
 def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
     """Render the research-history brief as a self-contained HTML section.
 
-    All dynamic text is escaped with :func:`html.escape`.  Styles are scoped to
-    the ``.rh-`` prefix and embedded in the section.  The function tolerates a
-    malformed or empty history and renders a small empty state instead.
+    Compatibility wrapper.  The renderer lives in
+    :mod:`roundweft.round_history_report`; the import is deferred to call time
+    because that module imports the extraction helpers and constants defined
+    here.  All dynamic text is escaped with :func:`html.escape`.  Styles are
+    scoped to the ``.rh-`` prefix and embedded in the section.  The function
+    tolerates a malformed or empty history and renders a small empty state
+    instead.
     """
-    if not isinstance(history, Mapping):
-        history = {}
-    rounds_raw = history.get("rounds")
-    rounds: list[Mapping[str, Any]] = [
-        item for item in rounds_raw if isinstance(item, Mapping)
-    ] if isinstance(rounds_raw, list) else []
-    available = bool(history.get("available")) and bool(rounds)
-    if not available:
-        return _render_empty_state(history)
+    from .round_history_report import render_round_history_html as _render
 
-    try:
-        recent_value = int(recent_limit)
-    except (TypeError, ValueError):
-        recent_value = 4
-    if recent_value < 0:
-        recent_value = 0
-    recent = rounds[-recent_value:] if recent_value else []
-    project_title = str(history.get("project_title") or "未命名项目").strip() or "未命名项目"
-    round_count = int(history.get("round_count") or len(rounds))
-    key_changes = history.get("key_result_changes") if isinstance(history.get("key_result_changes"), list) else []
-    initial_results = history.get("initial_results") if isinstance(history.get("initial_results"), list) else []
-    new_tables = history.get("new_tables") if isinstance(history.get("new_tables"), list) else []
-    claim_changes = (
-        history.get("question_and_conclusion_changes")
-        if isinstance(history.get("question_and_conclusion_changes"), list)
-        else []
-    )
-    limitations = history.get("limitations") if isinstance(history.get("limitations"), list) else []
-    timeline = history.get("timeline") if isinstance(history.get("timeline"), list) else [
-        {
-            "id": item.get("id"),
-            "date": item.get("date"),
-            "event_type": item.get("event_type"),
-            "event_label_zh": item.get("event_label_zh"),
-            "event_label_en": item.get("event_label_en"),
-            "headline": item.get("headline"),
-        }
-        for item in rounds
-    ]
-    timeline_items = [item for item in timeline if isinstance(item, Mapping)]
-
-    # Top summary of the recent rounds: compact inline labels with links.
-    recent_inline: list[str] = []
-    for item in recent:
-        rid = item.get("id")
-        event_type = item.get("event_type")
-        zh, en = EVENT_LABELS.get(str(event_type), EVENT_LABELS["unknown"])
-        zh = item.get("event_label_zh") if isinstance(item.get("event_label_zh"), str) and item.get("event_label_zh") else zh
-        en = item.get("event_label_en") if isinstance(item.get("event_label_en"), str) and item.get("event_label_en") else en
-        recent_inline.append(
-            f'<a href="#round-{_esc(rid)}">第 {_esc(rid)} 轮</a>'
-            f" {_esc(zh)} / {_esc(en)}"
-        )
-    recent_count = len(recent)
-    lead = (
-        f"<strong>{_esc(project_title)}</strong> 共 {round_count} 轮。"
-        + (
-            f"最近 {recent_count} 轮："
-            + "；".join(recent_inline)
-            + "。下面先看逐轮卡片，再看时间线、关键结果、主张演化与证据边界。"
-            if recent_count
-            else "当前没有展示最近轮次卡片，下面给出全部轮次的时间线与证据边界。"
-        )
-    )
-    glance_html = ""
-    recent_heading = f"最近 {recent_count} 轮" if recent_count else "最近轮次"
-
-    # Reading boundaries (static deterministic caveats + history limitations).
-    boundaries = [
-        "本段完全由确定性、基于模式的规则从历史文件与审计元数据中提取；未调用模型生成叙述，"
-        "事件标签是机械启发式，不是对研究质量、进展或努力程度的评价。",
-        "笔记/论文摘录是新增文字行的候选；其中出现“反向因果”“内生性”“识别”“工具变量”等词，"
-        "只代表文字匹配，不代表语义或因果论证已经核验。",
-        "代码文件变化不等于代码已实际执行；没有运行日志不等于没有运行；结果文件也不能证明"
-        "结果由哪段代码生成。运行类日志只能提示存在运行记录。",
-        "数值变化仅来自 CSV/TSV/XLSX/XLSM/DTA 文件与可用历史视图；只在相邻两轮视图都可用时比较；"
-        "无唯一主键时按行序匹配会明确标注，存在错配风险；XLSX 仅读取第一个工作表（公式取缓存值），"
-        "DTA 仅读取 117/118；Parquet、SAS、SPSS、R 数据、旧版 .xls 与 LaTeX 表格不解析。",
-        "审计标题、摘要与 claim_changes 是审计模型解读；卡片使用确定性叙述，审计标题已标注来源，"
-        "主张演化单独标注。核验计数只说明机械定位或数值一致性，不证明研究结论正确。",
-        "更早轮次的回退候选、重复尝试候选、结果替代链与问题/假设持续由同一套确定性规则得出："
-        "回退候选只说明方法集合或数值与更早某轮匹配；重复尝试只说明方法集合回到更早非相邻轮次"
-        "而结果不同/不可比；结果替代只串联数值字段的多轮变化；问题持续只说明文字未变。"
-        "它们都不证明研究意图、研究质量或结论发生变化，涉及判断的条目需核对原文。",
-    ]
-    boundary_html = "".join(f"<li>{_esc(item)}</li>" for item in boundaries)
-    limitation_items = [
-        str(item) for item in limitations if isinstance(item, str) and item.strip()
-    ]
-    limitation_html = ""
-    if limitation_items:
-        shown = limitation_items[:12]
-        more = len(limitation_items) - len(shown)
-        limitation_html = (
-            '<details class="rh-details">'
-            f"<summary>数据限制（来自历史层，共 {len(limitation_items)} 条）</summary>"
-            '<ul class="rh-limitations">'
-            + "".join(f"<li>{_esc(item)}</li>" for item in shown)
-            + (f"<li>其余 {more} 条限制见数据结构中的 limitations。</li>" if more > 0 else "")
-            + "</ul></details>"
-        )
-
-    evidence_summary = (
-        history.get("evidence_summary")
-        if isinstance(history.get("evidence_summary"), Mapping)
-        else {}
-    )
-    historical_count = len(evidence_summary.get("historical_round_ids") or [])
-    unavailable_count = len(evidence_summary.get("unavailable_round_ids") or [])
-    fallback_count = len(evidence_summary.get("current_fallback_round_ids") or [])
-
-    recent_cards_html = _render_recent_cards(recent) if recent else (
-        '<p class="rh-muted">当前 recent_limit 为 0，未展示最近轮次卡片。</p>'
-    )
-
-    history_version = _esc(history.get("history_version") or HISTORY_VERSION)
-    return (
-        f'<section id="research-history" class="rh-section" lang="zh-CN">'
-        f"{_RH_STYLE}"
-        '<header class="rh-head">'
-        '<p class="rh-eyebrow">Research history</p>'
-        '<h2>研究历程 / Research history</h2>'
-        '<p class="rh-subtitle">由历史文件与审计元数据按固定规则提取；'
-        "卡片叙述不使用模型生成的摘要。所有引用可回到对应轮次的历史视图。</p>"
-        "</header>"
-        '<p class="rh-lead">'
-        + lead
-        + "</p>"
-        f'<div class="rh-section-title"><h3>{_esc(recent_heading)}</h3>'
-        '<span class="rh-kicker">recent rounds · chronological</span></div>'
-        f"{recent_cards_html}"
-        '<hr class="rh-divider" />'
-        '<div class="rh-section-title"><h3>研究迭代时间线</h3>'
-        f'<span class="rh-kicker">all {round_count} rounds</span></div>'
-        f"{_render_timeline(timeline_items)}"
-        '<div class="rh-section-title"><h3>关键结果变化</h3>'
-        '<span class="rh-kicker">numeric before → after · result tables first</span></div>'
-        f"{_render_key_results(key_changes, initial_results, new_tables)}"
-        '<div class="rh-section-title"><h3>更早轮次对照：回退、重复尝试、结果替代与问题持续</h3>'
-        '<span class="rh-kicker">earlier-round rollback · repeated attempts · superseded values · persistent questions</span></div>'
-        '<p class="rh-muted">以下对照只使用可用的逐轮历史视图和相邻轮次比较结果，'
-        "回答“本轮是否回到更早某轮”“是否重复过更早的方法”“同一数值是否被后续更新”“问题文字是否持续”"
-        "四个机械问题；它们是可复核的候选信号，不是对研究动机、结论或质量的判断。</p>"
-        f"{_render_history_depth_section(history)}"
-        '<div class="rh-section-title"><h3>研究问题与结论演化</h3>'
-        '<span class="rh-kicker">audit claim_changes · model interpretation</span></div>'
-        '<p class="rh-muted">以下来自审计记录：是审计模型对主张状态与措辞的判断，'
-        "不是历史文件直接核验的事实；引用的核心证据见各轮卡片与证据核验。</p>"
-        f"{_render_claim_evolution(claim_changes)}"
-        '<div class="rh-section-title"><h3>证据一致性</h3>'
-        '<span class="rh-kicker">verification counts · view scopes</span></div>'
-        f"{_render_evidence_section(history)}"
-        '<div class="rh-section-title"><h3>阅读边界</h3>'
-        '<span class="rh-kicker">what this brief can and cannot establish</span></div>'
-        f'<ul class="rh-boundaries">{boundary_html}</ul>'
-        f"{limitation_html}"
-        '<p class="rh-foot">'
-        f"研究历程 history_version {history_version} · "
-        f"历史视图 {historical_count} 轮 · 不可用 {unavailable_count} 轮 · "
-        f"当前快照回退 {fallback_count} 轮 · 不含模型生成的叙述。"
-        "</p>"
-        "</section>"
-    )
+    return _render(history, recent_limit=recent_limit)
 
 
 __all__ = [

@@ -11,7 +11,9 @@ write separate outputs:
 - **Basic** (`--basic`) is model-free. It compares Git history and result tables with
   key-aware row matching, tracks current Git working-state changes and a continuous
   local baseline (including for non-Git folders), and writes a mechanical-observation
-  report with no semantic labels. It needs no agent, API, login, or prior audit. See
+  report with no semantic labels. The shared research-history layer adds result
+  lifecycle, cross-file related-result, file restoration and static Python model
+  candidates. It needs no agent, API, login, or prior audit. See
   [`basic-mode.md`](basic-mode.md) and [`table-matching.md`](table-matching.md).
 - **Semantic** (the default, described in this guide) asks a separate-context auditor to
   populate claims and round effects, then verifies its citations and declared numeric
@@ -99,6 +101,9 @@ comparison. A stable non-numeric label column is eligible as an inferred key, ke
 long-format `statistic,value` tables comparable. Format limits, row locators, and
 research-history matching rules are under
 [Research history](#research-history-homepage).
+The research-history lifecycle layer reports added, modified, removed, restored and
+structurally deleted results on the same parsed tables, including row, column and file
+additions and deletions; see [Result lifecycle](#result-lifecycle).
 
 Basic reports objective movement rather than research meaning: a 96-row result table
 with 46 changed rows is reported as that, without labels for deepening, correction,
@@ -220,8 +225,9 @@ compares adjacent historical views and the audit record:
 
 - recent round cards: event label, date/commit, a short narrative, method or
   specification changes, numeric before/after values, newly added result tables, notes
-  excerpts, earlier-round rollback/repeated-attempt/supersession/question-persistence
-  indicators when detected, a concise "尚无法确认" line and evidence links;
+  excerpts, result-lifecycle/related-result/restoration/model indicators when detected,
+  earlier-round rollback/repeated-attempt/supersession/question-persistence indicators,
+  a concise "尚无法确认" line and evidence links;
 - full timeline, key result changes table, newly added result tables, claim/conclusion
   evolution, and an evidence-consistency summary;
 - an earlier-round comparison section ("更早轮次对照：回退、重复尝试、结果替代与问题持续") with tables for
@@ -229,12 +235,16 @@ compares adjacent historical views and the audit record:
   question/hypothesis spans, each with candidate caveats and evidence locators;
 - a reading-boundary block: method/specification labels come from code text patterns;
   numeric changes come from parsed table comparisons (CSV/TSV/TAB; XLSX/XLSM first
-  worksheet with cached formula values; Stata DTA 117/118); natural-language excerpts
-  are candidates; code and result changes do not establish execution or generation.
+  worksheet with cached formula values; Stata DTA 117/118); result lifecycle, related
+  groups, restoration candidates and model events are deterministic candidates
+  (model events are Python-AST-only); natural-language excerpts are candidates; code
+  and result changes do not establish execution or generation.
 
 Event states are separate: confirmed changes, confirmed identical selected views (only
 when the view hashes match), conclusion-change candidates, rollback candidates, unknown,
-and insufficient material. Retraction/withdrawal language in notes (for example
+and insufficient material. v0.0.16 adds candidate states with their own labels:
+`historical_result_restored`, related-result groups, byte-level restoration candidates,
+and static model events whose execution is not confirmed. Retraction/withdrawal language in notes (for example
 "撤回此前结论"、"证据不足以支持"、"retract"、"no longer support") counts as conclusion-change evidence
 even without a Conclusion heading. A changed note that mentions a conclusion but cannot
 be reliably classified is shown as **结论变化候选（需核对原文）**, not as "no change".
@@ -247,8 +257,8 @@ audit labels.
 Earlier-round depth is additive: `history_version` stays `0.1`, and existing keys and
 meanings are unchanged. Each round also records compact `result_state` (counts of
 numeric cells read from that round's historical view) and `question_state` (detected
-question/hypothesis headings or prose lines). The HTML renders the new information
-inside the same self-contained `.rh-` section:
+question/hypothesis headings or prose lines). The HTML renders the research-history
+fields inside the same self-contained `.rh-` section:
 
 - `rollback_targets` (per round): every earlier round, not only round 01, whose method
   set and/or numeric state the current round returns to. Each target has `round_id`,
@@ -282,6 +292,13 @@ inside the same self-contained `.rh-` section:
   `change_round_ids` (with method/specification/result change round ids). It measures
   text stability only.
 
+The v0.0.16 additions are additive too: top-level `result_lifecycle`, `related_results`,
+`restored_files` and `model_tracking`, and per-round `result_lifecycle`, `restored_files`,
+`related_result_groups`, `model_analysis` and `model_changes`. They are described under
+[Result lifecycle](#result-lifecycle), [Cross-file related-result candidates](#cross-file-related-result-candidates),
+[Byte-level restoration candidates](#byte-level-restoration-candidates) and
+[Python model tracking](#python-model-tracking).
+
 Cross-round numeric comparison reads CSV/TSV/TAB (comma/tab separated; UTF-8 with
 optional BOM, UTF-16 with BOM), XLSX/XLSM (first worksheet only; formulas use cached
 values; macros are ignored; a formula cell without a cached value is empty), and Stata
@@ -294,7 +311,11 @@ their physical row numbers. Legacy `.xls`, ODS, Parquet, SAS, SPSS, R data, and 
 formats are recorded without cell-level comparison. Numeric cells are compared as finite
 floats with tolerance `1e-9`. Rows match by the shortest prefix of non-numeric columns
 that is non-empty and unique on both sides; without such a key, rows align by position
-only when the header and row count are identical (`matching="row_order"`).
+only when the header and row count are identical (`matching="row_order"`); when the row
+count differs and no key exists, only content-multiset row additions/deletions are
+reported and no numeric comparison is made. This research-history key rule is separate
+from Basic's observation-layer row matching (declared key, inferred key, or content
+multiset; see [`table-matching.md`](table-matching.md)).
 
 Research-history table parsing is capped at 5 MiB per file, 5,000 data rows, 100
 columns, 60 table files per round, and 40 table changes. New lists are capped:
@@ -304,18 +325,157 @@ columns, 60 table files per round, and 40 table changes. New lists are capped:
 `MAX_QUESTION_PERSISTENCE_SPANS` 12; rollback and repeated-attempt evidence lists are
 capped at 12 per candidate. Truncation is recorded in fields, evidence limits, and
 `limitations`; HTML shows the same caveats next to the tables and escapes every dynamic
-string.
+string. The v0.0.16 lifecycle, related-result, restoration and model caps are stated in
+the sections below; each records omitted counts in fields and `limitations`.
+
+### Result lifecycle
+
+The v0.0.16 research-history layer reports what happened to a result, not only cells
+that were numeric on both sides. `result_lifecycle` is recorded per round and aggregated
+at the top level; each event names its `type`, `path`, row/column or field where
+applicable, before/after state and text, locator, `matching`, `category`, `basis`,
+`certainty` and a `note`.
+
+| Event type | Meaning |
+|---|---|
+| `numeric_added` | A numeric value appears: a non-numeric cell becomes numeric, or a new row/column/file contains numeric values (as a summary event). |
+| `numeric_modified` | A matched cell's numeric value changed. |
+| `numeric_removed` | A numeric cell became empty or a missing-value token (`NA`, `NaN`, `null`, `.`, ...); also the summary event for numbers removed with a deleted row/column/file. |
+| `numeric_from_empty` | An empty or missing cell became numeric. |
+| `row_added` / `row_deleted` | A row appears or disappears in a matched table. |
+| `column_added` / `column_deleted` | A column appears or disappears in a changed header. |
+| `file_added` / `file_deleted` | A result-table file appears, or is absent from the current view. |
+| `historical_result_restored` | A numeric value returns to a value seen in an earlier non-adjacent round (candidate). |
+| `indeterminate` | A numeric cell became non-numeric text (for example `0.028***`, `(0.009)` or `pending`); no removal or modification is inferred. |
+
+Availability is separate from a real deletion. A missing historical view, unreadable
+file, oversized table or read-budget limit is recorded as `material_unavailable`;
+malformed table content is `parse_error`; a table absent from an available view whose
+previous content cannot be parsed is recorded as `file_deleted_unparsed` with a parse
+problem. Only an absent row, column or file in an available and parsed view is reported
+as deleted. A numeric cell that becomes empty or `NA` is `numeric_removed` and marked as
+missing data, not as a deleted result.
+
+A changed header — including a pure column reorder — sets `header_changed` and
+`matching="none"` and does no row-by-row numeric comparison. Header names are compared
+as a multiset, so column additions/deletions are recorded and a pure reorder produces no
+column events. Matched-cell numeric events (`numeric_modified`, `numeric_removed`, `numeric_from_empty`, and
+`numeric_added` from a non-numeric cell) are one event per cell. Structural events are
+one event per row, column or file and may carry a companion numeric summary event with
+`numeric_value_count`, `numeric_fields` and up to six `sample_values`. The two
+granularities are not additive: do not sum a deleted row's summary count and its
+individual cells. Narratives and the HTML table label these structural summaries
+separately (for example `随行删除的数值`, `新增列中的数值`) so they are not read as a
+cell becoming empty.
+
+`historical_result_restored` is derived after comparison: when a numeric `after` value
+matches the same `(path, row_key, field)` in an earlier non-adjacent available round
+within `1e-9`, an additional candidate event names the `target_round_id` and
+`target_locator`. Row-order matches are marked `candidate_row_order`; the event does
+not claim that the study design, protocol or conclusion returned.
+
+Lifecycle output is capped at 120 events per round and 240 top-level events, with up to
+24 notes per round and 6 value samples per event; per-round events are retained when
+the top level truncates. The HTML section renders the same events and caveats.
+
+### Cross-file related-result candidates
+
+`related_results` groups numeric `table_changes` entries from the same round and previous
+round when they share the same `field` and the same `before` and `after` values within
+`1e-9`, and the group contains at least two distinct `path` values. A group is a display
+candidate, not a claim that one experiment produced the changes: equal values can come
+from independent analyses. Every input entry is a source; `sources` keeps up to 24 per
+group, while `source_count`, `path_count` and `paths` describe all sources. Entries are
+never merged into or removed from `table_changes`, and `candidate` is always `true`.
+Groups are capped at 20, and truncation is recorded in group fields, `meta` and
+`limitations`.
+
+Each group carries `group_id`, `round_id`, `previous_round_id`, `field`, `before`/`after`
+and text, `direction`, `paths`, `path_count`, `source_count`, `sources`,
+`sources_truncated`, `sources_omitted`, `candidate`, `basis`, `long_format` and a caveat
+`note`. Per-round `related_result_groups` mirrors the groups for that round; the report
+adds “跨文件关联结果” and shows every retained source with its path, row key and
+locator. When the field is `value`/`values` and the group's row keys differ (as in
+long-format `statistic,value` tables), the group is flagged `long_format=True` and its
+note warns that equal numeric changes in different rows need not be the same metric.
+
+### Byte-level restoration candidates
+
+`restored_files` lists files in the current view whose bytes match an earlier
+non-adjacent round and differ from the immediately previous round. A protocol-style path
+(under `protocol/`, or a filename containing `protocol`, `prereg`, `analysis_plan`,
+`analysis-plan`, `study_plan` or `study-plan`) is labelled `protocol`; a code or
+non-result config file is labelled `code`; other restorations (including documentation
+and table files) are not listed. Each entry records `round_id`, `previous_round_id`,
+`path`, `kind`, `category`, `sha256`, `previous_sha256`, `target_round_id` (the latest
+matching earlier round), `matching_round_ids`, a whole-file locator and a caveat note.
+The list is capped at 20 files per round.
+
+Restoration is byte equality only. It does not establish that the file was executed or
+that methods, conclusions or study plans returned, and it does not suppress method or
+model events for the same round; those remain separate candidates. The report adds
+“文件恢复候选”.
+
+### Python model tracking
+
+`python_static.py` parses Python source with `ast`; `model_tracking.py` compares each
+round with the previous round. Per round, `model_analysis` contains `files`,
+`files_analyzed`, `files_total`, `files_skipped`, `previous_files_total`,
+`defined_models`, `called_models`, `training_calls`, `prediction_calls`,
+`reassignments`, `unresolved`, `uncertainties`, `events`, the event and entity omitted
+counts, `suppressed_call_changes`, `execution` and a note. The top-level `model_tracking`
+contains the capped event list, `events_total`, `events_omitted`, `counts`,
+`rounds_with_events`, `version`, `execution` and the same note.
+
+Event types are `model_definition_changed` (same bound class, changed constructor
+parameters), `model_replaced` (the class bound to a model variable changed),
+`model_call_changed` (a fit/predict-family call site invokes a different class),
+`model_added`, `model_removed`, `model_call_added` and `model_call_removed`. A model
+replacement merges same-round call-class changes into the replacement; seed/randomness
+constructor changes (`random_state`, `random_seed`, `seed`, `rng`, `n_jobs`, `verbose`)
+do not create definition changes. Each event records path, model/class, optional call,
+changed parameters, before/after values, source line locator, `basis`,
+`certainty: static_candidate` and `source: python_ast`.
+
+Only `.py` files are analyzed, at most 20 per round, with changed paths first. Each file
+is capped at 300,000 characters and 100,000 AST nodes; each round emits at most 24
+events and each entity list keeps at most 40 items, while the top level keeps at most
+120 events. Nothing is imported, executed or evaluated: `execution.confirmed` is always
+`false`. There is no cross-file resolution, no R analysis and no dynamic analysis;
+`getattr`/`setattr`, `eval`/`exec`, `importlib`, unknown receivers and ambiguous bindings
+appear in `unresolved`/`uncertainties` instead of being inferred. “Defined” means
+instantiated and bound in source; “called” means a statically resolved fit/predict-family
+call; neither proves execution, and a model the analyzer did not recognize is not thereby
+unused. Model events are included in round narratives, uncertainties, `evidence_refs`
+and the HTML section “模型与调用（Python AST 静态分析）”.
+
+### Research-history implementation
+
+The HTML renderer lives in `roundweft/round_history_report.py`;
+`roundweft.round_history.render_round_history_html` remains a compatibility export.
+Extraction is split across `roundweft/round_history.py` (comparison, methods,
+narratives and aggregation), `result_lifecycle.py`, `result_linking.py`,
+`model_tracking.py` and `python_static.py`. Locally generated v0.0.16 Basic and
+Semantic reports both use the shared renderer for the result-lifecycle, related-result,
+file-restoration and models/calls sections.
 
 These fields are deterministic candidates from selected file views. They do not
 establish code execution, which code produced a result, duplicate work, error, a
 preferred result, or that a method, value, or wording change altered the conclusion or
-its quality. Activities the deterministic pass does not recognize are listed with each
-validation report.
+its quality. Lifecycle availability problems (`material_unavailable`, `parse_error`)
+mean that no comparison was made, not that a result was deleted. Model events are static
+candidates from Python AST only. Activities the deterministic pass does not recognize
+are listed with each validation report.
 
 `round-history.json` is saved with each run; Semantic runs also save
-`round-observations.json`. Model audit titles/summaries are labelled as model
-interpretation and secondary to the deterministic facts. Audit sections (claims,
-evolution, verification, protocol, ledger) remain below the research-history section.
+`round-observations.json`. It carries `result_lifecycle`, `related_results`,
+`restored_files` and `model_tracking` alongside the earlier history fields, with
+per-round `model_analysis` and `related_result_groups`. Model audit titles/summaries
+are labelled as model interpretation and secondary to the deterministic facts. Audit
+sections (claims, evolution, verification, protocol, ledger) remain below the
+research-history section. The v0.0.16 held-out evaluation measured this extractor on a
+frozen five-project corpus; see [`heldout-v016.md`](heldout-v016.md) for precision,
+recall, format gaps and reuse rules.
 
 ## Round inference
 
@@ -406,7 +566,7 @@ Default layout:
     round-evidence/           per-round historical views and index.json (Git-bound rounds)
     history-privacy.json      historical-material preflight, scan summary, and authorization record
     round-observations.json   observations used by the research-history brief
-    round-history.json        deterministic research-history brief
+    round-history.json        deterministic research-history brief (lifecycle, related results, restoration, model tracking)
     report.html               immutable per-run report
     run.json                  run metadata, inference, drift, and verification summary
   runs/0002/ ...
@@ -526,11 +686,19 @@ operational failures; it needs no auditor.
   values; macros ignored), and Stata DTA 117/118 (value labels and display formats
   ignored). Other formats are recorded without cell-level comparison; caps and row
   locators are under [Basic mode](#basic-mode-no-model) and
-  [Research history](#research-history-homepage).
+  [Research history](#research-history-homepage). A changed header records column
+  additions/deletions only and skips row comparison.
 - **Research-history signals.** Method labels, rollback targets, repeated attempts,
-  superseded results, question persistence, repetition, and documentation signals are
+  superseded results, question persistence, result lifecycle events, related-result
+  groups, file restoration candidates, repetition, and documentation signals are
   deterministic candidates from selected views. They do not establish research quality,
   causal validity, or which code ran.
+- **Static Python model tracking.** `model_analysis`/`model_tracking` parse `.py` files
+  with `ast` only. They do not import or execute code, resolve cross-file references,
+  analyze R, or classify dynamic constructs (`getattr`/`setattr`, `eval`/`exec`,
+  `importlib`, ambiguous receivers); those stay in `unresolved`/`uncertainties`.
+  `execution.confirmed` is always `false`. The per-round 20-file/24-event caps, the
+  120-event top-level cap and the 40-entity list caps can truncate large repositories.
 - **Historical evidence and privacy.** Git-bound rounds verify each round's selected
   files at its commit; non-Git or unavailable views use labelled current-snapshot
   fallback. Historical binding does not establish execution. Sending historical

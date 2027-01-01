@@ -1,3 +1,7 @@
 # Keep the MIT-licensed public-regression fixture byte-identical on checkout.
 # The tests compare the CSV blobs and LICENSE against their recorded SHA-256.
 tests/fixtures/public_case/sensitivity-for-did/* -text
+
+# Keep the frozen held-out corpus byte-identical across checkouts; the scorer
+# verifies corpus.sha256 (manifest, expected labels, taxonomy) before scoring.
+evaluation/heldout_v016/** -text

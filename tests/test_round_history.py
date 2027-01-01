@@ -419,6 +419,186 @@ def round_by_id(history: dict, round_id: str) -> dict:
     return next(item for item in history["rounds"] if item["id"] == round_id)
 
 
+NUMERIC_LIFECYCLE_TYPES = {
+    "numeric_added",
+    "numeric_modified",
+    "numeric_removed",
+    "numeric_from_empty",
+    "historical_result_restored",
+}
+
+
+def assert_history_narrative_consistent(test: unittest.TestCase, history: dict) -> None:
+    """Cross-check per-round narrative and flags against underlying evidence.
+
+    The report may say a change was not found only when the corresponding
+    extracted evidence list is empty.  This covers the v0.0.16 review finding
+    that a round could extract new note lines and still claim no new text was
+    identified, as well as lifecycle-only result changes.
+    """
+
+    for item in history.get("rounds") or []:
+        if not isinstance(item, dict):
+            continue
+        rid = item.get("id")
+        where = f"round {rid}"
+        text = " ".join(str(sentence) for sentence in (item.get("narrative") or []))
+        event_type = item.get("event_type")
+        notes = item.get("notes_changed") or []
+        tables = item.get("table_changes") or []
+        new_tables = item.get("new_tables") or []
+        lifecycle = item.get("result_lifecycle")
+        if not isinstance(lifecycle, dict):
+            lifecycle = {}
+        events = [event for event in (lifecycle.get("events") or []) if isinstance(event, dict)]
+        numeric_events = [
+            event for event in events if event.get("type") in NUMERIC_LIFECYCLE_TYPES
+        ]
+        result_events = [
+            event for event in events if event.get("category") in ("result", "structure")
+        ]
+        extra_result_events = [
+            event for event in result_events if event.get("type") != "numeric_modified"
+        ]
+        cell_numeric_events = [
+            event for event in numeric_events if event.get("source") == "matched_cell"
+        ]
+        unresolved = lifecycle.get("unresolved") or []
+        uncertainty_summary = str(item.get("uncertainty_summary") or "")
+        uncertainty_details = " ".join(
+            str(detail) for detail in (item.get("uncertainty_details") or [])
+        )
+        uncertainty_text = uncertainty_summary + " " + uncertainty_details
+
+        if notes:
+            for phrase in (
+                "未识别到新增笔记",
+                "未解析到笔记/论文新增文字",
+                "未解析到可引用的新增正文行",
+                "未识别到方法变化、数值表变化或笔记/论文新增文字",
+                "未识别到方法变化或新增笔记文字",
+            ):
+                test.assertNotIn(
+                    phrase,
+                    text,
+                    f"{where}: extracted {len(notes)} new note lines but narrative says {phrase!r}",
+                )
+        if tables:
+            for phrase in (
+                "未检测到数值变化",
+                "未发现可报告的数值变化",
+                "结果表未发现数值变化",
+            ):
+                test.assertNotIn(
+                    phrase,
+                    text,
+                    f"{where}: {len(tables)} numeric changes but narrative says {phrase!r}",
+                )
+        if extra_result_events:
+            for phrase in (
+                "未检测到数值变化",
+                "未检测到数值表或代码文件改动",
+                "未检测到代码或结果表改动",
+                "没有可比较的既有",
+            ):
+                test.assertNotIn(
+                    phrase,
+                    text,
+                    f"{where}: lifecycle-only result events {len(extra_result_events)} but narrative says {phrase!r}",
+                )
+            test.assertTrue(
+                "结果生命周期" in text
+                or any(
+                    term in text
+                    for term in ("结果行", "结果列", "结果文件", "历史结果恢复", "结果生命周期")
+                ),
+                f"{where}: lifecycle result events are not mentioned in narrative: {text!r}",
+            )
+        if numeric_events:
+            test.assertTrue(item.get("lifecycle_changed"), f"{where}: lifecycle flag missing")
+        if cell_numeric_events:
+            test.assertTrue(
+                item.get("numeric_changed"),
+                f"{where}: matched-cell numeric lifecycle events but numeric_changed is false",
+            )
+        if result_events:
+            test.assertTrue(
+                item.get("result_changed"),
+                f"{where}: lifecycle result events but result_changed is false",
+            )
+        if events:
+            test.assertTrue(item.get("lifecycle_changed"), f"{where}: lifecycle flag missing")
+        if unresolved:
+            test.assertTrue(
+                "解析失败" in uncertainty_text or "材料不可用" in uncertainty_text,
+                f"{where}: unresolved lifecycle items are not exposed in uncertainty text",
+            )
+        if any(event.get("type") == "indeterminate" for event in events):
+            test.assertIn(
+                "无法判断",
+                uncertainty_summary,
+                f"{where}: indeterminate lifecycle item missing from uncertainty summary",
+            )
+        if item.get("methods_changed"):
+            for phrase in (
+                "未识别到方法变化",
+                "未识别到方法集合变化",
+                "未识别到方法或设定变化",
+                "方法集合未变",
+                "方法集合保持不变",
+            ):
+                test.assertNotIn(
+                    phrase,
+                    text,
+                    f"{where}: methods changed but narrative says {phrase!r}",
+                )
+        if notes and event_type == "unknown":
+            test.assertTrue(
+                ("新增" in text or "提取到" in text) and ("笔记" in text or "文字" in text),
+                f"{where}: unknown event type with extracted notes does not mention them: {text!r}",
+            )
+
+        if event_type == "repeat":
+            test.assertFalse(
+                notes or tables or new_tables or events,
+                f"{where}: repeat round has extracted changes: {text!r}",
+            )
+        elif event_type == "result_change":
+            test.assertTrue(
+                tables or new_tables or result_events,
+                f"{where}: result_change without result evidence",
+            )
+        elif event_type == "method_change":
+            test.assertTrue(
+                item.get("methods_changed") or item.get("specification_changed"),
+                f"{where}: method_change without method/specification evidence",
+            )
+        elif event_type == "mixed":
+            components = sum(
+                bool(value)
+                for value in (
+                    item.get("methods_changed") or item.get("specification_changed"),
+                    item.get("model_changed"),
+                    tables or new_tables or result_events,
+                    item.get("sample_changed"),
+                    item.get("question_changed"),
+                    item.get("conclusion_changed"),
+                )
+            )
+            test.assertGreaterEqual(
+                components, 2, f"{where}: mixed event type with fewer than two components"
+            )
+        elif event_type == "documentation_change":
+            test.assertFalse(
+                tables
+                or new_tables
+                or result_events
+                or item.get("methods_changed")
+                or item.get("specification_changed"),
+                f"{where}: documentation_change has result or method evidence",
+            )
+
+
 @unittest.skipUnless(HAS_GIT, "git is not available")
 class RoundHistoryTests(unittest.TestCase):
     maxDiff = None
@@ -1138,6 +1318,9 @@ class RoundHistoryTests(unittest.TestCase):
         self.assertIn("当前快照", " ".join(history["limitations"]) + " " + " ".join(
             round_by_id(history, "02")["uncertainties"]
         ))
+
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
 
 
 class RoundHistoryPureFunctionTests(unittest.TestCase):
@@ -1929,6 +2112,9 @@ class RoundHistoryClassificationTests(unittest.TestCase):
         self.assertFalse(round_seven["numeric_changed"])
         self.assertTrue(round_seven["execution_evidence"]["found"] is False)
 
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
+
 
 def six_round_demo_specs() -> list[dict]:
     """A six-round economics demo: controls, sample, IV, robustness, conclusion."""
@@ -2403,6 +2589,9 @@ class SixRoundDemoTests(unittest.TestCase):
         self.assertEqual(html.count("<article"), 4)
         self.assertEqual(html.count('class="rh-tl-row"'), 6)
 
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
+
 
 DEPTH_NOTES = (
     "# Research log\n"
@@ -2798,7 +2987,9 @@ class HistoryDepthTests(unittest.TestCase):
         self.assertEqual(
             span["specification_change_round_ids"], ["03", "04", "05"]
         )
-        self.assertEqual(span["result_change_round_ids"], ["02", "03", "04"])
+        self.assertEqual(
+            span["result_change_round_ids"], ["02", "03", "04", "05"]
+        )
         self.assertEqual(span["change_round_ids"], ["02", "03", "04", "05"])
         self.assertTrue(span["candidate"])
         self.assertTrue(
@@ -2844,6 +3035,10 @@ class HistoryDepthTests(unittest.TestCase):
         self.assertEqual(html.count('class="rh-tl-row"'), 5)
         self.assertIn('id="research-history"', html)
         self.assertIn('.rh-', html)
+
+
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
 
 
 class HistoryDepthCapTests(unittest.TestCase):
@@ -3203,9 +3398,11 @@ class PublicProjectFalsePositiveTests(unittest.TestCase):
                     for rid in rounds
                 ],
             }
-            return build_round_history(
+            history = build_round_history(
                 audit=audit, round_evidence=metadata, observations=None
             )
+            assert_history_narrative_consistent(self, history)
+            return history
 
     def test_withdrawal_in_non_research_context_is_not_a_retraction(self) -> None:
         from roundweft.round_history import (
@@ -3420,6 +3617,974 @@ class PublicProjectFalsePositiveTests(unittest.TestCase):
             _format_row_key(["term", "coefficient"], [0], ["treatment"]),
             "term=treatment",
         )
+
+
+LIFECYCLE_DO = (
+    "* OLS specification for the result lifecycle fixture\n"
+    "regress y treated x1, robust\n"
+)
+
+LIFECYCLE_NOTES = (
+    "# Research log\n\n"
+    "## Research question\n"
+    "Does participation in the training programme raise employment?\n\n"
+    "## Notes\n"
+    "Stable notes for the lifecycle fixture; only result tables change.\n"
+)
+
+LIFECYCLE_HEADER = "term,coefficient,std_error"
+
+
+def lifecycle_table(rows: list[str], header: str = LIFECYCLE_HEADER) -> str:
+    return header + "\n" + "\n".join(rows) + "\n"
+
+
+def lifecycle_main(rows: list[str], header: str = LIFECYCLE_HEADER) -> str:
+    return lifecycle_table(rows, header)
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
+class ResultLifecycleTests(unittest.TestCase):
+    """Result lifecycle: numeric transitions, rows/columns/files, restore.
+
+    01  baseline: main and robustness tables with identical values;
+    02  both tables change treatment coefficient 0.15 -> 0.20;
+    03  main treatment coefficient becomes an empty cell;
+    04  main coefficient returns from empty to 0.15 (earlier round 01 value);
+        main x1 std_error becomes the missing marker NA;
+    05  main adds the z2 row;
+    06  main deletes the x1 row;
+    07  main adds the p_value column (header change);
+    08  main removes the p_value column (header change);
+    09  robustness.csv is deleted;
+    10  results/extra.csv is added;
+    11  main treatment coefficient becomes the non-numeric text "pending".
+    """
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="roundweft-result-lifecycle-")
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        project = root / "lifecycle-project"
+        project.mkdir(parents=True)
+        git(project, "init", "-q")
+        git(project, "config", "core.autocrlf", "false")
+        git(project, "config", "core.eol", "lf")
+        base_rows = ["treatment,0.15,0.04", "x1,0.02,0.01"]
+        changed_rows = ["treatment,0.20,0.04", "x1,0.02,0.01"]
+        specs = [
+            ("Round 01: baseline", lifecycle_main(base_rows), lifecycle_table(base_rows), None),
+            ("Round 02: coefficient rises", lifecycle_main(changed_rows), lifecycle_table(changed_rows), None),
+            ("Round 03: coefficient becomes empty", lifecycle_main(["treatment,,0.04", "x1,0.02,0.01"]), lifecycle_table(changed_rows), None),
+            ("Round 04: coefficient restored, std_error missing", lifecycle_main(["treatment,0.15,0.04", "x1,0.02,NA"]), lifecycle_table(changed_rows), None),
+            ("Round 05: add z2 row", lifecycle_main(["treatment,0.15,0.04", "x1,0.02,NA", "z2,0.30,0.10"]), lifecycle_table(changed_rows), None),
+            ("Round 06: delete x1 row", lifecycle_main(["treatment,0.15,0.04", "z2,0.30,0.10"]), lifecycle_table(changed_rows), None),
+            (
+                "Round 07: add p_value column",
+                lifecycle_main(
+                    ["treatment,0.15,0.04,0.03", "z2,0.30,0.10,0.02"],
+                    LIFECYCLE_HEADER + ",p_value",
+                ),
+                lifecycle_table(changed_rows),
+                None,
+            ),
+            (
+                "Round 08: remove p_value column",
+                lifecycle_main(["treatment,0.15,0.04", "z2,0.30,0.10"]),
+                lifecycle_table(changed_rows),
+                None,
+            ),
+            (
+                "Round 09: delete robustness table",
+                lifecycle_main(["treatment,0.15,0.04", "z2,0.30,0.10"]),
+                None,
+                None,
+            ),
+            (
+                "Round 10: add extra table",
+                lifecycle_main(["treatment,0.15,0.04", "z2,0.30,0.10"]),
+                None,
+                lifecycle_table(["treatment,0.25,0.06"]),
+            ),
+            (
+                "Round 11: coefficient becomes non-numeric text",
+                lifecycle_main(["treatment,pending,0.04", "z2,0.30,0.10"]),
+                None,
+                lifecycle_table(["treatment,0.25,0.06"]),
+            ),
+        ]
+        results_dir = project / "results"
+        for index, (_message, main_text, robustness_text, extra_text) in enumerate(specs, start=1):
+            write_files(
+                project,
+                {
+                    "analysis/analysis.do": LIFECYCLE_DO,
+                    "notes/research-log.md": LIFECYCLE_NOTES,
+                },
+            )
+            results_dir.mkdir(parents=True, exist_ok=True)
+            (results_dir / "main.csv").write_bytes(main_text.encode("utf-8"))
+            for name, text in (
+                ("robustness.csv", robustness_text),
+                ("extra.csv", extra_text),
+            ):
+                target = results_dir / name
+                if text is None:
+                    if target.exists():
+                        target.unlink()
+                else:
+                    target.write_bytes(text.encode("utf-8"))
+            git(project, "add", "-A")
+            date = f"2026-05-{index:02d}T09:00:00+00:00"
+            git(
+                project,
+                "commit",
+                "-qm",
+                _message,
+                env_extra={"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+            )
+        cls.project = project
+        cls.inference = infer_rounds(project)
+        cls.audit = {
+            "project": {"id": "proj-result-lifecycle", "title": "Result lifecycle fixture"},
+            "envelope": {
+                "id": "env-result-lifecycle",
+                "version": 1,
+                "round_ids": [f"{index:02d}" for index in range(1, len(specs) + 1)],
+            },
+            "claims": [],
+            "rounds": [
+                {
+                    "id": f"{index:02d}",
+                    "title": spec[0],
+                    "summary": "Fixture audit summary (model interpretation).",
+                    "claim_changes": [],
+                }
+                for index, spec in enumerate(specs, start=1)
+            ],
+        }
+        cls.round_evidence = build_round_evidence(
+            project,
+            cls.inference["rounds"],
+            [
+                "analysis/analysis.do",
+                "notes/research-log.md",
+                "results/main.csv",
+                "results/robustness.csv",
+                "results/extra.csv",
+            ],
+            root / "round-evidence",
+            project_id="proj-result-lifecycle",
+            envelope_id="env-result-lifecycle",
+            envelope_version=1,
+            snapshot_fingerprint="result-lifecycle-fingerprint",
+        )
+        cls.history = build_round_history(
+            audit=cls.audit,
+            round_evidence=cls.round_evidence,
+            observations=None,
+        )
+        cls.html = render_round_history_html(cls.history)
+
+    def test_numeric_removed_from_empty_and_restore(self) -> None:
+        history = self.history
+        json.dumps(history, ensure_ascii=False, allow_nan=False)
+        self.assertEqual(len(history["rounds"]), 11)
+        round_two = round_by_id(history, "02")
+        self.assertEqual(round_two["result_lifecycle"]["counts_total"], {"numeric_modified": 2})
+        round_three = round_by_id(history, "03")
+        self.assertEqual(round_three["result_lifecycle"]["counts_total"], {"numeric_removed": 1})
+        removed = round_three["result_lifecycle"]["events"][0]
+        self.assertEqual(removed["type"], "numeric_removed")
+        self.assertEqual(removed["path"], "results/main.csv")
+        self.assertEqual(removed["row_key"], "term=treatment")
+        self.assertEqual(removed["field"], "coefficient")
+        self.assertEqual(removed["before"], 0.2)
+        self.assertIsNone(removed["after"])
+        self.assertEqual(removed["after_state"], "empty")
+        self.assertIn("数据缺失", removed["note"])
+        self.assertTrue(round_three["numeric_changed"])
+        self.assertTrue(round_three["result_changed"])
+        self.assertIn("数值转为空值", " ".join(round_three["narrative"]))
+        self.assertNotIn("未检测到数值变化", " ".join(round_three["narrative"]))
+
+        round_four = round_by_id(history, "04")
+        self.assertEqual(
+            round_four["result_lifecycle"]["counts_total"],
+            {
+                "numeric_removed": 1,
+                "numeric_from_empty": 1,
+                "historical_result_restored": 1,
+            },
+        )
+        events = round_four["result_lifecycle"]["events"]
+        restore = [item for item in events if item["type"] == "historical_result_restored"][0]
+        self.assertEqual(restore["path"], "results/main.csv")
+        self.assertEqual(restore["row_key"], "term=treatment")
+        self.assertEqual(restore["field"], "coefficient")
+        self.assertEqual(restore["after"], 0.15)
+        self.assertEqual(restore["target_round_id"], "01")
+        self.assertIn("候选", restore["note"])
+        missing = [
+            item
+            for item in events
+            if item["type"] == "numeric_removed" and item["field"] == "std_error"
+        ][0]
+        self.assertEqual(missing["after_state"], "missing")
+        self.assertIn("数据缺失", missing["note"])
+        self.assertIn("历史结果恢复", self.html)
+        self.assertIn("空值恢复为有效值", self.html)
+
+    def test_row_column_file_events(self) -> None:
+        history = self.history
+        round_five = round_by_id(history, "05")
+        self.assertEqual(
+            round_five["result_lifecycle"]["counts_total"],
+            {"row_added": 1, "numeric_added": 1},
+        )
+        row_added = [
+            item
+            for item in round_five["result_lifecycle"]["events"]
+            if item["type"] == "row_added"
+        ][0]
+        self.assertEqual(row_added["row_key"], "term=z2")
+        self.assertEqual(row_added["numeric_value_count"], 2)
+        self.assertTrue(round_five["result_changed"])
+        self.assertIn("新增行中的数值", " ".join(round_five["narrative"]))
+
+        round_six = round_by_id(history, "06")
+        self.assertEqual(
+            round_six["result_lifecycle"]["counts_total"],
+            {"row_deleted": 1, "numeric_removed": 1},
+        )
+        row_deleted = [
+            item
+            for item in round_six["result_lifecycle"]["events"]
+            if item["type"] == "row_deleted"
+        ][0]
+        self.assertEqual(row_deleted["row_key"], "term=x1")
+        self.assertEqual(row_deleted["numeric_value_count"], 1)
+        self.assertIn("随行删除的数值", " ".join(round_six["narrative"]))
+
+        round_seven = round_by_id(history, "07")
+        round_seven_tables = round_seven["result_lifecycle"]["tables"]
+        main_seven = [item for item in round_seven_tables if item["path"] == "results/main.csv"][0]
+        self.assertEqual(main_seven["status"], "header_changed")
+        self.assertEqual(
+            round_seven["result_lifecycle"]["counts_total"],
+            {"column_added": 1, "numeric_added": 1},
+        )
+        column_added = [
+            item
+            for item in round_seven["result_lifecycle"]["events"]
+            if item["type"] == "column_added"
+        ][0]
+        self.assertEqual(column_added["column"], "p_value")
+        self.assertEqual(column_added["numeric_value_count"], 2)
+        self.assertIn("新增列中的数值", " ".join(round_seven["narrative"]))
+
+        round_eight = round_by_id(history, "08")
+        self.assertEqual(
+            round_eight["result_lifecycle"]["counts_total"],
+            {"column_deleted": 1, "numeric_removed": 1},
+        )
+        column_deleted = [
+            item
+            for item in round_eight["result_lifecycle"]["events"]
+            if item["type"] == "column_deleted"
+        ][0]
+        self.assertEqual(column_deleted["column"], "p_value")
+        self.assertIn("随列删除的数值", " ".join(round_eight["narrative"]))
+
+        round_nine = round_by_id(history, "09")
+        self.assertEqual(
+            round_nine["result_lifecycle"]["counts_total"],
+            {"file_deleted": 1, "numeric_removed": 1},
+        )
+        file_deleted = [
+            item
+            for item in round_nine["result_lifecycle"]["events"]
+            if item["type"] == "file_deleted"
+        ][0]
+        self.assertEqual(file_deleted["path"], "results/robustness.csv")
+        self.assertEqual(file_deleted["numeric_value_count"], 4)
+        self.assertTrue(file_deleted["parsed"])
+        self.assertIn("随文件删除的数值", " ".join(round_nine["narrative"]))
+
+        round_ten = round_by_id(history, "10")
+        self.assertEqual(
+            round_ten["result_lifecycle"]["counts_total"],
+            {"file_added": 1, "numeric_added": 1},
+        )
+        self.assertEqual(
+            [table["path"] for table in round_ten["new_tables"]],
+            ["results/extra.csv"],
+        )
+        file_added = [
+            item
+            for item in round_ten["result_lifecycle"]["events"]
+            if item["type"] == "file_added"
+        ][0]
+        self.assertEqual(file_added["path"], "results/extra.csv")
+        self.assertEqual(file_added["numeric_value_count"], 2)
+        self.assertIn("新增文件中的数值", " ".join(round_ten["narrative"]))
+        html = self.html
+        for label in (
+            "新增行中的数值",
+            "随行删除的数值",
+            "新增列中的数值",
+            "随列删除的数值",
+            "随文件删除的数值",
+            "新增文件中的数值",
+        ):
+            self.assertIn(label, html)
+
+    def test_indeterminate_and_partial_status(self) -> None:
+        history = self.history
+        round_eleven = round_by_id(history, "11")
+        lifecycle = round_eleven["result_lifecycle"]
+        self.assertEqual(lifecycle["counts_total"], {"indeterminate": 1})
+        self.assertEqual(lifecycle["status"], "partial")
+        event = lifecycle["events"][0]
+        self.assertEqual(event["type"], "indeterminate")
+        self.assertEqual(event["before_text"], "0.15")
+        self.assertEqual(event["after_text"], "pending")
+        self.assertEqual(event["certainty"], "indeterminate")
+        self.assertEqual(lifecycle["unresolved"][0]["status"], "parse_error")
+        self.assertEqual(lifecycle["unresolved"][0]["reason"], "numeric_to_non_numeric")
+        self.assertIn("无法判断", round_eleven["uncertainty_summary"])
+        self.assertIn("result_lifecycle", round_eleven["event_basis"])
+        self.assertIn("11", history["result_lifecycle"]["rounds_with_parse_errors"])
+        self.assertIn("11", history["result_lifecycle"]["rounds_with_indeterminate"])
+
+    def test_top_level_lifecycle_aggregate(self) -> None:
+        history = self.history
+        top = history["result_lifecycle"]
+        self.assertEqual(top["counts_total"], {
+            "numeric_added": 3,
+            "numeric_modified": 2,
+            "numeric_removed": 5,
+            "numeric_from_empty": 1,
+            "row_added": 1,
+            "row_deleted": 1,
+            "column_added": 1,
+            "column_deleted": 1,
+            "file_added": 1,
+            "file_deleted": 1,
+            "historical_result_restored": 1,
+            "indeterminate": 1,
+        })
+        self.assertEqual(len(top["events"]), 19)
+        self.assertEqual(top["events_omitted"], 0)
+        self.assertEqual(top["rounds_without_views"], [])
+        self.assertEqual(top["rounds_with_parse_errors"], ["11"])
+        self.assertEqual(top["rounds_with_indeterminate"], ["11"])
+        self.assertEqual(round_by_id(history, "01")["result_lifecycle"]["status"], "baseline")
+        self.assertEqual(round_by_id(history, "02")["result_lifecycle"]["status"], "compared")
+        self.assertTrue(round_by_id(history, "11")["lifecycle_changed"])
+        limitations = " ".join(history["limitations"])
+        self.assertIn("数据缺失", limitations)
+        self.assertIn("材料不可用", limitations)
+        self.assertIn("真实删除", limitations)
+        self.assertIn("historical_result_restored", limitations)
+
+    def test_lifecycle_html_and_key_change_items(self) -> None:
+        html = self.html
+        self.assertIn("结果生命周期（新增、修改、失效、删除与恢复）", html)
+        self.assertIn('class="rh-lifecycle-table"', html)
+        self.assertIn("结果行删除", html)
+        self.assertIn("结果列删除", html)
+        self.assertIn("结果文件删除", html)
+        self.assertIn("历史结果恢复", html)
+        self.assertIn("未解决项：解析失败、材料不可用与无法判断", html)
+        self.assertIn("数值变为非数值文本", html)
+        self.assertIn("各轮结果生命周期状态", html)
+        round_eleven = round_by_id(self.history, "11")
+        self.assertIn("结果生命周期", " ".join(round_eleven["narrative"]))
+        self.assertIn("无法判断", round_eleven["uncertainty_summary"])
+        # XSS-safe rendering: lifecycle values are HTML-escaped.
+        crafted = copy.deepcopy(self.history)
+        crafted["rounds"][2]["result_lifecycle"]["events"][0]["row_key"] = "<script>alert(1)</script>"
+        crafted["result_lifecycle"]["events"][0]["row_key"] = "<script>alert(1)</script>"
+        rendered = render_round_history_html(crafted)
+        self.assertNotIn("<script>alert(1)</script>", rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+
+    def test_related_results_are_candidates_without_merging(self) -> None:
+        history = self.history
+        json.dumps(history, ensure_ascii=False, allow_nan=False)
+        related = history["related_results"]
+        groups = related["groups"]
+        self.assertEqual(len(groups), 1)
+        group = groups[0]
+        self.assertEqual(group["round_id"], "02")
+        self.assertEqual(group["previous_round_id"], "01")
+        self.assertEqual(group["field"], "coefficient")
+        self.assertEqual(group["before"], 0.15)
+        self.assertEqual(group["after"], 0.2)
+        self.assertEqual(
+            group["paths"], ["results/main.csv", "results/robustness.csv"]
+        )
+        self.assertEqual(group["path_count"], 2)
+        self.assertEqual(group["source_count"], 2)
+        self.assertTrue(group["candidate"])
+        self.assertFalse(group["long_format"])
+        self.assertIn("独立实验", group["note"])
+        self.assertIn("未确认同源", group["note"])
+        self.assertEqual(
+            sorted(source["row_key"] for source in group["sources"]),
+            ["term=treatment", "term=treatment"],
+        )
+        # The original table_changes are neither merged nor removed.
+        round_two = round_by_id(history, "02")
+        self.assertEqual(len(round_two["table_changes"]), 2)
+        self.assertEqual(
+            sorted(change["path"] for change in round_two["table_changes"]),
+            ["results/main.csv", "results/robustness.csv"],
+        )
+        self.assertEqual(len(round_two["related_result_groups"]), 1)
+        self.assertEqual(round_by_id(history, "03")["related_result_groups"], [])
+        limitations = " ".join(history["limitations"])
+        self.assertIn("related_results", limitations)
+        self.assertIn("未确认同源", limitations)
+        html = self.html
+        self.assertIn("跨文件关联结果（候选）", html)
+        self.assertIn("候选，未确认同源", html)
+        self.assertIn("全部来源（2）", html)
+        self.assertIn("跨文件关联候选", html)
+        self.assertIn("涉及 2 张结果表", html)
+
+
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
+class ResultLifecycleAvailabilityTests(unittest.TestCase):
+    """Distinguish real deletion, parse failure and material unavailability."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="roundweft-lifecycle-availability-")
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        project = root / "availability-project"
+        project.mkdir(parents=True)
+        git(project, "init", "-q")
+        git(project, "config", "core.autocrlf", "false")
+        git(project, "config", "core.eol", "lf")
+        write_files(
+            project,
+            {
+                "analysis/analysis.do": LIFECYCLE_DO,
+                "notes/research-log.md": LIFECYCLE_NOTES,
+            },
+        )
+        (project / "results").mkdir(parents=True, exist_ok=True)
+        (project / "results/a.csv").write_bytes(
+            lifecycle_table(["treatment,1.0,0.1"]).encode("utf-8")
+        )
+        (project / "results/b.csv").write_bytes(
+            lifecycle_table(["treatment,2.0,0.2"]).encode("utf-8")
+        )
+        (project / "results/broken.xlsx").write_bytes(b"not a zip workbook")
+        git(project, "add", "-A")
+        git(
+            project,
+            "commit",
+            "-qm",
+            "Round 01: baseline with unparsable workbook",
+            env_extra={"GIT_AUTHOR_DATE": "2026-06-01T09:00:00+00:00", "GIT_COMMITTER_DATE": "2026-06-01T09:00:00+00:00"},
+        )
+        (project / "results/a.csv").write_bytes(
+            lifecycle_table(["treatment,1.5,0.1"]).encode("utf-8")
+        )
+        (project / "results/b.csv").unlink()
+        git(project, "add", "-A")
+        git(
+            project,
+            "commit",
+            "-qm",
+            "Round 02: numeric change and table deletion",
+            env_extra={"GIT_AUTHOR_DATE": "2026-06-02T09:00:00+00:00", "GIT_COMMITTER_DATE": "2026-06-02T09:00:00+00:00"},
+        )
+        write_files(project, {"docs/design.md": "Unselected design notes.\n"})
+        git(project, "add", "-A")
+        git(
+            project,
+            "commit",
+            "-qm",
+            "Round 03: unselected design note",
+            env_extra={"GIT_AUTHOR_DATE": "2026-06-03T09:00:00+00:00", "GIT_COMMITTER_DATE": "2026-06-03T09:00:00+00:00"},
+        )
+        write_files(project, {"notes/research-log.md": LIFECYCLE_NOTES + "\nFollow-up note.\n"})
+        git(project, "add", "-A")
+        git(
+            project,
+            "commit",
+            "-qm",
+            "Round 04: view available again",
+            env_extra={"GIT_AUTHOR_DATE": "2026-06-04T09:00:00+00:00", "GIT_COMMITTER_DATE": "2026-06-04T09:00:00+00:00"},
+        )
+        cls.project = project
+        cls.audit = {
+            "project": {"id": "proj-lifecycle-availability", "title": "Lifecycle availability fixture"},
+            "envelope": {
+                "id": "env-lifecycle-availability",
+                "version": 1,
+                "round_ids": ["01", "02", "03", "04"],
+            },
+            "claims": [],
+            "rounds": [
+                {
+                    "id": rid,
+                    "title": f"Round {rid}",
+                    "summary": "Fixture audit summary (model interpretation).",
+                    "claim_changes": [],
+                }
+                for rid in ("01", "02", "03", "04")
+            ],
+        }
+        inference = infer_rounds(project)
+        evidence = build_round_evidence(
+            project,
+            inference["rounds"],
+            [
+                "analysis/analysis.do",
+                "notes/research-log.md",
+                "results/a.csv",
+                "results/b.csv",
+                "results/broken.xlsx",
+            ],
+            root / "round-evidence",
+            project_id="proj-lifecycle-availability",
+            envelope_id="env-lifecycle-availability",
+            envelope_version=1,
+            snapshot_fingerprint="lifecycle-availability-fingerprint",
+        )
+        cls.round_evidence = copy.deepcopy(evidence)
+        cls.round_evidence["rounds"]["03"]["available"] = False
+        cls.round_evidence["rounds"]["03"]["reason"] = "material was not retained for this round"
+        cls.history = build_round_history(
+            audit=cls.audit,
+            round_evidence=cls.round_evidence,
+            observations=None,
+        )
+        cls.html = render_round_history_html(cls.history)
+
+    def test_parse_failure_is_not_reported_as_deletion(self) -> None:
+        history = self.history
+        round_one = round_by_id(history, "01")
+        unresolved = round_one["result_lifecycle"]["unresolved"]
+        self.assertEqual(len(unresolved), 1)
+        self.assertEqual(unresolved[0]["path"], "results/broken.xlsx")
+        self.assertEqual(unresolved[0]["status"], "parse_error")
+        self.assertEqual(round_one["result_lifecycle"]["counts_total"], {})
+        round_two = round_by_id(history, "02")
+        self.assertEqual(
+            round_two["result_lifecycle"]["counts_total"],
+            {"numeric_modified": 1, "file_deleted": 1, "numeric_removed": 1},
+        )
+        events = round_two["result_lifecycle"]["events"]
+        self.assertEqual(
+            [item["path"] for item in events if item["type"] == "file_deleted"],
+            ["results/b.csv"],
+        )
+        self.assertFalse(
+            any(item.get("path") == "results/broken.xlsx" for item in events)
+        )
+        self.assertIn("01", history["result_lifecycle"]["rounds_with_parse_errors"])
+        self.assertNotIn("02", history["result_lifecycle"]["rounds_with_parse_errors"])
+
+    def test_material_unavailability_is_not_real_deletion(self) -> None:
+        history = self.history
+        round_three = round_by_id(history, "03")
+        self.assertFalse(round_three["view_available"])
+        self.assertEqual(round_three["result_lifecycle"]["status"], "view_unavailable")
+        self.assertEqual(round_three["result_lifecycle"]["events"], [])
+        self.assertEqual(
+            [item["status"] for item in round_three["result_lifecycle"]["unresolved"]],
+            ["material_unavailable"],
+        )
+        round_four = round_by_id(history, "04")
+        self.assertEqual(
+            round_four["result_lifecycle"]["status"], "previous_view_unavailable"
+        )
+        self.assertEqual(round_four["result_lifecycle"]["events"], [])
+        self.assertEqual(
+            [item["status"] for item in round_four["result_lifecycle"]["unresolved"]],
+            ["material_unavailable"],
+        )
+        self.assertEqual(history["result_lifecycle"]["rounds_without_views"], ["03", "04"])
+        self.assertEqual(
+            history["result_lifecycle"]["rounds_with_material_problems"], ["03", "04"]
+        )
+        self.assertEqual(
+            sum(
+                1
+                for round_item in history["rounds"]
+                for event in round_item["result_lifecycle"]["events"]
+                if event["type"] == "file_deleted"
+            ),
+            1,
+        )
+        self.assertIn("material was not retained", " ".join(history["limitations"]))
+        self.assertIn("未解决项：解析失败、材料不可用与无法判断", self.html)
+
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
+class FileRestorationTests(unittest.TestCase):
+    """Byte-identical code and protocol restorations are separate candidates.
+
+    01  OLS code, protocol fdr_threshold 0.05, stable docs;
+    02  IV code, protocol 0.10, docs changed;
+    03  code and protocol return to round 01 content; docs also revert;
+    04  unchanged.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="roundweft-restoration-")
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        project = root / "restoration-project"
+        project.mkdir(parents=True)
+        git(project, "init", "-q")
+        git(project, "config", "core.autocrlf", "false")
+        git(project, "config", "core.eol", "lf")
+        protocol_one = "# Analysis plan\n\n```\nfdr_threshold: 0.05\n```\n"
+        protocol_two = "# Analysis plan\n\n```\nfdr_threshold: 0.10\n```\n"
+        specs = [
+            ("Round 01: baseline", DEPTH_OLS_DO, protocol_one, "Docs version one.\n"),
+            ("Round 02: switch to IV and raise threshold", DEPTH_IV_DO, protocol_two, "Docs version two.\n"),
+            ("Round 03: restore code, protocol and docs", DEPTH_OLS_DO, protocol_one, "Docs version one.\n"),
+            ("Round 04: docs note updated", DEPTH_OLS_DO, protocol_one, "Docs version three.\n"),
+        ]
+        for index, (message, code, protocol, docs) in enumerate(specs, start=1):
+            write_files(
+                project,
+                {
+                    "analysis/analysis.do": code,
+                    "protocol/analysis_plan.md": protocol,
+                    "README.md": docs,
+                    "notes/research-log.md": LIFECYCLE_NOTES,
+                    "results/table.csv": lifecycle_table(["treatment,0.15,0.04"]),
+                },
+            )
+            git(project, "add", "-A")
+            date = f"2026-07-0{index}T09:00:00+00:00"
+            git(
+                project,
+                "commit",
+                "-qm",
+                message,
+                env_extra={"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+            )
+        cls.audit = {
+            "project": {"id": "proj-restoration", "title": "Restoration fixture"},
+            "envelope": {
+                "id": "env-restoration",
+                "version": 1,
+                "round_ids": ["01", "02", "03", "04"],
+            },
+            "claims": [],
+            "rounds": [
+                {
+                    "id": f"{index:02d}",
+                    "title": spec[0],
+                    "summary": "Fixture audit summary (model interpretation).",
+                    "claim_changes": [],
+                }
+                for index, spec in enumerate(specs, start=1)
+            ],
+        }
+        cls.inference = infer_rounds(project)
+        cls.round_evidence = build_round_evidence(
+            project,
+            cls.inference["rounds"],
+            [
+                "README.md",
+                "analysis/analysis.do",
+                "notes/research-log.md",
+                "protocol/analysis_plan.md",
+                "results/table.csv",
+            ],
+            root / "round-evidence",
+            project_id="proj-restoration",
+            envelope_id="env-restoration",
+            envelope_version=1,
+            snapshot_fingerprint="restoration-fingerprint",
+        )
+        cls.history = build_round_history(
+            audit=cls.audit,
+            round_evidence=cls.round_evidence,
+            observations=None,
+        )
+        cls.html = render_round_history_html(cls.history)
+
+    def test_restored_files_are_code_and_protocol_only(self) -> None:
+        history = self.history
+        json.dumps(history, ensure_ascii=False, allow_nan=False)
+        self.assertEqual(round_by_id(history, "01")["restored_files"], [])
+        self.assertEqual(round_by_id(history, "02")["restored_files"], [])
+        round_three = round_by_id(history, "03")
+        restored = round_three["restored_files"]
+        self.assertEqual(
+            [(item["path"], item["kind"]) for item in restored],
+            [
+                ("analysis/analysis.do", "code"),
+                ("protocol/analysis_plan.md", "protocol"),
+            ],
+        )
+        self.assertTrue(all(item["target_round_id"] == "01" for item in restored))
+        self.assertTrue(all(item["matching_round_ids"] == ["01"] for item in restored))
+        self.assertTrue(all(item["locator"] == "whole file" for item in restored))
+        self.assertFalse(any(item["path"] == "README.md" for item in restored))
+        self.assertEqual(len(history["restored_files"]), 2)
+        self.assertEqual(round_by_id(history, "04")["restored_files"], [])
+        # Method changes are not suppressed: code restoration is an additional
+        # byte-level candidate, not a replacement for method analysis.
+        self.assertTrue(round_three["methods_changed"])
+        self.assertTrue(round_three["method_changes"])
+        self.assertIn("文件字节级恢复候选", " ".join(round_three["narrative"]))
+        self.assertIn("restored_files", " ".join(history["limitations"]))
+
+    def test_restoration_rendering(self) -> None:
+        html = self.html
+        self.assertIn("文件恢复候选（字节级）", html)
+        self.assertIn("恢复候选 2", html)
+        self.assertIn("analysis/analysis.do", html)
+        self.assertIn("protocol/analysis_plan.md", html)
+        self.assertIn("代码/配置", html)
+        self.assertIn("方案文件", html)
+        self.assertIn("回到更早轮次", html)
+        # The README restoration is not presented as a research event.
+        card_three = html.split('id="rh-card-03"', 1)[1].split("</article>", 1)[0]
+        self.assertIn("文件恢复候选", card_three)
+        self.assertNotIn("README.md</code> 回到第", card_three)
+
+
+MODEL_HISTORY_BASE = """\
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+
+SEED = 23
+primary = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.06, random_state=SEED)
+baseline = LogisticRegression(C=1.0, max_iter=1000, random_state=SEED)
+model = primary
+model.fit(train_x, train_y)
+risk = model.predict_proba(test_x)
+"""
+
+
+@unittest.skipUnless(HAS_GIT, "git is not available")
+class PythonModelHistoryTests(unittest.TestCase):
+    """Python AST model tracking is integrated into the research history."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="roundweft-model-history-")
+        cls.addClassCleanup(cls._tmp.cleanup)
+        root = Path(cls._tmp.name)
+        project = root / "model-history-project"
+        project.mkdir(parents=True)
+        git(project, "init", "-q")
+        git(project, "config", "core.autocrlf", "false")
+        git(project, "config", "core.eol", "lf")
+        changed = MODEL_HISTORY_BASE.replace("max_depth=3", "max_depth=5").replace(
+            "learning_rate=0.06", "learning_rate=0.04"
+        )
+        svc = MODEL_HISTORY_BASE.replace(
+            "from sklearn.ensemble import HistGradientBoostingClassifier",
+            "from sklearn.svm import SVC",
+        ).replace(
+            "primary = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.06, random_state=SEED)",
+            "primary = SVC(probability=True, C=2.0, random_state=SEED)",
+        )
+        call_baseline = svc.replace(
+            "risk = model.predict_proba(test_x)",
+            "risk = baseline.predict_proba(test_x)",
+        )
+        call_model_again = svc.replace(
+            "risk = model.predict_proba(test_x)",
+            "risk = model.predict_proba(test_x)  # promoted model restored",
+        )
+        specs = [
+            ("Round 01: baseline HistGradientBoosting", MODEL_HISTORY_BASE),
+            ("Round 02: tune HistGradientBoosting", changed),
+            ("Round 03: replace primary with SVC", svc),
+            ("Round 04: predict with baseline", call_baseline),
+            ("Round 05: predict with primary alias", call_model_again),
+        ]
+        for index, (message, code) in enumerate(specs, start=1):
+            write_files(
+                project,
+                {
+                    "analysis/train.py": code,
+                    "notes/research-log.md": LIFECYCLE_NOTES,
+                    "results/scores.csv": lifecycle_table(["treatment,0.15,0.04"]),
+                },
+            )
+            git(project, "add", "-A")
+            date = f"2026-08-0{index}T09:00:00+00:00"
+            git(
+                project,
+                "commit",
+                "-qm",
+                message,
+                env_extra={"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+            )
+        cls.audit = {
+            "project": {"id": "proj-model-history", "title": "Model history fixture"},
+            "envelope": {
+                "id": "env-model-history",
+                "version": 1,
+                "round_ids": ["01", "02", "03", "04", "05"],
+            },
+            "claims": [],
+            "rounds": [
+                {
+                    "id": f"{index:02d}",
+                    "title": spec[0],
+                    "summary": "Fixture audit summary (model interpretation).",
+                    "claim_changes": [],
+                }
+                for index, spec in enumerate(specs, start=1)
+            ],
+        }
+        cls.inference = infer_rounds(project)
+        cls.round_evidence = build_round_evidence(
+            project,
+            cls.inference["rounds"],
+            [
+                "analysis/train.py",
+                "notes/research-log.md",
+                "results/scores.csv",
+            ],
+            root / "round-evidence",
+            project_id="proj-model-history",
+            envelope_id="env-model-history",
+            envelope_version=1,
+            snapshot_fingerprint="model-history-fingerprint",
+        )
+        cls.history = build_round_history(
+            audit=cls.audit,
+            round_evidence=cls.round_evidence,
+            observations=None,
+        )
+        cls.html = render_round_history_html(cls.history)
+
+    def test_inventory_and_static_execution_boundary(self) -> None:
+        history = self.history
+        json.dumps(history, ensure_ascii=False, allow_nan=False)
+        baseline = round_by_id(history, "01")
+        analysis = baseline["model_analysis"]
+        self.assertTrue(analysis["files_analyzed"] >= 1)
+        self.assertEqual(
+            sorted(item["class"] for item in analysis["defined_models"]),
+            ["HistGradientBoostingClassifier", "LogisticRegression"],
+        )
+        self.assertEqual(
+            [item["class"] for item in analysis["called_models"]],
+            ["HistGradientBoostingClassifier"],
+        )
+        self.assertEqual(len(analysis["training_calls"]), 1)
+        self.assertEqual(len(analysis["prediction_calls"]), 1)
+        self.assertFalse(analysis["execution"]["confirmed"])
+        self.assertEqual(analysis["execution"]["reason"], "static_analysis_only")
+        self.assertEqual(baseline["model_changes"], [])
+        self.assertFalse(baseline["model_changed"])
+        tracking = history["model_tracking"]
+        self.assertEqual(tracking["version"], "0.1")
+        self.assertFalse(tracking["execution"]["confirmed"])
+        self.assertEqual(
+            tracking["counts"],
+            {
+                "model_call_changed": 2,
+                "model_definition_changed": 1,
+                "model_replaced": 1,
+            },
+        )
+        self.assertEqual(len(tracking["events"]), 4)
+        self.assertEqual(tracking["rounds_with_events"], ["02", "03", "04", "05"])
+
+    def test_definition_replacement_and_call_changes(self) -> None:
+        history = self.history
+        round_two = round_by_id(history, "02")
+        self.assertEqual(
+            [event["type"] for event in round_two["model_changes"]],
+            ["model_definition_changed"],
+        )
+        definition = round_two["model_changes"][0]
+        self.assertEqual(definition["model"], "HistGradientBoostingClassifier")
+        self.assertEqual(
+            sorted(item["parameter"] for item in definition["changed_params"]),
+            ["learning_rate", "max_depth"],
+        )
+        round_three = round_by_id(history, "03")
+        self.assertEqual(
+            [event["type"] for event in round_three["model_changes"]],
+            ["model_replaced"],
+        )
+        replacement = round_three["model_changes"][0]
+        self.assertEqual(replacement["model"], "SVC")
+        self.assertEqual(
+            replacement["previous_model"], "HistGradientBoostingClassifier"
+        )
+        self.assertEqual(
+            sorted(item["call"] for item in round_three["model_analysis"]["suppressed_call_changes"]),
+            ["fit", "predict"],
+        )
+        round_four = round_by_id(history, "04")
+        self.assertEqual(
+            [event["type"] for event in round_four["model_changes"]],
+            ["model_call_changed"],
+        )
+        call = round_four["model_changes"][0]
+        self.assertEqual(call["call"], "predict")
+        self.assertEqual(call["model"], "LogisticRegression")
+        self.assertEqual(call["previous_model"], "SVC")
+        round_five = round_by_id(history, "05")
+        self.assertEqual(
+            [event["type"] for event in round_five["model_changes"]],
+            ["model_call_changed"],
+        )
+        self.assertEqual(
+            round_five["model_changes"][0]["model"],
+            "SVC",
+        )
+        for rid in ("02", "03", "04", "05"):
+            round_item = round_by_id(history, rid)
+            self.assertTrue(round_item["model_changed"])
+            self.assertIn("model_static_analysis", round_item["event_basis"])
+            self.assertIn("模型", " ".join(round_item["narrative"]))
+            self.assertIn(
+                "execution.confirmed=False",
+                " ".join(round_item["uncertainty_details"]),
+            )
+
+    def test_model_rendering(self) -> None:
+        html = self.html
+        self.assertIn("模型与调用（Python AST 静态分析）", html)
+        self.assertIn("已定义模型（静态）", html)
+        self.assertIn("被调用模型（静态）", html)
+        self.assertIn("已执行：未确认（静态分析）", html)
+        self.assertIn("模型替换", html)
+        self.assertIn("模型定义调整", html)
+        self.assertIn("模型调用变化", html)
+        self.assertIn("HistGradientBoostingClassifier", html)
+        card_three = html.split('id="rh-card-03"', 1)[1].split("</article>", 1)[0]
+        self.assertIn("模型静态分析", card_three)
+        self.assertIn("不能证明已执行", card_three)
+
+    def test_narrative_matches_extracted_evidence(self) -> None:
+        assert_history_narrative_consistent(self, self.history)
 
 
 if __name__ == "__main__":

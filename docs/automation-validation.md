@@ -7,7 +7,9 @@ an optional reference and arbitration aid outside the acceptance path:
 2. explicit numeric/statistical relations (L3): `value_checks` + `values`;
 3. agreement across repeated or different-model audits: `compare-audits`, `repeat-audit`;
 4. known-change controls on isolated copies: `experiments`;
-5. cross-project held-out validation and later-outcome checks (not yet implemented as automated tools).
+5. a frozen, one-shot held-out evaluation of deterministic research-history events
+   (v0.0.16; corpus and scorer under `evaluation/heldout_v016/`), plus later-outcome
+   checks (not yet implemented as automated tools).
 
 Each layer answers a narrow question: whether a file is intact, whether a declared
 value matches, whether independent runs agree, or whether declared invariants hold.
@@ -204,11 +206,61 @@ the harness makes the experiment isolated, reproducible, and inspectable.
 - Freeze the schema, protocol, and suite before testing a new project. Do not tune rules on the test project after seeing its audits.
 - Split by **project**, not by round within one project. Rounds from one project share context and are not an independent generalization test.
 - Later research outcomes can test whether risks flagged earlier materialized. That is a prospective check, not a retroactive relabeling of what was reasonable at the time.
+- Freeze predictions and record their hashes before scoring, and publish any corpus that has been scored so later versions cannot tune on it.
+
+## Held-out research-history evaluation (v0.0.16)
+
+The v0.0.16 held-out evaluation measures deterministic research-history event
+extraction against known labels. The full report is
+[`heldout-v016.md`](heldout-v016.md); the corpus, scorer and README contract are
+under [`evaluation/heldout_v016/`](../evaluation/heldout_v016/README.md), and the
+adapter is `evaluation/heldout_predict_v016.py` with tests in
+`tests/test_heldout_predict.py`.
+
+- **Corpus and freeze.** Five synthetic projects (economics, machine learning,
+  bioinformatics, psychology, social science), 34 rounds (5 baseline, 5 control,
+  24 substantive) and 81 expected events across 18 event types. Control kinds:
+  format-only, docs-only (2), no-change, seed/re-run-only. Corpus fingerprint
+  `ecd824d58584fb1a92705da8f93b3e53614cc98611c25b8d366ef1e0b75c7913`.
+  A separate agent built the corpus from the v0.0.15 review requirements before
+  v0.0.16 implementation was finished; expected labels were not opened until the
+  predictions were frozen and scored. Predictions received no post-score edits.
+- **Modes.** `core` is the released extractor (`round_history`, `model_tracking`,
+  `python_static`) mapped to the corpus taxonomy. `extended` adds handlers
+  written from the corpus README contract for JSON results, Markdown report
+  tables, JSON claims/questions and protocol parameters; it is an evaluation
+  bridge, not part of the released core. Only core is a measure of what the
+  released extractor generalizes to.
+- **Results.** Scored once after the freeze. All 63 core misses were `omitted`;
+  there were no type errors, target errors or false positives. Core hit row
+  deletion 6/8, column deletion 2/2, file deletion 3/3, model definition change
+  1/1, model replacement 1/1, model call change 2/2, rollback 1/1, protocol
+  restoration 1/1 and one method change (1/6). It scored zero on JSON numeric
+  lifecycle, historical result restoration, cross-file related results, result
+  supersession, claims and question persistence because those artifacts are
+  JSON/Markdown files outside the core parser. Both modes produced zero determinate
+  predictions on the five control rounds and the baseline rounds.
+
+| Mode | Expected | Predicted | Matched | Precision | Recall | F1 | Control false positives | Indeterminate |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| core | 81 | 18 | 18 | 1.0000 | 0.2222 | 0.3636 | 0/5 rounds | 0/18 |
+| extended | 81 | 81 | 81 | 1.0000 | 1.0000 | 1.0000 | 0/5 rounds | 0/81 |
+
+- **Limits.** Synthetic and developer-authored; five small projects, one domain
+  each, no statistical power. The adapter read the corpus README (event contract
+  and coverage table), though not the expected labels or scoring output; the test
+  is not blind to the labeling rules. Strict and lenient matching were equal; no
+  prediction was an abstention. The extended 81/81 is an upper bound for this
+  corpus, not evidence that core has those handlers. The corpus and expected
+  labels are published, so the corpus is spent: v0.0.17 needs a fresh frozen
+  revision rather than edits to `heldout-v016-r1`.
 
 ## Current validation status
 
 - Deterministic tests cover locators, value checks, agreement comparison, the
-  repeat-audit and experiment harnesses, and the CLI.
+  repeat-audit and experiment harnesses, the CLI, and the v0.0.16 result
+  lifecycle, result linking, restoration and Python model analysis. The full
+  suite is 1,244 tests.
 - Live external runs so far are Codex on synthetic projects (direct `run-audit`,
   `monitor`, no-change reuse, incremental append) and one public MIT-licensed
   empirical replication project. That public run inferred 12 Git rounds and 4 claims
@@ -221,20 +273,38 @@ the harness makes the experiment isolated, reproducible, and inspectable.
   [`controlled-experiment-pilot.md`](controlled-experiment-pilot.md). Gemini CLI
   and DeepSeek Harness are covered by deterministic fake CLIs. No live run has yet
   covered all adapters, multiple models, or an unpublished project.
-- The controlled-experiment pilot completed Basic on three synthetic projects
-  (28/28 expected facts present, 0/7 control-round false positives, 151/151
-  mechanical evidence checks, deterministic reruns) but conditions A and C did
-  not run (Claude organisation policy; Codex subscription limit after a successful
-  probe). No A/C comparison exists. A real three-run external audit, a complete
-  A–J control suite with independent auditors, and a multi-model agreement study
-  have not been run. A real spin/maintenance-only negative sample, cross-project
-  held-out validation, later-outcome validation, and evaluation of whether labels
-  add information beyond a careful README summary remain open.
+- The controlled-experiment pilot completed Basic under v0.0.14 (28/28 facts,
+  0/7 control-round false positives, 151/151 mechanical checks, deterministic
+  reruns) while A and C were blocked by provider limits. A v0.0.15 resume
+  completed A, B and C on the same three synthetic projects and frozen 28-fact
+  checklist using Codex `gpt-6.3-astra`: all three scored 28/28 facts, 26/26
+  loose events and 0/7 control-round false positives; strict primary labels
+  matched 12/15 (A) and 5/15 (B, C); A and C detected the ml-04 note/table
+  conflict, B did not; evidence passed 68/68 references (A), 151/151 mechanical
+  checks (B, checked independently) and 97/97 L2 locators plus 50/50 L3 assertions
+  (C). C was `partial` on two projects because conclusion/limitation rounds have
+  no L3 assertions, and `verified` on the third. A/C repeat runs were not run
+  within the 200k-token budget (190,457 tokens used). The checklist is saturated,
+  so it does not distinguish fact recall; A's strict advantage is partly
+  prompt-vocabulary alignment. No Claude call succeeded; every completed model
+  call was Codex.
+  A repeated external audit, a complete A–J control suite with independent
+  auditors, and a multi-model agreement study have not been run. A real
+  spin/maintenance-only negative sample, held-out validation of semantic labels,
+  later-outcome validation, and evaluation of whether labels add information
+  beyond a careful README summary remain open.
 - v0.0.15 adds XLSX/XLSM and Stata DTA comparison, deeper earlier-round history,
   and false-positive fixes prompted by five public repositories (736 rounds).
   Those are covered by deterministic tests and a selected v0.0.15 recheck, not by
   a second full validation study; see
   [`public-project-validation.md`](public-project-validation.md).
+- v0.0.16 adds result lifecycle, cross-file related-result candidates, file
+  restoration candidates, static Python model tracking and the shared report
+  renderer. These are covered by deterministic tests and the frozen held-out
+  evaluation. In that evaluation the released core extractor had precision
+  1.0000 and recall 0.2222 (18/81, 0 false positives, 5/5 control rounds clean);
+  the extended adapter's 81/81 is a contract-following upper bound, not a core
+  result. No new five-repository run was made for v0.0.16.
 
 ## Limits
 
@@ -259,6 +329,17 @@ the harness makes the experiment isolated, reproducible, and inspectable.
   cases and be frozen before running on held-out projects. Each baseline or case
   audit can consume model budget, so start with the cheapest mechanical
   transformations and a small auditor set.
+- **Held-out evaluation.** Five synthetic developer-authored projects, one score
+  after frozen predictions. The adapter read the README event contract, so the
+  extended result is a contract-following upper bound; core scored 0.2222 recall
+  with 1.0000 precision because JSON results, Markdown report tables, structured
+  claims/questions and protocol parameters are outside its parser. The run was
+  one-shot with no abstentions; the published corpus is spent and cannot be used
+  to tune v0.0.17. These figures do not estimate accuracy on real research
+  projects.
 - **Validation scope.** Agreement is stability, not validity. Cross-project held-out
-  validation and long-term outcome tracking are not yet automated, and unit tests
-  cannot close that gap.
+  validation exists for deterministic research-history events (v0.0.16) but not
+  for semantic labels; long-term outcome tracking is not yet automated, and unit
+  tests cannot close that gap. The controlled experiment's A/C conditions each
+  ran once per project, so repeat consistency exists only for B and only on those
+  three synthetic projects.

@@ -1,10 +1,11 @@
 # Public project validation: Basic on five research repositories
 
-**Status: v0.0.14 runs, 2027-01-01.** Five public repositories were cloned with full
-history and processed with Basic, no model calls, no private data, and no changes to
-the tracked files of the clones. The evaluation is observational: it checks whether
-Basic runs, what it reports, and how its candidates line up with spot-checked
-commits; it does not have per-round ground truth for real projects.
+**Status: v0.0.14 runs and v0.0.15 recheck, 2027-01-01; see the v0.0.16 scope note.**
+Five public repositories were cloned with full history and processed with Basic, no
+model calls, no private data, and no changes to the tracked files of the clones. The
+evaluation is observational: it checks whether Basic runs, what it reports, and how
+its candidates line up with spot-checked commits; it does not have per-round ground
+truth for real projects.
 
 Raw outputs, per-project metrics, logs, and a longer report are retained in the
 git-ignored local workspace under `build/real-projects-v015/`. The reproducibility
@@ -158,6 +159,21 @@ open. None of the five repositories contains a `.dta` or `.xlsm` sample, so DTA
 117/118 and XLSX-with-macros coverage rests on unit/integration tests and synthetic
 files, not on this public-repository run.
 
+## v0.0.16 scope
+
+v0.0.16 adds result lifecycle events, cross-file related-result candidates,
+byte-level file restoration candidates and static Python model tracking. None of
+these was part of the v0.0.14 runs or the selected v0.0.15 recheck, and no new
+five-repository run was made for v0.0.16. They are covered by the 1,244-test suite
+and by the frozen held-out evaluation ([`heldout-v016.md`](heldout-v016.md)),
+which scored the released core extractor on five synthetic projects using JSON
+results, Markdown report tables, structured claims/questions and protocol files.
+Core precision was 1.0000 and recall 0.2222 (18/81, 0 false positives, 5/5 control
+rounds clean); its misses were mostly formats outside the core parser. The
+v0.0.14 observations above and the 512 MiB history budget, repetition-candidate
+noise, non-UTF-8 CSV and residual notebook-output limits still stand; v0.0.16
+does not change them.
+
 ## Limits of this validation
 
 - **No ground truth for most rounds.** A commit is not a research round; README
@@ -172,7 +188,9 @@ files, not on this public-repository run.
   [`docs/controlled-experiment-pilot.md`](controlled-experiment-pilot.md).
 - **Version scope.** The main runs used v0.0.14 to avoid a changing development
   tree. v0.0.15 fixes and XLSX/DTA support were exercised by the recheck and by
-  unit/integration tests, not by a second full five-repository study.
+  unit/integration tests, not by a second full five-repository study. v0.0.16
+  adds tests and the held-out evaluation; it was not rerun on the five public
+  repositories.
 
 Raw run artifacts, the full Chinese report, and per-run logs are in the local
 workspace (`build/real-projects-v015/`), which is omitted from the published tree

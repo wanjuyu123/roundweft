@@ -6,6 +6,150 @@ preview: entries describe implemented and locally tested behavior, with validati
 scope noted where relevant. Download checks are described in
 [`docs/release-readiness.md`](docs/release-readiness.md).
 
+## 0.0.16 — 2027-01-01
+
+Alpha release. Focus: result-lifecycle events, cross-file related-result
+candidates, byte-level file restoration candidates, static Python model tracking,
+a frozen held-out evaluation of research-history extraction, and the completed
+three-condition controlled experiment (run under v0.0.15).
+
+### Added
+
+- **Result lifecycle events in research history.** `roundweft/result_lifecycle.py`
+  adds per-round candidate events for `numeric_added`, `numeric_modified`,
+  `numeric_removed` (a number becomes empty or a missing-value token),
+  `numeric_from_empty`, `row_added`, `row_deleted`, `column_added`,
+  `column_deleted`, `file_added`, `file_deleted`, `historical_result_restored`
+  and `indeterminate`. Availability is separate from deletion: a missing
+  historical view, unreadable file, oversized table or read-budget limit is
+  `material_unavailable`; malformed content is `parse_error`; only a row, column
+  or file absent from an available parsed view is reported as deleted. A changed
+  header sets `header_changed`/`matching="none"` and skips row comparison;
+  header names are compared as a multiset, so column additions/deletions are
+  recorded and a pure reorder produces no column events. Matched-cell numeric
+  events are per cell; row,
+  column and file events carry numeric summaries (counts and samples) and are
+  not per-cell events. `result_lifecycle` is recorded per round and aggregated at
+  the top level, with 120 events per round and 240 top-level events; the report
+  adds a “结果生命周期” section.
+- **Cross-file related-result candidates.** `roundweft/result_linking.py` groups
+  result-table changes from the same round and previous round when they share a
+  field and the same before/after values within `1e-9` and the group spans at
+  least two distinct paths. Groups keep every source (up to 24 per group), are
+  capped at 20 groups, never merge or delete `table_changes`, and are marked
+  `candidate: true`: equal values can come from independent experiments.
+  Long-format groups where the field is `value`/`values` and row keys differ are
+  flagged `long_format` with an extra caveat. The top-level `related_results`
+  view, per-round `related_result_groups`, and an HTML section are included.
+- **Byte-level file restoration candidates.** `restored_files` records files
+  whose bytes match an earlier non-adjacent round and differ from the previous
+  round. Code/config files are labelled `code`; protocol-style paths are
+  labelled `protocol`; documentation restoration is not counted. Restoration
+  candidates do not automatically suppress method or model events in the same
+  round. The list is capped at 20 files per round and rendered in its own HTML
+  section.
+- **Static Python model tracking.** New `roundweft/python_static.py` and
+  `roundweft/model_tracking.py` parse Python source with `ast` only and report
+  `model_definition_changed`, `model_replaced`, `model_call_changed`,
+  `model_added`, `model_removed`, `model_call_added` and `model_call_removed`.
+  Each round records `model_analysis` with defined models, called models,
+  training/prediction calls, reassignments, unresolved constructs and
+  uncertainties; the top level adds `model_tracking`. `execution.confirmed` is
+  always `false`. Seed-only constructor changes are not definition changes, and
+  call-class changes caused by a replacement are merged into the replacement
+  event. Caps: 20 Python files per round (changed paths prioritised), 24 model
+  events per round, 120 top-level events, and 40 entities per list. Only `.py`
+  files are parsed; there is no cross-file resolution, R analysis, import,
+  execution or dynamic evaluation. Model events appear in round narratives,
+  uncertainties, evidence references and the shared HTML report.
+- **Report sections for both modes.** The shared research-history renderer adds
+  “结果生命周期”, “跨文件关联结果”, “文件恢复候选” and “模型与调用（Python AST
+  静态分析）”. Basic and Semantic reports both use this renderer. The
+  [research-history demo](https://wanjuyu123.github.io/roundweft/demo/history.html)
+  is regenerated as an 11-round v0.0.16 output.
+- **Frozen held-out evaluation.** [`docs/heldout-v016.md`](docs/heldout-v016.md)
+  records a one-shot evaluation on five frozen synthetic projects (34 rounds,
+  81 expected events, 18 event types; corpus fingerprint
+  `ecd824d58584fb1a92705da8f93b3e53614cc98611c25b8d366ef1e0b75c7913`). The
+  released core extractor emitted 18 predictions, all matched: precision 1.0000,
+  recall 0.2222, F1 0.3636, 0 false positives, 0 indeterminate, and all five
+  control rounds clean. Core handled column/file deletion, model
+  definition/replacement/call changes, row deletion (6/8), rollback and protocol
+  restoration; it scored 0 on JSON result numeric lifecycle, cross-file results,
+  claims/questions, historical result restoration and most `method_changed`
+  events. The extended adapter, written from the corpus README contract and not
+  part of core, matched 81/81; its 1.0 is a contract-following upper bound, not
+  a core generalization result. The adapter is
+  `evaluation/heldout_predict_v016.py`.
+- **Controlled experiment resumed under v0.0.15.** Conditions A (direct read-only
+  Codex), B (Basic v0.0.15 plus a repeat run) and C (semantic monitor + Codex)
+  all completed 3/3 on three synthetic projects (15 rounds, 28 scripted facts).
+  All three reported 28/28 facts, 26/26 loose events and 0/7 control-round false
+  positives. Strict primary labels matched 12/15 for A and 5/15 for B and C; A's
+  three misses are reasonable alternate labels. A and C identified the ml-04
+  note/table conflict; B did not. Evidence checks passed 68/68 references (A),
+  151/151 mechanical checks (B, checked independently), and 97/97 L2 locators
+  plus 50/50 L3 assertions in 16 groups (C). C's verification was `partial` on
+  the economics and ML projects because conclusion/limitation rounds have no L3
+  numeric assertions, and `verified` on data-cleaning. Costs: A 45,203 tokens /
+  209.8 s, B 0 tokens / 12.7 s (11.7 s repeat), C 102,358 tokens / 439.0 s.
+- **Test coverage.** The suite grows from 1,108 to 1,244 tests: 53 in
+  `test_python_static.py`, 30 in `test_result_linking.py`, 14 in
+  `test_model_tracking.py`, 19 in `test_heldout_predict.py`, plus integration
+  tests for lifecycle events, availability, restoration, model history and
+  narrative/evidence consistency.
+
+### Changed
+
+- **Research-history code split.** The HTML renderer moved from
+  `roundweft/round_history.py` to `roundweft/round_history_report.py`;
+  `roundweft.round_history.render_round_history_html` remains a compatibility
+  export. Extraction was split out to `result_lifecycle.py`, `result_linking.py`,
+  `model_tracking.py` and `python_static.py`. Existing `history_version` 0.1
+  fields and meanings are unchanged.
+- **Documentation.** README, this changelog, and the Basic, table-matching,
+  monitor, validation, controlled-experiment, release-readiness and
+  public-project guides now cover v0.0.16. The held-out summary is linked from
+  the README documentation index.
+
+### Limitations
+
+- **Held-out scope.** The corpus is synthetic, developer-authored and small
+  (five projects, one domain each), the adapter knew the event-labeling contract
+  in the corpus README, and the run was one-shot with no abstention predictions.
+  Only the core prediction measures the released extractor; the extended
+  adapter's 81/81 is an upper bound. Core recall was 0.2222 because JSON result
+  objects, Markdown report tables, structured claim/question files and protocol
+  parameter files are not parsed by core. The corpus and expected labels are
+  published, so the corpus is spent; v0.0.17 needs a fresh frozen revision.
+- **Controlled-experiment scope.** The three synthetic projects and frozen
+  28-fact checklist are saturated: all conditions scored 28/28 facts and 26/26
+  loose events, so the checklist does not distinguish fact recall. A's strict
+  label advantage is partly prompt-vocabulary alignment; C's 28/28 facts are
+  satisfied by its deterministic layer and its audit-only recall was not
+  scored. C's `partial` status reflects missing L3 assertions on conclusion or
+  limitation rounds, not failures. A/C repeats were not run within the
+  200k-token budget (190,457 tokens used). Every completed model call was Codex
+  `gpt-6.3-astra`; no Claude call succeeded.
+- **Lifecycle, linking and restoration are candidates.** Lifecycle events
+  compare adjacent available views only; unavailable views are not deletions.
+  Header changes skip row comparison, row-order matches are marked as candidates,
+  and structural numeric summaries are not per-cell events. Related groups may
+  link independent experiments with equal values, and long-format `value`
+  matches across row keys are weaker. Restoration only classifies code/config
+  and protocol files by path heuristics and does not suppress method or model
+  events.
+- **Model tracking is static and Python-only.** The analyzer parses `.py` source
+  with the standard library: it does not import or execute code, follow
+  cross-file references, analyze R, evaluate dynamic constructs, or prove that a
+  model ran or produced a table. Syntax errors, dynamic imports/getattr/eval and
+  ambiguous bindings remain unresolved. Per-round file, event and entity caps can
+  truncate large repositories.
+- **Validation coverage.** No new five-repository run was made for v0.0.16. The
+  v0.0.14 public-repository observations and the v0.0.15 recheck still stand;
+  the new lifecycle, linking, restoration and model paths are covered by tests
+  and the held-out evaluation.
+
 ## 0.0.15 — 2027-01-01
 
 Alpha release. Focus: XLSX/XLSM and Stata DTA table comparison, deeper
