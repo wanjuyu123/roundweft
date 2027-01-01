@@ -4162,6 +4162,19 @@ def render_basic_report(
     resolved = _resolve_summary(obs.get("summary"), views)
     working = _normalize_changeset(obs.get("working_state"))
     since = _normalize_changeset(obs.get("since_last_run"))
+    reading_note = _reading_note(resolved, views)
+    if obs.get("method") == "mtime":
+        baseline = _mapping(obs.get("since_last_run"))
+        if baseline.get("status") == "baseline_established":
+            reading_note = "首次记录已保存。修改项目后，再次运行即可查看前后变化。"
+        elif baseline.get("status") == "changed":
+            counts = _mapping(baseline.get("summary"))
+            total = _mapping(counts.get("file_change_counts")).get("total")
+            rows = _mapping(counts.get("numeric_change_totals")).get("rows")
+            reading_note = (
+                f'与上次记录相比，{esc(total)} 个文件有变化。已匹配的表格中有 {esc(rows)} 行数值改变。'
+                '<a href="#since-last-run">查看本次对比 ↓</a>'
+            )
     matching_alert = _matching_alert_html(resolved, working, since)
 
     method_label, method_raw = _method_label(obs.get("method"))
@@ -4333,7 +4346,7 @@ def render_basic_report(
       <div class="hero-copy">
         <div class="date-line">{esc(method_short)}　 /　{esc(timestamp[:10])}</div>
         <h1 id="report-title">{esc(project_title)}</h1>
-        <p class="lede">{_reading_note(resolved, views)}</p>
+        <p class="lede">{reading_note}</p>
         <p class="read-links"><a href="#numeric-history">查看数值对比 ↓</a><a href="#timeline">逐轮查看 ↓</a></p>
       </div>
       <div class="report-index">{_round_index(views)}</div>

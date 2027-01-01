@@ -158,13 +158,24 @@ def render_english_report(observations, *, generated_at, round_history):
     data = observations.get("summary") or {}
     numeric = data.get("numeric_change_totals") or {}
     history = {str(r["id"]): r for r in (round_history or {}).get("rounds", [])}
+    lead = (f'{len(rounds)} rounds · {_text(numeric.get("rows", 0))} rows with numeric changes in matched tables. '
+            'Missing values and changes in other formats are listed separately where detected.')
+    baseline = observations.get("since_last_run") or {}
+    if observations.get("method") == "mtime":
+        if baseline.get("status") == "baseline_established":
+            lead = "First baseline saved. Run again after editing your files to see changes."
+        elif baseline.get("status") == "changed":
+            counts = baseline.get("summary") or {}
+            total = counts.get("file_change_counts", {}).get("total")
+            rows = counts.get("numeric_change_totals", {}).get("rows")
+            lead = (f'Changes since the previous run · {_text(total)} files · {_text(rows)} rows with numeric changes in matched tables. '
+                    '<a href="#baseline">See comparison</a>')
     out = ['<!doctype html><html lang="en"><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width, initial-scale=1">',
            f'<title>{title} · Roundweft</title><style>{_STYLE}</style><body><main id="top">',
            f'<strong>Roundweft</strong> · Basic {__version__} · Offline · No model calls',
            '<p><small>' + _text(generated_at) + '</small></p>',
-           f'<h1>{title}</h1><p>{len(rounds)} rounds · {_text(numeric.get("rows", 0))} rows with numeric changes in matched tables. '
-           'Missing values and changes in other formats are listed separately where detected.</p>',
+           f'<h1>{title}</h1><p>{lead}</p>',
            '<nav><a href="#research-history">Research history</a><a href="#working">Working files</a>'
            '<a href="#baseline">Since last run</a><a href="#limits">Coverage</a></nav>',
            '<section id="research-history"><h2>Research history</h2>',
