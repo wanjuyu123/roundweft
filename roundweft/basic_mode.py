@@ -15,7 +15,8 @@ local baseline is updated only after the run artifacts have been written.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import shutil
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -32,12 +33,50 @@ from .basic_workspace import (
 )
 from .discovery import infer_rounds
 from .observations import build_observations
+from .round_evidence import RoundEvidenceError, build_round_evidence
+from .round_history import build_round_history
 
 BASIC_VERSION = "0.1"
 
 
 class BasicModeError(ValueError):
     """Raised when Basic mode cannot start safely."""
+
+
+def _history_selected_paths(observations: Mapping[str, Any]) -> list[str]:
+    """Collect current/relevant paths from Basic observations for round views."""
+    selected: set[str] = set()
+    rounds = observations.get("rounds")
+    if not isinstance(rounds, list):
+        return []
+    for round_item in rounds:
+        if not isinstance(round_item, Mapping):
+            continue
+        files = round_item.get("files")
+        if isinstance(files, Mapping):
+            for key in ("added", "modified", "renamed"):
+                entries = files.get(key)
+                if not isinstance(entries, list):
+                    continue
+                for entry in entries:
+                    if isinstance(entry, str):
+                        selected.add(entry)
+                    elif isinstance(entry, Mapping):
+                        for name in ("path", "to", "after", "from"):
+                            value = entry.get(name)
+                            if isinstance(value, str) and value:
+                                selected.add(value)
+        tables = round_item.get("tables")
+        if isinstance(tables, list):
+            for table in tables:
+                if isinstance(table, Mapping) and isinstance(table.get("path"), str):
+                    selected.add(table["path"])
+    result: list[str] = []
+    for path in sorted(selected):
+        normalized = path.replace("\\", "/").lstrip("./")
+        if normalized and ".." not in normalized.split("/"):
+            result.append(normalized)
+    return result
 
 
 def _parse_clock(now: Any) -> datetime | None:
@@ -336,7 +375,40 @@ def run_basic(
     observations["since_last_run"] = prepared["since_last_run"]
     observations["statement_version"] = STATEMENT_VERSION
     observations["statement_summary"] = statement_summary(observations)
-    report_html = render_basic_report(observations, generated_at=generated_at)
+    round_history: dict[str, Any] | None = None
+    round_evidence_meta: dict[str, Any] | None = None
+    history_error: str | None = None
+    try:
+        selected_paths = _history_selected_paths(observations)
+        if selected_paths:
+            evidence_root = basic_root / "round-evidence" / run_id
+            if evidence_root.exists():
+                shutil.rmtree(evidence_root, ignore_errors=True)
+            round_evidence_meta = build_round_evidence(
+                root,
+                inference["rounds"],
+                selected_paths,
+                evidence_root,
+                project_id=str(
+                    (observations.get("project") or {}).get("id") or "basic"
+                ),
+                envelope_id="basic",
+                envelope_version=1,
+                snapshot_fingerprint=generated_at,
+            )
+        round_history = build_round_history(
+            audit=None,
+            round_evidence=round_evidence_meta,
+            observations=observations,
+        )
+    except (RoundEvidenceError, OSError, ValueError, TypeError) as error:
+        history_error = str(error)
+        round_history = build_round_history(audit=None, observations=observations)
+    report_html = render_basic_report(
+        observations,
+        generated_at=generated_at,
+        round_history=round_history,
+    )
 
     run_dir = runs_root / run_id
     try:
@@ -346,8 +418,10 @@ def run_basic(
 
     observations_path = run_dir / "observations.json"
     report_path = run_dir / "report.html"
+    history_path = run_dir / "round-history.json"
     _write_json(observations_path, observations)
     _write_text(report_path, report_html)
+    _write_json(history_path, round_history)
     workspace_record = {
         "workspace_version": WORKSPACE_VERSION,
         "working_state": changeset_summary(observations.get("working_state")),
@@ -371,7 +445,18 @@ def run_basic(
         "statement_version": observations.get("statement_version"),
         "statement_summary": observations.get("statement_summary"),
         "workspace": workspace_record,
-        "artifacts": {"report": "report.html", "observations": "observations.json"},
+        "history_error": history_error,
+        "history_available": bool(round_history.get("available")),
+        "artifacts": {
+            "report": "report.html",
+            "observations": "observations.json",
+            "round_history": "round-history.json",
+            "round_evidence": (
+                f"basic/round-evidence/{run_id}/index.json"
+                if round_evidence_meta is not None
+                else None
+            ),
+        },
     }
     _write_json(run_dir / "run.json", run_record)
 
@@ -394,6 +479,16 @@ def run_basic(
         f"Basic mode: {len(observations.get('rounds', []))} round(s) observed with "
         f"'{observations.get('method')}' ({observations.get('confidence')} confidence).",
         "No model or API calls: this report contains mechanical observations only.",
+        (
+            "Research history: "
+            + (
+                f"{round_history.get('round_count', 0)} round(s), latest "
+                + ", ".join(round_history.get("recent_round_ids") or [])
+                + "."
+                if round_history.get("available")
+                else "no historical views available (limitations recorded)."
+            )
+        ),
         *_workspace_messages(observations),
         *_statement_messages(observations),
         "Report: " + str(stable_report.resolve()),
@@ -416,6 +511,8 @@ def run_basic(
         "report": str(stable_report.resolve()),
         "report_run": str(report_path.resolve()),
         "observations_path": str(stable_observations.resolve()),
+        "round_history_path": str(history_path.resolve()),
+        "round_history": round_history,
         "observations": observations,
         "rounds": inference["rounds"],
         "inference": inference,

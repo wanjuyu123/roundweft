@@ -36,6 +36,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .basic_style import CSS
+from .round_history import render_round_history_html
 
 BOUNDARY_TEXT = "Basic 不调用模型，不推断研究含义。"
 SEMANTIC_ABSENT_TEXT = "语义层：未包含（Basic 未调用模型）"
@@ -4104,6 +4105,7 @@ def render_basic_report(
     observations: Mapping[str, Any],
     *,
     generated_at: str | None = None,
+    round_history: Mapping[str, Any] | None = None,
 ) -> str:
     """Render an offline, self-contained Basic mechanical observation report.
 
@@ -4131,6 +4133,12 @@ def render_basic_report(
     semantic_line = SEMANTIC_INCLUDED_TEXT if semantic_included else SEMANTIC_ABSENT_TEXT
 
     views = _build_round_views(obs)
+    history_html = (
+        render_round_history_html(round_history)
+        if isinstance(round_history, Mapping) and round_history.get("available")
+        else ""
+    )
+    history_block = f"\n{history_html}" if history_html else ""
     anchors: dict[str, str] = {}
     for view in views:
         anchors.setdefault(view["rid"], view["anchor"])
@@ -4228,6 +4236,14 @@ def render_basic_report(
         )
 
     toc = (
+        (
+            '<a class="toc-link" href="#research-history">'
+            '<span class="toc-num">00</span><span class="toc-cn">研究历程</span>'
+            '<span class="toc-en">Research history</span></a>'
+            if history_html
+            else ""
+        )
+        +
         '<a class="toc-link" href="#summary">'
         '<span class="toc-num">01</span><span class="toc-cn">摘要</span>'
         '<span class="toc-en">Summary</span></a>'
@@ -4312,7 +4328,7 @@ def render_basic_report(
       <p class="semantic-layer" data-semantic-included="{semantic_flag}">{esc(semantic_line)}</p>
       <p class="summary-lead">{_summary_lead_html(resolved)}</p>
     </details>
-    {matching_alert}
+    {matching_alert}{history_block}
 
     <section class="section" id="summary">
       {summary_section}

@@ -36,11 +36,20 @@ The report is written to `<project>/.roundweft/basic/report.html` (or under
 | Current working state | On a Git project, staged/unstaged/non-ignored-untracked visible changes from `HEAD` to the working tree. This is not added as a round. |
 | Since last run | A continuous local baseline, updated after each successful run; reports files, code, and table/numeric changes since the previous Basic run for Git **and non-Git** projects. |
 | Repetition candidates | Rounds with no file changes, documentation-only changes, no research artifacts, exact duplicate changed content, or repeated changed-file sets. Candidates with explanations, not a stagnation verdict. |
+| Research history | The same deterministic research-history section as the Semantic report: recent-round cards, full timeline, method/specification changes, key numeric before/after values (including long-format `statistic,value` tables), new result tables, natural-language note excerpts, retraction/conclusion candidates, rollback candidates, and evidence-consistency scope. No audit model, claims, or verification labels are invented in Basic. |
 | Scope and limits | Round-inference method/confidence and explicit limitations for anything that could not be compared. |
 
 The report states that no semantic layer is included. Basic never emits the
 audit vocabulary (`deepen`, `correct`, `expand`, `maintain`, `spin`, `unclear`)
 and never assigns a progress score.
+
+Basic builds local per-round Git views for the research-history section using the
+same deterministic extractor as the Semantic path, and displays the section at the
+top of the report before the mechanical summary. The section is optional in the
+renderer: old observation records and the public offline demo without round views
+keep their previous markup. Unrecognized text is reported as a candidate (for
+example "结论变化候选（需核对原文）") rather than being asserted as unchanged;
+only identical selected views are described as unchanged within that scope.
 
 The report opens with a short reading note about confirmed numeric changes and
 the most recent rounds, rather than repeating product-boundary statements across

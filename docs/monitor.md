@@ -216,9 +216,10 @@ to an external model is a separate, explicit decision:
 
 ### Research history homepage
 
-When a Semantic run has per-round views, the report opens with
-"研究历程 / Research history" before the audit-led overview. A deterministic,
-model-free pass compares adjacent historical views and the audit record:
+When a Basic or Semantic run has per-round views, the report opens with
+"研究历程 / Research history" before the mechanical/audit-led overview. A
+deterministic, model-free pass compares adjacent historical views and the audit
+record:
 
 - recent round cards: event label, date/commit, a short narrative, method or
   specification changes, numeric before/after values, newly added result tables, notes
@@ -229,6 +230,19 @@ model-free pass compares adjacent historical views and the audit record:
   text patterns, numeric changes from CSV/TSV cell comparison, natural-language
   excerpts are candidates rather than verified semantics, and code/result changes do
   not prove execution or generation.
+
+Event states are deliberately separated: confirmed changes, confirmed identical
+selected views (only when the view hashes match), conclusion-change candidates,
+rollback candidates, unknown, and insufficient material. Retraction/withdrawal
+language in notes (for example "撤回此前结论"、"证据不足以支持"、"retract"、
+"no longer support") is detected as conclusion-change evidence even without a
+Conclusion heading; a changed note that mentions a conclusion but cannot be
+reliably classified is shown as **结论变化候选（需核对原文）**, not as "no change".
+Methods/results that return to the first-round baseline are marked **回退候选**
+with the matched baseline fields; this is a pattern-based candidate, and the system
+does not assume that the conclusion or notes rolled back too. Basic and Semantic
+use the same extractor and event labels; Semantic adds audit claims/verification,
+Basic adds mechanical file/table detail and never invents audit labels.
 
 `round-history.json` and `round-observations.json` are saved with the run. Model audit
 titles/summaries are labelled as model interpretation and are secondary to the

@@ -251,6 +251,10 @@ EVENT_LABELS: dict[str, tuple[str, str]] = {
         "Research question or hypothesis change",
     ),
     "conclusion_change": ("结论调整", "Conclusion change"),
+    "conclusion_change_candidate": (
+        "结论变化候选（需核对）",
+        "Conclusion change candidate (verify)",
+    ),
     "replication_change": (
         "稳健性/重复设置调整",
         "Robustness / replication setting change",
@@ -268,6 +272,7 @@ _EVENT_CSS = {
     "sample_change": "sample",
     "question_or_hypothesis_change": "question",
     "conclusion_change": "conclusion",
+    "conclusion_change_candidate": "conclusion",
     "replication_change": "replication",
     "code_change": "code",
     "documentation_change": "doc",
@@ -503,6 +508,24 @@ _AUDIT_CONCLUSION_RE = re.compile(
     r"结论|措辞|表述|改写",
     re.I,
 )
+_CONCLUSION_PROSE_RE = re.compile(
+    r"撤回|撤销|收回|更正|订正|推翻|不再(?:认为|支持|主张|相信)|"
+    r"(?:结论|判断|看法).{0,24}(?:改为|变为|调整为|修正|撤回|撤销|不再)|"
+    r"(?:证据|数据).{0,16}(?:不足以|不能|无法)(?:支持|证明)|"
+    r"不足以支持|无法支持|不支持.{0,16}(?:结论|作用|假设|假说)|"
+    r"\bretract\w*\b|\bwithdraw\w*\b|\brevoke\w*\b|"
+    r"\bno\s+longer\s+(?:believe|claim|support|argue)\b|"
+    r"\bconclusion\s+(?:is|was|has\s+been)\s+(?:revised|changed|withdrawn|retracted)\b|"
+    r"\bevidence\s+(?:is\s+)?insufficient\s+(?:to|for)\b|"
+    r"\bdoes\s+not\s+support\b",
+    re.I,
+)
+_CONCLUSION_MENTION_RE = re.compile(
+    r"结论|conclusion|撤回|撤销|收回|更正|推翻|retract\w*|withdraw\w*|"
+    r"证据(?:不足|不充分|不支持|充分性)|"
+    r"evidence.{0,20}(?:insufficient|support|conclusion)",
+    re.I,
+)
 _QUESTION_SECTION_RE = re.compile(
     r"research\s+question|question|hypothes[ie]s?|hypothes|假设|假说|研究问题|"
     r"问题提出|研究目标|research\s+aim",
@@ -523,7 +546,7 @@ _LIMITATION_SECTION_RE = re.compile(
 )
 _LIMITATION_PROSE_RE = re.compile(
     r"\blimitations?\b|\bmissing\s+data\b|\bremaining\s+gaps?\b|"
-    r"caveat|局限|不足|缺失数据",
+    r"caveat|局限|局限性|不足之处|研究不足|样本不足|数据不足|缺失数据",
     re.I,
 )
 _SAMPLE_FIELDS = frozenset(
@@ -2720,6 +2743,7 @@ def _extract_text_changes(
     question_changed = False
     conclusion_changed = False
     limitation_changed = False
+    conclusion_candidates: list[dict[str, Any]] = []
     removed_hashes = {
         item["sha256"]
         for path, item in previous_view["files"].items()
@@ -2847,8 +2871,23 @@ def _extract_text_changes(
             signal = bool(_SIGNAL_RE.search(excerpt))
             if "question" in kinds or _QUESTION_PROSE_RE.search(excerpt):
                 question_changed = True
-            if "conclusion" in kinds or conclusion_doc:
+            strong_conclusion = bool(_CONCLUSION_PROSE_RE.search(excerpt))
+            mention_conclusion = bool(_CONCLUSION_MENTION_RE.search(excerpt))
+            if "conclusion" in kinds or conclusion_doc or strong_conclusion:
                 conclusion_changed = True
+            if strong_conclusion or mention_conclusion:
+                conclusion_candidates.append(
+                    {
+                        "path": path,
+                        "line": line_no,
+                        "excerpt": excerpt,
+                        "category": (
+                            "explicit_retraction_or_revision"
+                            if strong_conclusion
+                            else "conclusion_or_evidence_mention"
+                        ),
+                    }
+                )
             if (
                 "limitation" in kinds
                 or limitation_doc
@@ -2879,6 +2918,8 @@ def _extract_text_changes(
         "headings_changed": headings_changed,
         "question_changed": question_changed,
         "conclusion_changed": conclusion_changed,
+        "conclusion_candidate": bool(conclusion_candidates),
+        "conclusion_candidates": conclusion_candidates[:8],
         "limitation_changed": limitation_changed,
     }
 
@@ -3790,7 +3831,12 @@ def _uncertainty_brief(
     elif event_type == "replication_change":
         summary = "尚无执行记录；重复/模拟次数只是设置调整，结果字段未变。"
     elif event_type == "documentation_change" and limitation_changed:
-        summary = "尚无执行记录；局限/解释说明调整不构成结论变化。"
+        summary = (
+            "尚无执行记录；检测到局限/解释说明类文字调整；"
+            "结论是否变化无法仅凭章节归类确认（未识别不等于未发生）。"
+        )
+    elif event_type == "conclusion_change_candidate":
+        summary = "尚无执行记录；检测到结论变化候选，需核对原文。"
     elif audit_conclusion_used:
         summary = "尚无执行记录；结论变化来自审计措辞（模型解读），未经文件核验。"
     elif event_type in ("conclusion_change", "question_or_hypothesis_change"):
@@ -3875,6 +3921,7 @@ def _headline_and_narrative(
     replication_code_changes: Sequence[Mapping[str, Any]] = (),
     replication_changed: bool = False,
     limitation_changed: bool = False,
+    conclusion_candidate: bool = False,
 ) -> tuple[str, list[str]]:
     sentences: list[str] = []
     method_text = _method_transition_text(method_changes)
@@ -3948,7 +3995,7 @@ def _headline_and_narrative(
                     + "。"
                 )
             elif tables_compared:
-                sentences.append("结果表数值与上一轮相同。")
+                sentences.append("在已比较的结果表中未检测到数值变化。")
             else:
                 sentences.append("视图中没有可比较的既有 CSV/TSV 结果表。")
             if notes_changed:
@@ -3956,7 +4003,7 @@ def _headline_and_narrative(
                     f"笔记/论文新增 {len(notes_changed)} 行文字，例如{_inline_quote(first_note, 90)}。"
                 )
             elif code_changed:
-                sentences.append("代码文件有改动，但笔记与论文没有新增文字。")
+                sentences.append("代码文件有改动，但未解析到笔记/论文新增文字。")
         else:
             spec_text = _spec_summary(specification_changes)
             headline = f"第 {round_id} 轮：分析设定调整（{spec_text}）"
@@ -3972,7 +4019,7 @@ def _headline_and_narrative(
                     + "。"
                 )
             elif tables_compared:
-                sentences.append("结果表数值与上一轮相同。")
+                sentences.append("在已比较的结果表中未检测到数值变化。")
             else:
                 sentences.append("视图中没有可比较的既有 CSV/TSV 结果表。")
             if notes_changed:
@@ -4022,7 +4069,7 @@ def _headline_and_narrative(
                 f"笔记/论文新增 {len(notes_changed)} 行文字，例如{_inline_quote(first_note, 90)}。"
             )
         elif not new_tables:
-            sentences.append("笔记与论文没有新增文字。")
+            sentences.append("未解析到笔记/论文新增文字。")
     elif event_type == "sample_change":
         ordered = _sort_table_changes(sample_changes)
         headline = f"第 {round_id} 轮：样本字段变化" + (
@@ -4046,6 +4093,13 @@ def _headline_and_narrative(
             sentences.append(
                 f"论文/笔记的结论文字有调整，新增 {len(notes_changed)} 行，例如{_inline_quote(first_note, 100)}。"
             )
+            if any(
+                entry.get("category") == "explicit_retraction_or_revision"
+                for entry in text_state.get("conclusion_candidates") or []
+            ):
+                sentences.append(
+                    "文字中出现撤回、不再支持或修正此前结论等表述；此处按结论文字调整记录，语义仍建议核对原文。"
+                )
         elif audit_conclusion_mention:
             sentences.append(
                 "审计主张记录提到结论或措辞调整（模型解读），但本轮文件文本中未提取到结论段新增文字。"
@@ -4060,11 +4114,28 @@ def _headline_and_narrative(
         if other_changes:
             sentences.append("同时，" + "，".join(other_changes) + "。")
         else:
-            sentences.append("本轮没有数值表变化，也没有代码文件改动。")
+            sentences.append("所选历史视图中未检测到数值表或代码文件改动。")
         if claim_changes and not text_state.get("conclusion_text"):
             sentences.append(
                 f"审计记录有 {len(claim_changes)} 条主张变化（模型解读），可对照下方演化表。"
             )
+    elif event_type == "conclusion_change_candidate":
+        headline = f"第 {round_id} 轮：结论变化候选（需核对原文）"
+        sentences.append(
+            "研究笔记/论文发生变化，涉及此前结论或证据充分性的表述。"
+            "未能可靠确定结论变化类型，请查看原文对照。"
+        )
+        if notes_changed:
+            sentences.append(
+                f"新增文字例如{_inline_quote(first_note, 110)}。"
+            )
+        other_changes: list[str] = []
+        if table_changes:
+            other_changes.append(f"结果表有 {len(table_changes)} 处数值变化")
+        if code_changed:
+            other_changes.append("代码文件有改动")
+        if other_changes:
+            sentences.append("同时，" + "，".join(other_changes) + "。")
     elif event_type == "question_or_hypothesis_change":
         headline = f"第 {round_id} 轮：研究问题或假设表述调整"
         if notes_changed:
@@ -4074,7 +4145,7 @@ def _headline_and_narrative(
         else:
             sentences.append("研究问题或假设相关的标题结构发生变化。")
         sentences.append(
-            "本轮没有数值表变化，也没有代码文件改动。"
+            "所选历史视图中未检测到数值表或代码文件改动。"
             if not table_changes and not code_changed
             else "本轮同时还有数值表或代码改动，详见关键变化。"
         )
@@ -4127,11 +4198,11 @@ def _headline_and_narrative(
         if table_changes:
             sentences.append(f"结果表有 {len(table_changes)} 处数值变化。")
         else:
-            sentences.append("结果表数值与上一轮相同。")
+            sentences.append("在已比较的结果表中未检测到数值变化。")
         if notes_changed:
             sentences.append(f"笔记/论文新增文字，例如{_inline_quote(first_note, 90)}。")
         else:
-            sentences.append("笔记与论文没有新增文字。")
+            sentences.append("未解析到笔记/论文新增文字。")
     elif event_type == "documentation_change":
         headline = (
             f"第 {round_id} 轮：仅文档/笔记改动（局限/解释说明）"
@@ -4148,13 +4219,20 @@ def _headline_and_narrative(
             )
         if limitation_changed:
             sentences.append(
-                "改动位于局限、缺失数据或解释说明类章节/文字，不构成结论变化。"
+                "改动位于局限、缺失数据或解释说明类章节/文字；"
+                "系统未将其判定为明确的结论改写，但这不等于“结论未变”，请对照原文。"
             )
         else:
-            sentences.append("没有代码或结果表改动，因此不构成方法或结果变化。")
+            sentences.append(
+                "所选历史视图中未检测到代码或结果表改动；"
+                "这不等于没有进行方法或结果工作。"
+            )
     elif event_type == "repeat":
         headline = f"第 {round_id} 轮：所选历史文件与上一轮相同"
-        sentences.append("与上一轮相比，所选历史视图中的文件内容完全相同，未识别到方法、数值或笔记变化。")
+        sentences.append(
+            "与上一轮相比，所选历史视图中的文件内容完全相同；"
+            "在所选文件范围内可以确认未发生变化。"
+        )
         sentences.append("这只说明所选文件内容没有变化，不表示没有进行其他工作。")
         if code_changed:
             sentences.append("观测记录显示有代码文件触碰，但视图内容未变。")
@@ -4174,6 +4252,8 @@ def _headline_and_narrative(
             components.append("研究问题或假设表述调整")
         if text_state.get("conclusion_changed"):
             components.append("结论文字调整")
+        elif text_state.get("conclusion_candidate"):
+            components.append("结论变化候选（需核对）")
         headline = f"第 {round_id} 轮：多项变化（{'；'.join(components[:3])}）"
         sentences.append("本轮同时出现多项实质变化：" + "；".join(components) + "。")
         details: list[str] = []
@@ -4272,15 +4352,11 @@ def build_round_history(
     """
     limitations: list[str] = []
     audit_map: Mapping[str, Any] = audit if isinstance(audit, Mapping) else {}
-    if not isinstance(audit, Mapping):
-        _add_limitation(
-            limitations,
-            "审计数据集不是对象或为空；无法生成轮次时间线（audit dataset unavailable）。",
-        )
+    audit_missing = not isinstance(audit, Mapping)
     raw_rounds = audit_map.get("rounds")
     audit_rounds: list[Mapping[str, Any]] = []
+    seen_ids: set[str] = set()
     if isinstance(raw_rounds, list):
-        seen_ids: set[str] = set()
         for item in raw_rounds:
             if not isinstance(item, Mapping):
                 continue
@@ -4296,6 +4372,52 @@ def build_round_history(
                 continue
             seen_ids.add(rid_text)
             audit_rounds.append(item)
+    if not audit_rounds:
+        # Basic mode has no audit record.  Derive the timeline from the
+        # deterministic observations/round views so the same history brief can
+        # be shown without any model call.
+        raw_obs_rounds = (
+            observations.get("rounds") if isinstance(observations, Mapping) else None
+        )
+        if isinstance(raw_obs_rounds, list):
+            for item in raw_obs_rounds:
+                if not isinstance(item, Mapping):
+                    continue
+                rid = str(item.get("id") or "").strip()
+                if not rid or rid in seen_ids:
+                    continue
+                seen_ids.add(rid)
+                audit_rounds.append(
+                    {
+                        "id": rid,
+                        "title": item.get("title") or rid,
+                        "summary": "",
+                        "claim_changes": [],
+                        "_derived_from": "observations",
+                    }
+                )
+        if not audit_rounds and isinstance(round_evidence, Mapping):
+            evidence_rounds = round_evidence.get("rounds")
+            if isinstance(evidence_rounds, Mapping):
+                for raw_id in evidence_rounds:
+                    rid = str(raw_id).strip()
+                    if not rid or rid in seen_ids:
+                        continue
+                    seen_ids.add(rid)
+                    audit_rounds.append(
+                        {
+                            "id": rid,
+                            "title": rid,
+                            "summary": "",
+                            "claim_changes": [],
+                            "_derived_from": "round_evidence",
+                        }
+                    )
+    if audit_missing and not audit_rounds:
+        _add_limitation(
+            limitations,
+            "审计数据集不是对象或为空；无法生成轮次时间线（audit dataset unavailable）。",
+        )
     round_ids = [str(item.get("id")).strip() for item in audit_rounds]
     obs = _observations_index(observations)
     claims_map = _claim_statement_map(audit_map)
@@ -4478,6 +4600,8 @@ def build_round_history(
     initial_candidates: list[dict[str, Any]] = []
     total_claim_changes: list[dict[str, Any]] = []
     claim_changes_omitted = False
+    baseline_methods: list[str] | None = None
+    baseline_values: dict[tuple[str, str, str], float] = {}
     for index, audit_round in enumerate(audit_rounds):
         rid = round_ids[index]
         is_first = index == 0
@@ -4673,6 +4797,18 @@ def build_round_history(
             )
             table_notes.extend(initial_notes)
             initial_candidates.extend(round_initial)
+        if is_first and view_available:
+            baseline_methods = list(methods_after)
+            for item in round_initial:
+                value = item.get("value")
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    baseline_values[
+                        (
+                            str(item.get("path") or ""),
+                            str(item.get("row_key") or ""),
+                            str(item.get("field") or ""),
+                        )
+                    ] = float(value)
 
         # Notes and headings: baseline initial notes or adjacent diff.
         notes_changed: list[dict[str, Any]] = []
@@ -4680,6 +4816,8 @@ def build_round_history(
         text_question = False
         text_conclusion = False
         text_limitation = False
+        text_conclusion_candidates: list[dict[str, Any]] = []
+        text_conclusion_candidate = False
         if comparison == "compared" and previous_view is not None and current_view is not None:
             text_result = _extract_text_changes(
                 previous_view,
@@ -4693,6 +4831,12 @@ def build_round_history(
             text_question = bool(text_result["question_changed"])
             text_conclusion = bool(text_result["conclusion_changed"])
             text_limitation = bool(text_result.get("limitation_changed"))
+            text_conclusion_candidates = list(
+                text_result.get("conclusion_candidates") or []
+            )
+            text_conclusion_candidate = bool(
+                text_result.get("conclusion_candidate")
+            )
         elif is_first and view_available and current_view is not None:
             notes_changed, _ = _extract_initial_notes(current_view, rid, limitations)
 
@@ -4741,6 +4885,8 @@ def build_round_history(
         sample_changed = bool(sample_changes)
         result_changed = bool(result_changes) or new_result_tables
         conclusion_changed = False
+        conclusion_candidate = False
+        rollback_basis: list[str] = []
         question_changed = False
         limitation_changed = False
         audit_conclusion_used = False
@@ -4752,6 +4898,9 @@ def build_round_history(
         elif comparison == "compared":
             audit_conclusion_used = audit_conclusion_mention and not text_conclusion
             conclusion_changed = text_conclusion or audit_conclusion_mention
+            conclusion_candidate = (
+                text_conclusion_candidate and not conclusion_changed
+            )
             question_changed = text_question
             limitation_changed = text_limitation
             documentation_changed = bool(
@@ -4768,6 +4917,8 @@ def build_round_history(
                 substantive.append("question_or_hypothesis_change")
             if conclusion_changed:
                 substantive.append("conclusion_change")
+            elif conclusion_candidate:
+                substantive.append("conclusion_change_candidate")
             if len(substantive) >= 2:
                 event_type = "mixed"
                 event_basis = ["multiple_substantive_changes"]
@@ -4796,6 +4947,8 @@ def build_round_history(
                         event_basis.append("new_result_table")
                 if replication_changed:
                     event_basis.append("replication_setting_change")
+                if event_type == "conclusion_change_candidate":
+                    event_basis.append("conclusion_prose_candidate")
             elif replication_changed:
                 event_type = "replication_change"
                 event_basis = ["replication_setting_change"]
@@ -4845,11 +4998,56 @@ def build_round_history(
         text_state = {
             "question_changed": question_changed,
             "conclusion_changed": conclusion_changed,
+            "conclusion_candidate": conclusion_candidate,
+            "conclusion_candidates": text_conclusion_candidates,
             "question_text": text_question,
             "conclusion_text": text_conclusion,
             "audit_conclusion_used": audit_conclusion_used,
             "audit_question_used": audit_question_used,
         }
+        rollback_candidate = False
+        if (
+            not is_first
+            and comparison == "compared"
+            and baseline_methods is not None
+        ):
+            if (
+                methods_changed
+                and [str(item) for item in methods_after]
+                == [str(item) for item in baseline_methods]
+                and [str(item) for item in methods_before]
+                != [str(item) for item in baseline_methods]
+            ):
+                rollback_candidate = True
+                rollback_basis.append("methods_match_first_round")
+            matched_baseline_values = 0
+            for change in table_changes:
+                key = (
+                    str(change.get("path") or ""),
+                    str(change.get("row_key") or ""),
+                    str(change.get("field") or ""),
+                )
+                baseline_value = baseline_values.get(key)
+                after_value = change.get("after")
+                before_value = change.get("before")
+                if (
+                    baseline_value is not None
+                    and isinstance(after_value, (int, float))
+                    and not isinstance(after_value, bool)
+                    and abs(float(after_value) - baseline_value) <= NUMERIC_TOLERANCE
+                    and (
+                        not isinstance(before_value, (int, float))
+                        or isinstance(before_value, bool)
+                        or abs(float(before_value) - baseline_value)
+                        > NUMERIC_TOLERANCE
+                    )
+                ):
+                    matched_baseline_values += 1
+            if matched_baseline_values:
+                rollback_candidate = True
+                rollback_basis.append(
+                    f"results_match_first_round:{matched_baseline_values}"
+                )
         headline, narrative = _headline_and_narrative(
             round_id=rid,
             is_first=is_first,
@@ -4896,7 +5094,16 @@ def build_round_history(
             replication_code_changes=replication_code_changes,
             replication_changed=replication_changed,
             limitation_changed=limitation_changed,
+            conclusion_candidate=conclusion_candidate,
         )
+        if rollback_candidate:
+            headline = "回退候选：" + headline
+            narrative = [
+                narrative[0],
+                "本轮的方法/结果与第 01 轮基线匹配，疑似回退；"
+                "结论与笔记是否同步回退需核对原文。",
+                *narrative[1:],
+            ]
 
         # ----- uncertainties ----------------------------------------------
         uncertainties: list[str] = []
@@ -4969,6 +5176,16 @@ def build_round_history(
         if audit_conclusion_used:
             add_uncertainty(
                 "结论变化部分依据审计主张的措辞记录（模型解读），文件文本未显示结论段新增文字。"
+            )
+        if conclusion_candidate:
+            add_uncertainty(
+                "检测到结论或证据充分性相关文字，但确定性规则无法可靠归类为明确结论改写；"
+                "已标为结论变化候选，请核对原文（candidate, not a confirmed conclusion change）。"
+            )
+        if rollback_candidate:
+            add_uncertainty(
+                "回退候选由当前方法/数值与第 01 轮基线匹配识别；"
+                "文本与结论是否同步回退未确认（rollback is a pattern-based candidate）。"
             )
         if audit_question_used:
             add_uncertainty(
@@ -5156,6 +5373,10 @@ def build_round_history(
             "result_changed": bool(result_changed),
             "question_changed": bool(question_changed),
             "conclusion_changed": bool(conclusion_changed),
+            "conclusion_candidate": bool(conclusion_candidate),
+            "conclusion_candidates": text_conclusion_candidates,
+            "rollback_candidate": bool(rollback_candidate),
+            "rollback_basis": list(rollback_basis),
             "limitation_changed": bool(limitation_changed),
             "replication_changed": bool(replication_changed),
             "replication_table_changes": replication_table_changes,

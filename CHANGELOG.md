@@ -11,6 +11,20 @@ repository URL is implied by this file; download checks are described in
 
 ### Added
 
+- **Research history in Basic (model-free).** `monitor --basic` now builds local
+  per-round Git views and shows the same deterministic research-history section at the
+  top of the Basic report: recent rounds, timeline, method/specification changes,
+  numeric before/after (including long-format `statistic,value` tables), new result
+  tables, retraction/conclusion candidates, rollback candidates, and limitations.
+  `round-history.json` and `round-evidence/` are saved with the Basic run. No model,
+  API, or audit labels are introduced.
+- **Explicit candidate/rollback semantics.** Retraction or revision language in notes
+  is recognized as conclusion-change evidence; unclassifiable conclusion/evidence
+  mentions are reported as a conclusion-change candidate with the source excerpt,
+  never as "no conclusion change". Methods/results matching the first-round baseline
+  are flagged as rollback candidates with the matched fields. The previous fixed
+  "不构成结论变化" style negative statements were removed and replaced with
+  scope-limited statements.
 - **Historical material disclosure gate.** External-model access to original historical
   round files now requires explicit `--allow-historical-model-access`; sensitive scan
   findings additionally require `--allow-sensitive-history`. A preflight shows rounds,
