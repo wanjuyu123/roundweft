@@ -24,3 +24,29 @@ jobs:
         run: roundweft --version
       - name: Run tests
         run: python -m unittest discover -s tests -v
+
+  distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build release archives
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Smoke test the installed wheel away from the checkout
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -I -m roundweft monitor "$GITHUB_WORKSPACE/examples/monitor-demo" --basic --language en --state-dir "$RUNNER_TEMP/state"
+          grep -q 'lang="en"' state/basic/report.html
+      - name: Validate packaged tests and benchmark inputs
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf dist/*.tar.gz --strip-components=1 -C "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked"
+          test -f evaluation/heldout_v016/corpus.sha256
+          test -f evaluation/heldout_v017/corpus.sha256
+          python -m unittest tests.test_heldout_predict tests.test_report_consistency tests.test_basic_report

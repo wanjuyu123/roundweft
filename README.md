@@ -4,7 +4,7 @@ Roundweft tracks changes in research projects that use AI agents. It reads the f
 
 You can trace a change in a results table to a particular commit, see which code changed alongside it, and compare what your notes said before and after.
 
-[Try the interactive example](https://wanjuyu123.github.io/roundweft/demo/tour.html) · [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html) · [Download v0.0.17 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.17)
+[Try the interactive example](https://wanjuyu123.github.io/roundweft/demo/tour.html) · [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html) · [Download v0.0.18 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.18)
 
 ## Following one result through twelve revisions
 
@@ -12,23 +12,23 @@ In a fictional study of job training and employment, a researcher notices that t
 
 [![Chart of the treatment estimate across twelve rounds. The cell is blank in round 6 and returns to 0.15 in round 7.](docs/assets/tour-en.png)](https://wanjuyu123.github.io/roundweft/demo/tour.html#r06)
 
-The chart is part of the guided example. [See the full Basic report](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) for the underlying file and row references. **Generated reports are primarily in Chinese with English labels.** The guide is available in three languages.
+The chart is part of the guide. Open the generated Basic report in [English](https://wanjuyu123.github.io/roundweft/demo/history-en.html#research-history) or [Chinese](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to check the files and rows behind it.
 
 ## Quick start: Basic
 
-Basic runs locally without an account, API key or model. Use Python 3.11 or later. Install the [release wheel](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.17) once.
+Basic runs locally without an account, API key or model. Use Python 3.11 or later. Install the [release wheel](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.18) once.
 
 ```bash
-python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.17/roundweft-0.0.17-py3-none-any.whl
+python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.18/roundweft-0.0.18-py3-none-any.whl
 ```
 
 Replace `./my-research` with the path to your project folder.
 
 ```bash
-python -m roundweft monitor "./my-research" --basic
+python -m roundweft monitor "./my-research" --basic --language en
 ```
 
-Open **`.roundweft/basic/report.html`** in the project folder. Run the command again whenever you want an updated report.
+Open **`.roundweft/basic/report.html`** in the project folder. Run the command again to update it. Omit `--language en` for the original Chinese layout. Both views use the same observations and preserve source text. Spanish is available in the guide.
 
 - **With Git**, Roundweft uses commits as approximate research rounds and shows uncommitted changes separately.
 - **Without Git**, the first run saves a baseline. Run it again after a change. If Roundweft asks you to confirm inferred rounds, review the proposed grouping before adding `--accept-inferred`.
@@ -56,9 +56,11 @@ You can ask a separate agent to interpret the selected files. Roundweft checks c
 
 Roundweft records changes. You decide what they mean for the study. An event can go unreported if the relevant file format is unsupported or a historical version is unavailable.
 
-In a [test of six synthetic projects](docs/heldout-v017.md), the v0.0.17 core found **82 of 107** expected events, with one false positive. It found 80 of 82 events in supported formats and only 2 of 25 in unfamiliar formats. These figures do not measure accuracy on your project.
+In a [test of six synthetic projects](docs/heldout-v017.md), the v0.0.17 core found **82 of 107** expected events, with one false positive. It found 80 of 82 events in supported formats and only 2 of 25 in unfamiliar formats. This internal test did not score the wording candidates or the summary. Results on your files may differ.
 
 [Five public repositories (v0.0.14 study and v0.0.15 follow-up)](docs/public-project-validation.md) · [Direct agent comparison](docs/heldout-v017.md#7-直接-codex-对比) · [Earlier evaluations](docs/reference.md#validation-snapshot)
+
+[Version history and reproducibility](docs/versions.md) · [Security reporting](SECURITY.md)
 
 ## Feedback and documentation
 

@@ -1556,28 +1556,17 @@ def _compare_table_pair(
         # the current column order and continue with the normal row matching.
         # Added/removed/duplicate columns cannot be aligned reliably and remain
         # an explicitly incomplete comparison.
-        if (
-            Counter(before_header) == Counter(after_header)
-            and len(set(before_header)) == len(before_header)
-            and len(before_header) == len(after_header)
+        from .table_diff import column_permutation
+
+        order = column_permutation(before_header, after_header)
+        if order is not None and all(
+            len(cells) == len(order)
+            for rows in (before_rows, after_rows) for cells, _ in rows
         ):
-            index_by_name = {
-                name: index for index, name in enumerate(before_header)
-            }
-            aligned_rows: list[tuple[list[str], int]] = []
-            alignable = True
-            for cells, line_no in before_rows:
-                if len(cells) != len(before_header):
-                    alignable = False
-                    break
-                aligned_rows.append(
-                    ([cells[index_by_name[name]] for name in after_header], line_no)
-                )
-            if alignable:
-                before_rows = aligned_rows
-                before_header = list(after_header)
-                column_order_only = True
-                result["column_order_changed"] = True
+            before_rows = [([cells[i] for i in order], line) for cells, line in before_rows]
+            before_header = list(after_header)
+            column_order_only = True
+            result["column_order_changed"] = True
     if before_header != after_header:
         removed_columns = Counter(before_header) - Counter(after_header)
         added_columns = Counter(after_header) - Counter(before_header)
@@ -10283,7 +10272,7 @@ def build_round_history(
 # HTML rendering compatibility wrapper (implementation in round_history_report)
 
 
-def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
+def render_round_history_html(history: Any, *, recent_limit: int = 4, audit_links: bool = True) -> str:
     """Render the research-history brief as a self-contained HTML section.
 
     Compatibility wrapper.  The renderer lives in
@@ -10296,7 +10285,7 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
     """
     from .round_history_report import render_round_history_html as _render
 
-    return _render(history, recent_limit=recent_limit)
+    return _render(history, recent_limit=recent_limit, audit_links=audit_links)
 
 
 __all__ = [

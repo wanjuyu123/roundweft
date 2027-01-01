@@ -4,7 +4,7 @@
 
 We ran Basic on five public repositories using the v0.0.14 release package.
 We later revisited selected findings on a development snapshot of v0.0.15.
-**We did not repeat the full study on v0.0.16 or v0.0.17.**
+**We did not repeat the full study on v0.0.16, v0.0.17 or v0.0.18.**
 For the separate v0.0.17 evaluation on synthetic projects, see the
 [held-out results](heldout-v017.md).
 
@@ -26,6 +26,25 @@ an overall detection rate.
 
 The raw reports, logs and helper scripts are local to the original evaluation.
 The package path below records which file we used. It is not a download link.
+
+## Snapshots used in the original runs
+
+The original runs produced historical views for **284 of 736 rounds**.
+The history budget left 452 without a historical view. A successful exit
+alone says nothing about event recall.
+
+| Project | Git revision | Rounds | Historical views |
+|---|---|---:|---:|
+| [sensitivity-for-did](https://github.com/SvenKlaassen/sensitivity-for-did/tree/9a41767677bc047abffdea327cf571b6eb9d0710) | 9a41767677bc047abffdea327cf571b6eb9d0710 | 12 | 12 |
+| [esm](https://github.com/facebookresearch/esm/tree/2b369911bb5b4b0dda914521b9475cad1656b2ac) | 2b369911bb5b4b0dda914521b9475cad1656b2ac | 163 | 55 |
+| [dutch-norms](https://github.com/pablobernabeu/Dutch-modality-exclusivity-norms-Bernabeu-2018/tree/ad3e61b5693f37c26a7f22fd5ff27b351f70ea0a) | ad3e61b5693f37c26a7f22fd5ff27b351f70ea0a | 361 | 17 |
+| [vision-transformer](https://github.com/google-research/vision_transformer/tree/64801f1b3b367b3611cc27a3d45cc22870a36fb3) | 64801f1b3b367b3611cc27a3d45cc22870a36fb3 | 183 | 183 |
+| [polymarket-microstructure](https://github.com/philippdubach/polymarket-microstructure/tree/c20b9037bc67f3602ec1971b3b6e7283ae2eee7f) | c20b9037bc67f3602ec1971b3b6e7283ae2eee7f | 17 | 17 |
+
+To inspect a run, check out the listed commit in a full clone and use
+[the v0.0.14 source](https://github.com/wanjuyu123/roundweft/tree/545fcda)
+in a separate environment. Follow the command below. The Dutch norms run
+also needs `--round-strategy git --max-rounds 400`.
 
 ## Scope and method
 
@@ -195,8 +214,7 @@ does not change them.
 v0.0.17 adds nested JSON results, Markdown result tables, structured
 claims/questions and protocol/config parameters, column-name alignment for pure
 reorders, narrative-change candidates and a homepage digest. No new
-five-repository run was made for v0.0.17; these paths are covered by the expanded
-test suite and by the new frozen format-stratified held-out evaluation
+five-repository run was made for v0.0.17; tests cover these paths. The frozen benchmark excludes narrative candidates and the homepage digest
 ([`heldout-v017.md`](heldout-v017.md)). On that six-project, 44-round, 107-event
 corpus the core-only adapter scored strict/lenient precision 0.9880, recall
 0.7664 and F1 0.8632; within the promised supported formats it scored precision

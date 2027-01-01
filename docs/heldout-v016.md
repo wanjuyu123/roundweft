@@ -10,7 +10,7 @@ summary is reproduced here. See **Reuse discipline** below.
 
 ## 1. Why this evaluation exists
 
-The v0.0.15 public-repository run showed that Basic completes on real research
+The v0.0.14 study and v0.0.15 recheck showed that Basic completes on real research
 repositories, but it did not measure event-level accuracy against known labels.
 The review asked for a genuinely independent generalization check: materials
 not used to design Roundweft's rules, with event-level precision, recall, error
@@ -187,7 +187,7 @@ used the README's documented conventions and is not part of the core package;
 read its 1.0 score as an upper bound for this corpus, not as the headline
 generalization result.
 
-This is consistent with the v0.0.15 public-repository run: Roundweft is
+This is consistent with the v0.0.14 study and v0.0.15 recheck: Roundweft is
 mechanical and precise inside its declared table/code/text formats, and the
 next generalization step is to support more common research artifact formats
 (JSON results, Markdown report tables, structured claims/questions, protocol
@@ -218,19 +218,24 @@ parameter files) inside core rather than only in an evaluation adapter.
 
 ## 8. Reproduce
 
-The corpus is frozen and read-only for this release. From the repository root:
+Use a **separate checkout** of the original [v0.0.16 implementation](https://github.com/wanjuyu123/roundweft/tree/1e4daf48c285ebe7431e3ef9b6b48932dd8b0ff1).
+The adapter imports the core from that checkout. A later core can produce a
+different result even when the labels and adapter stay unchanged. Start in
+a fresh directory with Git and Python 3.11 or later. Expect core **18/81**.
+The extended score uses a different extraction path.
 
 ```powershell
-# verify the corpus freeze, then score the frozen predictions
+git clone https://github.com/wanjuyu123/roundweft.git roundweft-replay-016
+cd roundweft-replay-016
+git checkout --detach 1e4daf48c285ebe7431e3ef9b6b48932dd8b0ff1
+python evaluation/heldout_predict_v016.py --runs-dir build/heldout-v016/runs
+# Verify the freeze and score both predictions.
 python evaluation/heldout_v016/evaluate.py `
   --predictions build/heldout-v016/runs/roundweft-core.json `
                 build/heldout-v016/runs/roundweft-extended.json `
   --labels core extended `
   --json-out build/heldout-v016/runs/heldout_report.json `
   --summary-out build/heldout-v016/runs/heldout_summary.txt
-
-# regenerate the predictions from the frozen manifest (does not score)
-python evaluation/heldout_predict_v016.py --runs-dir build/heldout-v016/runs
 ```
 
 The raw summaries, diagnostics and prediction files live in the git-ignored

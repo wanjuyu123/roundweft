@@ -307,8 +307,7 @@ core-only adapter is `evaluation/heldout_predict_v017.py`.
 - Deterministic tests cover locators, value checks, agreement comparison, the
   repeat-audit and experiment harnesses, the CLI, and the v0.0.16 result
   lifecycle, result linking, restoration and Python model analysis, plus the
-  v0.0.17 JSON/Markdown/structured/narrative/digest paths. The full suite is
-  1,555 tests.
+  v0.0.17 JSON/Markdown/structured/narrative/digest paths. The v0.0.17 suite contained 1,555 tests. See [version-specific verification](versions.md).
 - Live external runs so far are Codex on synthetic projects (direct `run-audit`,
   `monitor`, no-change reuse, incremental append) and one public MIT-licensed
   empirical replication project. That public run inferred 12 Git rounds and 4 claims
@@ -355,8 +354,9 @@ core-only adapter is `evaluation/heldout_predict_v017.py`.
   result. No new five-repository run was made for v0.0.16.
 - v0.0.17 adds JSON/Markdown result comparison, column-name reordering, structural
   claims/questions/parameters, narrative candidates, homepage digest and new
-  report sections. These are covered by deterministic tests and the new
-  six-project held-out evaluation: supported-format recall 0.9756 / precision
+  report sections. Deterministic tests cover these features. The
+  six-project benchmark excludes narrative changes, the digest and parameter
+  additions and removals. It reported supported-format recall 0.9756 / precision
   0.9877, overall recall 0.7664, unfamiliar-format recall 0.0800, 0/5 control
   false positives, 11/97 indeterminate entries. No new five-repository run was
   made for v0.0.17.

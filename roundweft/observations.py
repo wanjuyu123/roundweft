@@ -1833,8 +1833,8 @@ def _base_limitations() -> list[str]:
         "the first parent only.",
         "Default hidden/machinery and sensitive-file rules are applied to changed "
         "paths; omitted paths are counted in round notes but are never named.",
-        "CSV, TSV/TAB, XLSX/XLSM (first worksheet) and Stata DTA tables use exact "
-        "header equality and explicit row matching: a declared table key, an inferred "
+        "CSV, TSV/TAB, XLSX/XLSM (first worksheet) and Stata DTA tables align unique columns by "
+        "name when reordered, then use header equality and explicit row matching: a declared table key, an inferred "
         "unique identifier/composite key, or (without a reliable key) exact-row content "
         "multiset comparison. Pure reorders are order-only; unequal multisets without a "
         "reliable key are unmatched and positional differences are warning data only, "

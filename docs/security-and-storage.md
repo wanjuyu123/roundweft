@@ -9,7 +9,7 @@ lifecycle, clean release practice, and the Basic local baseline.
   a local baseline under `<state>/basic/` that can contain paths, field names,
   numeric values, explicit-statement excerpts, and copies of selected table/text
   content. Treat `<state>/basic/` with the same care as the research folder.
-- **Semantic mode** writes snapshots and audit state under `<state>/runs/`,
+- **Semantic mode** is selected when you omit `--basic`. A saved agent choice can be reused. Check `--dry-run` before invoking an agent. See [historical access controls](monitor.md) and [private reporting](../SECURITY.md). This mode writes snapshots and audit state under `<state>/runs/`,
   `objects/`, and `state.json`; `monitor` prints the included scope before any
   agent call.
 - **Default excludes** cover credential-like paths (see

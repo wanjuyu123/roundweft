@@ -1916,6 +1916,16 @@ def _unmatched_entry(
 # Public comparison API
 
 
+def column_permutation(before, after):
+    """Return source indexes in destination order for a safe header reorder."""
+    if before == after or len(before) != len(after) or not all(s.strip() for s in before):
+        return None
+    indexes = {name: i for i, name in enumerate(before)}
+    if len(indexes) != len(before) or set(indexes) != set(after):
+        return None
+    return [indexes[name] for name in after]
+
+
 def compare_table_sides(
     old_side: Mapping[str, Any] | None,
     new_side: Mapping[str, Any] | None,
@@ -2019,6 +2029,21 @@ def compare_table_sides(
     new_header = new["header"]
     old_rows = old["rows"]
     new_rows = new["rows"]
+    order = column_permutation(old_header, new_header)
+    if order is not None and all(
+        len(row) == len(order) for rows in (old_rows, new_rows) for row in rows
+    ):
+        # Keep original sides intact for the baseline and callers reusing them.
+        aligned = dict(old, header=new_header,
+                       rows=[[row[i] for i in order] for row in old_rows])
+        entry, changed = compare_table_sides(
+            aligned, new, path=path, change=change_text, rename_from=rename_from,
+            old_oid=old_oid, new_oid=new_oid, round_id=round_id,
+            table_keys=table_keys, limitations=limitations,
+        )
+        entry["column_order_changed"] = True
+        entry["note"] = "Columns aligned by name after a reorder. " + (entry.get("note") or "")
+        return entry, changed
     if old_header != new_header:
         return _structural_header_entry(
             old_side=old,

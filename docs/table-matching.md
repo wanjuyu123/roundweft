@@ -113,7 +113,7 @@ column names, declare it explicitly with `--table-key`.
 
 ## What each outcome means
 
-For a modified or renamed table with identical headers and row widths:
+For modified or renamed tables, align a reordered set of unique, nonempty column names first. Then compare equal headers and consistent row widths as follows:
 
 | Outcome | `matching.mode` / `status` | `changed_rows` | `rows_added` / `rows_removed` | Report behavior |
 |---|---|---|---|---|
@@ -122,7 +122,7 @@ For a modified or renamed table with identical headers and row widths:
 | Pure order-only, no key | `content_multiset` / `order_only` | `0` | `0` / `0` | "Rows identical as a multiset; order changed only" |
 | Unreliable alignment | `unmatched` / `unmatched`, or `declared_key` / `unmatched` for an invalid declared key | `null` | Exact-row multiset additions/removals | Prominent warning; positional differences shown only as unverified; no numeric-change claim |
 | Table added/removed | `not_applicable` / `not_applicable` | `0` | All rows on the existing side | Existing added/removed-table display |
-| Header or row-width change | `not_applicable` / `not_applicable` | `null` | `null` | Structural-change note; no row alignment. The research-history lifecycle records column additions/deletions (if any). |
+| Unalignable header or row-width change | `not_applicable` / `not_applicable` | `null` | `null` | Structural-change note; no row alignment. The research-history lifecycle records column additions/deletions (if any). |
 
 `changed_rows_ratio` is `changed_rows / rows_before` when a reliable changed-row
 count exists, and `null` otherwise; it is never derived from unverified position
@@ -277,11 +277,11 @@ shows the key columns so a reader can inspect the alignment assumption.
   are recorded but not compared. XLSX formulas use cached values; other sheets,
   merged ranges beyond their anchor cell and date conversion are not evaluated.
   DTA value labels, display formats and older/newer DTA releases are not applied.
-- Headers must match exactly (order and names). A changed header is a structural
-  change; row alignment is not attempted. The research-history lifecycle records
-  column additions/deletions (if any) for a changed header and does not compare
-  rows; a pure reorder produces no column events. Duplicate column names are matched by
-  position and noted, but a declared key should name unambiguous columns.
+- A pure column reorder with unique, nonempty names preserves comparison
+  by name. The observation table sets `column_order_changed` and keeps the
+  normal row-key checks. Changed membership, ambiguous reorders and malformed
+  widths prevent ordinary row matching. Unchanged duplicate headers still use
+  position, so declare only unambiguous key columns.
 - Row widths must match the header; malformed rows are not silently aligned.
 - Composite inference is greedy and bounded; unusual tables should declare keys.
   A valid key can match rows even when the table contains duplicate-looking

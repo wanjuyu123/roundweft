@@ -58,18 +58,24 @@ v0.0.16 added result lifecycle, cross-file related results, file restoration
 candidates and the models/calls view to this shared section; v0.0.17 adds the
 homepage digest, JSON/Markdown result comparison, structured claims/questions and
 protocol/config parameters, and before/after narrative-change candidates. The
-[research-history demo](demo/history.html) shows the 12-round v0.0.17 output.
+[research-history demo](demo/history.html) shows the 12-round v0.0.18 output.
 
-The report opens with a short reading note about confirmed numeric changes and
+For English, run `python -m roundweft monitor ./my-research --basic --language en`.
+The [English view](demo/history-en.html) groups evidence under the round that changed.
+The [Chinese view](demo/history.html) retains the detailed section layout. The default is
+`--language zh`. Both keep source passages in their original language. The schema
+number refers to the observation file format, separate from the software version.
+
+The Chinese report opens with a short reading note about confirmed numeric changes and
 the most recent rounds. Record metadata and statistical definitions are available
 in a collapsible panel; the detailed timeline, current working state, baseline
 comparison, repetition candidates, explicit-statement changes, and limits remain
 explicit sections. New statement/fact surfaces use bilingual Chinese/English
 labels; the rest of the local report is Chinese-first with some English labels.
 
-![Top of the Basic mode report for the synthetic v0.0.17 research-history demo](assets/basic-report-demo.png)
+![Top of the Basic mode report for the synthetic v0.0.18 research-history demo](assets/basic-report-demo.png)
 
-The screenshot is a top crop from the synthetic v0.0.17 demo (invented numbers)
+The screenshot is a top crop from the synthetic v0.0.18 demo (invented numbers)
 showing the report header, homepage digest and cross-format evidence links. The
 full synthetic offline report at [`demo/index.html`](demo/index.html) also shows
 the current-working-state and since-last-run views; the 12-round research-history
@@ -78,7 +84,7 @@ numbers are reported below.
 
 ## Modes and the shared observation layer
 
-v0.0.17 implements the deterministic observation layer and the optional semantic layer:
+Roundweft implements the deterministic observation layer and the optional semantic layer:
 
 | Capability | Basic (`monitor --basic`) | Semantic (`monitor --agent/--runner`) |
 |---|:---:|:---:|
@@ -443,7 +449,7 @@ low-confidence confirmation run writes nothing and does not update the baseline.
   labelled Markdown/plain-text headings or fields; unmarked prose, tables, PDFs,
   and arbitrary semantics are not parsed. Table comparison covers CSV/TSV/TAB,
   XLSX/XLSM (first worksheet, cached formula values) and Stata DTA 117/118, with
-  headers that must match exactly. Parquet, SAS, SPSS, R data, legacy `.xls`, ODS,
+  matching headers or reordered, uniquely named columns. Parquet, SAS, SPSS, R data, legacy `.xls`, ODS,
   PDFs and other binary formats are reported as changed but not parsed
   cell-by-cell. Research-history table comparison reads the same table formats
   and plain-text notes; JSON result objects, Markdown/LaTeX report tables,

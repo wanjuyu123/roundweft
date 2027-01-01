@@ -752,7 +752,10 @@ def _render_card_details(
     )
 
 
-def _render_recent_cards(recent: Sequence[Mapping[str, Any]]) -> str:
+def _render_recent_cards(recent: Sequence[Mapping[str, Any]], *, audit_links: bool) -> str:
+    audit_nav = ('<a href="#claims">审计主张</a><a href="#verification">证据核验</a>'
+                 if audit_links else "")
+    detail_label = "审计轮次详情" if audit_links else "轮次详情"
     cards: list[str] = []
     for item in recent:
         rid = item.get("id")
@@ -798,9 +801,7 @@ def _render_recent_cards(recent: Sequence[Mapping[str, Any]]) -> str:
             f"{_esc(uncertainty_summary)}</p>"
             f'<div class="rh-chips">{_evidence_chips(item)}</div>'
             '<div class="rh-links">'
-            f'<a href="#round-{_esc(rid)}">审计轮次详情</a>'
-            '<a href="#claims">审计主张</a>'
-            '<a href="#verification">证据核验</a>'
+            f'<a href="#round-{_esc(rid)}">{detail_label}</a>{audit_nav}'
             "</div>"
             "</aside>"
             "</div>"
@@ -2469,7 +2470,10 @@ _RH_STYLE = """
   text-align: left;
   overflow-wrap: anywhere;
 }
-.rh-section * { box-sizing: border-box; }
+.rh-section * { box-sizing: border-box; min-width: 0; }
+.rh-section { overflow-wrap: anywhere; overflow-x: auto; }
+.rh-section .rh-prev-note, .rh-section code { white-space: pre-wrap; max-width: 100%; }
+.rh-section .rh-table-wrap { position: relative; overflow-x: auto; }
 .rh-section h2, .rh-section h3, .rh-section h4, .rh-section h5 {
   margin: 0;
   color: var(--rh-ink);
@@ -2841,7 +2845,7 @@ def _render_empty_state(history: Mapping[str, Any]) -> str:
     )
 
 
-def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
+def render_round_history_html(history: Any, *, recent_limit: int = 4, audit_links: bool = True) -> str:
     """Render the research-history brief as a self-contained HTML section.
 
     All dynamic text is escaped with :func:`html.escape`.  Styles are scoped to
@@ -2981,7 +2985,7 @@ def render_round_history_html(history: Any, *, recent_limit: int = 4) -> str:
     unavailable_count = len(evidence_summary.get("unavailable_round_ids") or [])
     fallback_count = len(evidence_summary.get("current_fallback_round_ids") or [])
 
-    recent_cards_html = _render_recent_cards(recent) if recent else (
+    recent_cards_html = _render_recent_cards(recent, audit_links=audit_links) if recent else (
         '<p class="rh-muted">当前 recent_limit 为 0，未展示最近轮次卡片。</p>'
     )
 

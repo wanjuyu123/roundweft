@@ -3276,7 +3276,7 @@ def _explicit_statements_section_html(
 
 
 def _round_html(
-    view: Mapping[str, Any], anchors: Mapping[str, str]
+    view: Mapping[str, Any], anchors: Mapping[str, str], highlights: str = ""
 ) -> str:
     file_total = _round_file_total(view)
     code = view["code"]
@@ -3321,6 +3321,7 @@ def _round_html(
         f'<div class="round-counts">{"".join(counts)}</div>'
         "</div></header>"
         '<div class="round-body">'
+        f"{highlights}"
         f'<section class="block">{_files_html(view)}</section>'
         f'<section class="block">{_code_html(view)}</section>'
         f'<section class="block">{_tables_html(view, anchors)}</section>'
@@ -4083,7 +4084,7 @@ def _reading_note(data: Mapping[str, Any], views: list[Mapping[str, Any]]) -> st
     elif numeric["rows"]:
         note = f"这 {n} 轮里，共有 <strong>{numeric['rows']}</strong> 行数值发生了变化。"
     else:
-        note = f"本次记录了 {n} 轮，尚未确认有数值变化。"
+        note = f"本次记录了 {n} 轮，按行匹配的表格中未记录数值增减。其他格式和缺失值变化请查看研究历程。"
     if data.get("matching_present"):
         states = data["matching"]["states"]
         if states["order_only"]:
@@ -4138,11 +4139,23 @@ def render_basic_report(
 
     views = _build_round_views(obs)
     history_html = (
-        render_round_history_html(round_history)
+        render_round_history_html(round_history, audit_links=False)
         if isinstance(round_history, Mapping) and round_history.get("available")
         else ""
     )
     history_block = f"\n{history_html}" if history_html else ""
+    highlights: dict[str, str] = {}
+    if history_html:
+        digest = _mapping(round_history.get("history_digest"))
+        for item in digest.get("items") or []:
+            if not isinstance(item, Mapping) or not item.get("summary"):
+                continue
+            rid = _text(item.get("round_id"))
+            prefix = "候选 · " if item.get("candidate") else ""
+            highlights[rid] = highlights.get(rid, "") + (
+                f'<p><strong>{prefix}{esc(item["summary"])}</strong><br>'
+                f'{esc(item.get("detail") or "")}</p>'
+            )
     anchors: dict[str, str] = {}
     for view in views:
         anchors.setdefault(view["rid"], view["anchor"])
@@ -4179,7 +4192,7 @@ def render_basic_report(
         )
         + _chronology_html(views)
         + (
-            "".join(_round_html(view, anchors) for view in views)
+            "".join(_round_html(view, anchors, highlights.get(view["rid"], "")) for view in views)
             if views
             else f'<p class="empty-state">{esc(EMPTY_ROUNDS_TEXT)}</p>'
         )
@@ -4298,7 +4311,7 @@ def render_basic_report(
     <span class="topbar-context">项目变化记录</span>
     <div class="topbar-actions">
       <span class="boundary-badge"><span class="boundary-dot" aria-hidden="true"></span>No model calls · 未调用模型</span>
-      <span class="topbar-chip">observation v{esc(version or "—")}</span>
+      <span class="topbar-chip">记录格式 / Schema v{esc(version or "—")}</span>
     </div>
   </div>
 </header>

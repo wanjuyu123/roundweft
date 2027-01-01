@@ -5,6 +5,10 @@ needs no pre-written audit JSON: it infers a timeline, calls a separate-context 
 auditor, validates and imports the result, runs L2/L3 verification, and writes a report.
 Re-running picks up new rounds or changed files without re-initializing the project.
 
+For offline monitoring, use `python -m roundweft monitor ./my-research --basic --language en`.
+Keep `--basic` on subsequent runs. Omitting it selects semantic mode, which
+can reuse a previously chosen agent. Use `--dry-run` to inspect the scope first.
+
 Roundweft has two monitoring modes that share the project folder and round inference but
 write separate outputs:
 
@@ -15,7 +19,7 @@ write separate outputs:
   lifecycle, cross-file related-result, file restoration and static Python model
   candidates. It needs no agent, API, login, or prior audit. See
   [`basic-mode.md`](basic-mode.md) and [`table-matching.md`](table-matching.md).
-- **Semantic** (the default, described in this guide) asks a separate-context auditor to
+- **Semantic** (selected when you omit `--basic`, described in this guide) asks a separate-context auditor to
   populate claims and round effects, then verifies its citations and declared numeric
   assertions. Its judgments depend on the external model.
 

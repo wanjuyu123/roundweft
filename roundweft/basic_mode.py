@@ -288,6 +288,7 @@ def run_basic(
     state_dir: str | Path | None = None,
     now: Any = None,
     table_keys: Sequence[str] | None = None,
+    language: str = "zh",
 ) -> dict[str, Any]:
     """Observe a project mechanically and write a Basic report.
 
@@ -404,7 +405,13 @@ def run_basic(
     except (RoundEvidenceError, OSError, ValueError, TypeError) as error:
         history_error = str(error)
         round_history = build_round_history(audit=None, observations=observations)
-    report_html = render_basic_report(
+    if language not in ("zh", "en"):
+        raise BasicModeError("Unknown report language")
+    render = render_basic_report
+    if language == "en":
+        from .english_report import render_english_report
+        render = render_english_report
+    report_html = render(
         observations,
         generated_at=generated_at,
         round_history=round_history,

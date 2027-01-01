@@ -933,6 +933,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="show inferred rounds and exit without writing state or calling an agent",
     )
     monitor_parser.add_argument(
+        "--language", choices=("en", "zh"), default=None,
+        help="Basic HTML report language: en (English) or zh (Chinese, default)",
+    )
+    monitor_parser.add_argument(
         "--basic",
         action="store_true",
         help=(
@@ -1564,6 +1568,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "monitor":
+        if args.language and not args.basic:
+            print("--language requires --basic. No auditor was started.", file=sys.stderr)
+            return 1
         if args.basic:
             incompatible = []
             for flag, enabled in (
@@ -1615,6 +1622,8 @@ def main(argv: list[str] | None = None) -> int:
                     "title": args.title,
                     "state_dir": args.state_dir,
                 }
+                if args.language:
+                    basic_options["language"] = args.language
                 if args.table_key:
                     basic_options["table_keys"] = args.table_key
                 result = run_basic(args.project_root, **basic_options)

@@ -1,3 +1,3 @@
 """Local, model-optional monitoring for agent-assisted research iterations."""
 
-__version__ = "0.0.17"
+__version__ = "0.0.18"

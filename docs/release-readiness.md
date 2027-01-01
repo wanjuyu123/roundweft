@@ -6,8 +6,8 @@ A GitHub Release contains:
 
 - `roundweft-<version>-py3-none-any.whl` and `roundweft-<version>.tar.gz`;
 - `Roundweft-demo-languages.zip` (the English, Spanish, and Simplified Chinese
-  three-round example plus the research-history example);
-- standalone `Roundweft-demo.html` and `Roundweft-research-history-demo.html`;
+  three-round example, the three guided tours, and both 12-round reports),
+- standalone English `Roundweft-demo.html` and Chinese `Roundweft-research-history-demo.html`,
 - `SHA256SUMS.txt` for the downloaded files.
 
 The example reports and demo projects use invented data. The public regression
@@ -39,13 +39,12 @@ python -m roundweft monitor examples/monitor-demo --basic
 python -m roundweft monitor examples/monitor-demo --basic --state-dir build/demo-state
 ```
 
-The v0.0.17 full suite has 1,555 tests.
+The v0.0.17 suite had 1,555 tests. For this release, verify both the Git checkout and the extracted source archive.
 
 Open the resulting local report. Basic records observable changes; its
 explicit-statement section compares clearly labelled headings and fields and
-reports unknown or not-compared cases with reasons. Local reports are
-Chinese-first with some English labels and bilingual labels in the statement and
-fact views. The static demos are available in English, Spanish, and Simplified
+reports unknown or not-compared cases with reasons. Run the same Basic command with `--language en` and check the English view.
+The default layout is Chinese. The static demos are available in English, Spanish, and Simplified
 Chinese; the program as a whole is not trilingual.
 
 Table-format coverage (v0.0.15) can be checked directly through the test suite:
@@ -72,10 +71,17 @@ python -m unittest tests.test_json_results tests.test_markdown_tables tests.test
 python -m unittest tests.test_round_history
 ```
 
-The v0.0.16 benchmark is retained unchanged. The v0.0.17 corpus is also frozen
-and was scored once:
+## Historical benchmarks
+
+To reproduce v0.0.17 (82/107), use a fresh clone of the
+[original implementation](https://github.com/wanjuyu123/roundweft/tree/ddf4c44).
+Use a POSIX shell for multiline commands below. On Windows, enter each Python
+command on one line, removing the trailing backslashes.
 
 ```sh
+git clone https://github.com/wanjuyu123/roundweft.git roundweft-replay-017
+cd roundweft-replay-017
+git checkout --detach ddf4c444a346060aa14e6c97222f37bb74f4526b
 python evaluation/heldout_predict_v017.py --runs-dir build/heldout-v017/runs
 python evaluation/heldout_v017/evaluate.py \
   --predictions build/heldout-v017/runs/roundweft-core-v017.json \
@@ -90,14 +96,17 @@ in [`heldout-v017.md`](heldout-v017.md). Both corpora are spent; future rule
 changes require a new frozen revision, not edits to these assets.
 
 The direct-Codex comparison slice (`comparison_subset.json`, 2 projects / 15
-rounds / 41 facts) and its frozen predictions, reports and blind workspace are
+rounds / 41 facts) is tracked in the repository. Its predictions, reports and blind workspace are
 local evidence under `build/heldout-v017/codex-compare/`, not release assets.
 They are label-bearing and must not be used for future tuning. Results are
 summarized in [`heldout-v017.md`](heldout-v017.md).
 
-The held-out corpus is frozen and scored once. To verify it locally:
+For v0.0.16 (18/81 core), use a **different fresh checkout**. See [PowerShell instructions](heldout-v016.md).
 
 ```sh
+git clone https://github.com/wanjuyu123/roundweft.git roundweft-replay-016
+cd roundweft-replay-016
+git checkout --detach 1e4daf48c285ebe7431e3ef9b6b48932dd8b0ff1
 python evaluation/heldout_predict_v016.py --runs-dir build/heldout-v016/runs
 python evaluation/heldout_v016/evaluate.py \
   --predictions build/heldout-v016/runs/roundweft-core.json \

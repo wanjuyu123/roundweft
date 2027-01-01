@@ -628,7 +628,7 @@ def v012_observation() -> dict:
         "observation_version": "0.2",
         "workspace_version": "0.1",
         "kind": "mechanical_observation",
-        "generated_at": "2031-05-06T07:08:09+08:00",
+        "generated_at": "2026-05-06T07:08:09+08:00",
         "project": {
             "id": "proj-v012-synthetic",
             "title": "Synthetic Matching Study",
@@ -640,8 +640,8 @@ def v012_observation() -> dict:
             minimal_round(
                 id="01",
                 title="Add baseline analysis files",
-                source={"kind": "git", "ref": "1111111", "date": "2031-04-01", "subject": "Add baseline"},
-                date="2031-04-01",
+                source={"kind": "git", "ref": "1111111", "date": "2026-04-01", "subject": "Add baseline"},
+                date="2026-04-01",
                 files={
                     "added": ["analysis.py", "README.md"],
                     "modified": [],
@@ -658,9 +658,9 @@ def v012_observation() -> dict:
             minimal_round(
                 id="02",
                 title="Reorder score table rows",
-                source={"kind": "git", "ref": "2222222", "date": "2031-04-05", "subject": "Reorder rows"},
-                parent={"ref": "1111111", "date": "2031-04-01", "subject": "Add baseline"},
-                date="2031-04-05",
+                source={"kind": "git", "ref": "2222222", "date": "2026-04-05", "subject": "Reorder rows"},
+                parent={"ref": "1111111", "date": "2026-04-01", "subject": "Add baseline"},
+                date="2026-04-05",
                 files={"added": [], "modified": ["results/order_only.csv"], "removed": [], "renamed": []},
                 categories={"result_table": {"count": 1, "paths": ["results/order_only.csv"]}},
                 code={"changed_files": 0, "added_lines": 0, "removed_lines": 0},
@@ -670,9 +670,9 @@ def v012_observation() -> dict:
             minimal_round(
                 id="03",
                 title="Rewrite estimates table without a record key",
-                source={"kind": "git", "ref": "3333333", "date": "2031-04-08", "subject": "Rewrite estimates"},
-                parent={"ref": "2222222", "date": "2031-04-05", "subject": "Reorder rows"},
-                date="2031-04-08",
+                source={"kind": "git", "ref": "3333333", "date": "2026-04-08", "subject": "Rewrite estimates"},
+                parent={"ref": "2222222", "date": "2026-04-05", "subject": "Reorder rows"},
+                date="2026-04-08",
                 files={"added": [], "modified": ["results/unmatched.csv"], "removed": [], "renamed": []},
                 categories={"result_table": {"count": 1, "paths": ["results/unmatched.csv"]}},
                 code={"changed_files": 0, "added_lines": 0, "removed_lines": 0},
@@ -682,9 +682,9 @@ def v012_observation() -> dict:
             minimal_round(
                 id="04",
                 title="Insert three new panel rows",
-                source={"kind": "git", "ref": "4444444", "date": "2031-04-10", "subject": "Insert panel rows"},
-                parent={"ref": "3333333", "date": "2031-04-08", "subject": "Rewrite estimates"},
-                date="2031-04-10",
+                source={"kind": "git", "ref": "4444444", "date": "2026-04-10", "subject": "Insert panel rows"},
+                parent={"ref": "3333333", "date": "2026-04-08", "subject": "Rewrite estimates"},
+                date="2026-04-10",
                 files={"added": [], "modified": ["results/panel.csv"], "removed": [], "renamed": []},
                 categories={"result_table": {"count": 1, "paths": ["results/panel.csv"]}},
                 code={"changed_files": 0, "added_lines": 0, "removed_lines": 0},
@@ -694,9 +694,9 @@ def v012_observation() -> dict:
             minimal_round(
                 id="05",
                 title="Edit table with an invalid declared key",
-                source={"kind": "git", "ref": "5555555", "date": "2031-04-12", "subject": "Invalid declared key"},
-                parent={"ref": "4444444", "date": "2031-04-10", "subject": "Insert panel rows"},
-                date="2031-04-12",
+                source={"kind": "git", "ref": "5555555", "date": "2026-04-12", "subject": "Invalid declared key"},
+                parent={"ref": "4444444", "date": "2026-04-10", "subject": "Insert panel rows"},
+                date="2026-04-12",
                 files={"added": [], "modified": ["results/declared_key.csv"], "removed": [], "renamed": []},
                 categories={"result_table": {"count": 1, "paths": ["results/declared_key.csv"]}},
                 code={"changed_files": 0, "added_lines": 0, "removed_lines": 0},
@@ -706,9 +706,9 @@ def v012_observation() -> dict:
             minimal_round(
                 id="06",
                 title="Update nuisance R2 table by inferred key",
-                source={"kind": "git", "ref": "6666666", "date": "2031-04-15", "subject": "Update nuisance R2"},
-                parent={"ref": "5555555", "date": "2031-04-12", "subject": "Invalid declared key"},
-                date="2031-04-15",
+                source={"kind": "git", "ref": "6666666", "date": "2026-04-15", "subject": "Update nuisance R2"},
+                parent={"ref": "5555555", "date": "2026-04-12", "subject": "Invalid declared key"},
+                date="2026-04-15",
                 files={
                     "added": [],
                     "modified": ["analysis.py", "results/nuisance_r2.csv"],
@@ -791,7 +791,7 @@ def v012_observation() -> dict:
                 "ref": "0003",
                 "subject": "Previous Basic run",
                 "run_id": "0003",
-                "generated_at": "2031-05-05T07:00:00+08:00",
+                "generated_at": "2026-05-05T07:00:00+08:00",
             },
             "files": {"added": [], "modified": ["results/panel.csv"], "removed": [], "renamed": []},
             "categories": {"result_table": {"count": 1, "paths": ["results/panel.csv"]}},
@@ -834,15 +834,15 @@ def v012_demo_observation() -> dict:
     rounds[2]["source"] = {
         "kind": "git",
         "ref": "6666666",
-        "date": "2031-04-15",
+        "date": "2026-04-15",
         "subject": "Update nuisance R2 and estimates tables",
     }
     rounds[2]["parent"] = {
         "ref": "2222222",
-        "date": "2031-04-05",
+        "date": "2026-04-05",
         "subject": "Reorder score table rows",
     }
-    rounds[2]["date"] = "2031-04-15"
+    rounds[2]["date"] = "2026-04-15"
     rounds[2]["tables"] = [t["numeric"], t["unmatched"]]
     rounds[2]["files"] = {
         "added": [],
@@ -915,7 +915,7 @@ def v012_demo_observation() -> dict:
         "available": True,
         "kind": "local_baseline",
         "status": "changed",
-        "base": {"kind": "previous_run", "ref": "0002", "subject": "Previous Basic run", "run_id": "0002", "generated_at": "2031-05-01T07:00:00+08:00"},
+        "base": {"kind": "previous_run", "ref": "0002", "subject": "Previous Basic run", "run_id": "0002", "generated_at": "2026-05-01T07:00:00+08:00"},
         "files": {"added": [], "modified": ["results/panel.csv"], "removed": [], "renamed": []},
         "categories": {"result_table": {"count": 1, "paths": ["results/panel.csv"]}},
         "code": {"changed_files": 0, "added_lines": 0, "removed_lines": 0},
@@ -2129,7 +2129,7 @@ class BasicReportTests(unittest.TestCase):
         self.assertIn("有变化", since)
         self.assertIn("上次 Basic 运行", since)
         self.assertIn("0003", since)
-        self.assertIn("2031-05-05T07:00:00+08:00", since)
+        self.assertIn("2026-05-05T07:00:00+08:00", since)
         self.assertIn("相对上次监测的本地基线检测到可见文件差异", since)
         self.assertIn("One table changed since the previous Basic run.", since)
         self.assertIn("results/panel.csv", since)

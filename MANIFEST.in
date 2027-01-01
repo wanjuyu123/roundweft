@@ -1,9 +1,11 @@
 include README.md
 include LICENSE
+include SECURITY.md
 include pyproject.toml
 
 recursive-include docs *.md *.svg *.png *.html
 recursive-include examples *.md *.json *.csv *.py
+recursive-include evaluation *.py *.md *.json *.sha256 *.txt
 recursive-include tests *.py *.json *.md *.csv
 recursive-include tests/fixtures/public_case *
 recursive-include .github *.yml
