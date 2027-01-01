@@ -15,6 +15,24 @@ the same care as the research folder. The default sensitive-path exclusions appl
 to the baseline and to observed changes, but they are a safety net rather than a
 guarantee.
 
+v0.0.13 adds explicit-statement comparison. It reads only visible changed
+Markdown/plain-text files from the same filtered change set already used by
+Basic, with a 1 MiB per-file cap, an 8 MiB per-comparison read budget, relative
+path validation, and symlink/escape rejection. Statement excerpts appear in
+`observations.json` and `report.html`, so review those files before sharing.
+In the optional semantic path, `basic-facts.json` is built only from files in
+the snapshot manifest's selected layer (relative paths, table summaries, and
+explicit labelled statement excerpts), is validated against the current
+project/envelope/version, snapshot fingerprint, material-scope fingerprint, and
+manifest membership before handoff and after the runner returns, and is sent to
+the auditor as part of the same authorized snapshot scope. Indexed-only,
+excluded, hidden and sensitive files are not read into facts. No cached facts
+from another project or previous run are mixed in. `--dry-run` writes nothing;
+`--check-only` does not write a Basic facts artifact or touch Basic state or
+baselines. Basic baselines without a stored text copy for a changed file report
+statement comparison as `not_compared` (`historical_text_unavailable`), not as
+unchanged.
+
 ## Basic mode: reports and the local baseline
 
 `monitor --basic` makes no network or model calls and invokes no external auditor;

@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from . import __version__
+from .basic_facts import render_basic_facts_panel
 from .blind import compare_labels, summarize_blind_reviews
 from .calibration import apply_calibrations, latest_calibration
 from .consistency import claim_change_warnings
@@ -3791,6 +3792,7 @@ def render_report(
     home_dashboard_html = _home_dashboard_html(
         data, verification, monitor_info, verification_summary, insights
     )
+    basic_facts_html = render_basic_facts_panel(monitor_info, data, verification)
 
     goals = "".join(_goal_html(goal) for goal in data["goals"])
     goal_block = f'<ul class="goal-list">{goals}</ul>' if goals else '<p class="goal-text pending">目标待定</p>'
@@ -4038,6 +4040,7 @@ def render_report(
     </section>
 
     {home_dashboard_html}
+    {basic_facts_html}
 
     <div class="overview-claims">{claim_coverage_html}</div>
 

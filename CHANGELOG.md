@@ -7,6 +7,68 @@ scientific validation or of accuracy beyond the cases named. No public release o
 repository URL is implied by this file; download checks are described in
 [`docs/release-readiness.md`](docs/release-readiness.md).
 
+## 0.0.13 — 2027-01-01
+
+Alpha release. Focus: model-free explicit-statement comparison, same-snapshot
+Basic facts in the optional semantic path, and an honest language/scope pass.
+
+### Added
+
+- **Explicit-statement extraction and comparison (Basic, no model/API).**
+  `monitor --basic` extracts explicitly labelled research questions,
+  hypotheses, methods, conclusions, and evidence citations from Markdown and
+  plain-text headings or fields, in English and Chinese. It aligns entries by a
+  unique stable id or unique context (path, heading context, label) across Git
+  adjacent versions, the uncommitted working tree, and the local baseline, and
+  reports `added`, `modified`, `removed`, `unknown`, and `not_compared` entries
+  with before/after text, relative path, line numbers, version, reason, and rule
+  source. Rule-identified aspects include hypothesis polarity, conclusion
+  support wording (negation-safe), method identifiers, and table/figure citation
+  targets. Removals are text removals, not retraction verdicts; unmarked prose,
+  quotes, code fences, templates, duplicate ids/contexts, truncated sides,
+  unclear renames, missing historical text, and missing baselines are handled
+  conservatively.
+- **Basic JSON and offline HTML statement views.** Each round and both
+  workspace ChangeSets carry a `statements` block; the Basic report adds an
+  explicit-statement section and per-round summaries showing current-round
+  changes, sources, rules, and coverage limits. The new report surfaces include
+  bilingual Chinese/English labels.
+- **Same-snapshot Basic facts in the optional semantic path.** The semantic
+  monitor now derives `basic-facts.json` from the exact snapshot being audited,
+  validates project/envelope/version, snapshot fingerprint, material-scope
+  fingerprint, and manifest path membership, and passes it in the auditor
+  handoff (`request.json`, `TASK.md`, `ROUNDWEFT_BASIC_FACTS`). No cached facts
+  from another project or run are reused; only selected manifest files are read.
+  The semantic report separates directly checkable facts, rule-identified
+  explicit statements, and agent interpretation, keeps citations traceable, and
+  retains agent/numeric or wording conflicts side by side without adjudicating.
+  Basic remains fully independent when no model is used.
+
+### Changed
+
+- `dry-run` still writes nothing; `check-only` does not create or update Basic
+  state/baselines and does not write the new `basic-facts.json` run artifact.
+- Basic baseline snapshots remain version `0.1` and load safely; when a prior
+  baseline lacks text content for a changed text file, statement comparison is
+  explicitly `not_compared` (`historical_text_unavailable`) rather than
+  unchanged.
+- README and guides now state the actual language range: local reports are
+  Chinese-first with some English labels and bilingual Chinese/English labels in
+  the new statement/fact views; the static demo remains available in English,
+  Spanish, and Simplified Chinese, and the whole program is not trilingual.
+  Unimplemented Cross-check/product placeholders were removed from the Basic
+  guide and README status table.
+
+### Known limits
+
+- Explicit-statement extraction is limited to clearly labelled Markdown/plain-
+  text headings or fields; unmarked prose, tables, PDFs, and arbitrary semantic
+  interpretation are not parsed. Rule detection is a prompt for inspection, not
+  a scientific-validity verdict.
+- Semantic conflict reporting is intentionally conservative; it does not parse
+  arbitrary agent prose into numeric claims. L3 `value_checks` and explicit
+  wording rules provide the traceable conflict cases.
+
 ## 0.0.12 — 2026-12-30
 
 Alpha release. Focus: Basic-mode reliability and a clean, public-facing

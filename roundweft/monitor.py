@@ -99,6 +99,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .discovery import DEFAULT_MAX_ROUNDS, infer_rounds
+from .basic_facts import (
+    build_basic_facts,
+    detect_conflicts,
+    scope_fingerprint_from_manifest,
+    validate_basic_facts_identity,
+)
 from .handoff import HandoffError, run_audit
 from .impact import ImpactError, analyze_change_impact
 from .incremental import IncrementalError, run_incremental_audit
@@ -2388,6 +2394,49 @@ def run_monitor(
 
         snapshot_info = _snapshot_info(manifest, final_snapshot, generated_at)
 
+        # Model-free Basic facts from the exact snapshot being audited.  The
+        # previous comparison source is the last audited snapshot of this same
+        # state timeline; no cached facts from another project/run are read.
+        previous_facts_snapshot: Path | None = None
+        if last_audit is not None and baseline_run_dir is not None:
+            candidate = baseline_run_dir / "snapshot"
+            if candidate.is_dir():
+                previous_facts_snapshot = candidate
+        try:
+            basic_facts = build_basic_facts(
+                final_snapshot,
+                project_id=project_id,
+                envelope_id=envelope_id,
+                envelope_version=1,
+                previous_snapshot_root=previous_facts_snapshot,
+                snapshot_fingerprint=snapshot_info["fingerprint"],
+            )
+        except (OSError, ValueError) as error:
+            raise MonitorError(
+                f"could not build Basic facts for the current snapshot: {error}"
+            ) from error
+        fact_identity_errors = validate_basic_facts_identity(
+            basic_facts,
+            project_id=project_id,
+            envelope_id=envelope_id,
+            envelope_version=1,
+            snapshot_fingerprint=snapshot_info["fingerprint"],
+            scope_fingerprint=scope_fingerprint_from_manifest(manifest),
+            manifest_files=set(manifest_paths),
+        )
+        if fact_identity_errors:
+            raise MonitorError(
+                "Basic facts failed same-scope/snapshot/version validation: "
+                + "; ".join(fact_identity_errors)
+            )
+        messages.append(
+            "Basic facts: computed from the current snapshot for "
+            f"{len(basic_facts.get('rule_findings') or [])} rule-identified statement "
+            f"finding(s), {len(basic_facts.get('tables') or [])} table(s), and "
+            f"{len(basic_facts.get('table_changes') or [])} table change(s); "
+            "identity validated against project, envelope, version and snapshot."
+        )
+
         # Changed files since the previous run (or since the baseline for a check).
         if previous_manifest_files is not None:
             changed_info = _diff_manifests(previous_manifest_files, manifest_files)
@@ -2535,6 +2584,18 @@ def run_monitor(
         if mode == "audit":
             assert runner_command is not None
             try:
+                # Only the current, selected snapshot is in scope for the runner.
+                # Keep prior excerpts and historical table deltas in the local
+                # comparison panel, including when the user narrows the scope.
+                runner_facts = basic_facts
+                if previous_facts_snapshot is not None:
+                    runner_facts = build_basic_facts(
+                        final_snapshot,
+                        project_id=project_id,
+                        envelope_id=envelope_id,
+                        envelope_version=1,
+                        snapshot_fingerprint=snapshot_info["fingerprint"],
+                    )
                 if incremental_audit:
                     assert previous_audit_data is not None
                     audit = run_incremental_audit(
@@ -2546,6 +2607,7 @@ def run_monitor(
                         runner=runner_command,
                         timeout=timeout_value,
                         workdir=run_dir / "task",
+                        basic_facts=runner_facts,
                     )
                 else:
                     audit = run_audit(
@@ -2555,6 +2617,7 @@ def run_monitor(
                         runner=runner_command,
                         timeout=timeout_value,
                         workdir=run_dir / "task",
+                        basic_facts=runner_facts,
                     )
             except (HandoffError, IncrementalError, OSError) as error:
                 label = (
@@ -2714,6 +2777,8 @@ def run_monitor(
             "agent": agent_label,
             "snapshot": snapshot_info,
             "latest_report": str((state_path / "report.html").resolve()),
+            "basic_facts": None,
+            "basic_conflicts": [],
         }
         _write_new_json(
             run_dir / "impact.json",
@@ -2747,6 +2812,16 @@ def run_monitor(
         values_payload = verification.get("values", {})
         _write_new_json(run_dir / "evidence.json", evidence_payload)
         _write_new_json(run_dir / "values.json", values_payload)
+        try:
+            basic_conflicts = detect_conflicts(basic_facts, audit, verification)
+        except (TypeError, ValueError):
+            basic_conflicts = []
+        basic_facts_for_report = deepcopy(basic_facts)
+        basic_facts_for_report["conflicts"] = basic_conflicts
+        monitor_info["basic_facts"] = basic_facts_for_report
+        monitor_info["basic_conflicts"] = basic_conflicts
+        if mode != "check":
+            _write_new_json(run_dir / "basic-facts.json", basic_facts_for_report)
 
         try:
             report_html = _render_monitor_report(audit, verification, monitor_info)
@@ -2878,6 +2953,11 @@ def run_monitor(
             + (" (re-audit needed)" if needs_reaudit else "")
             + "."
         )
+        if basic_conflicts:
+            messages.append(
+                f"Basic fact conflicts: {len(basic_conflicts)} conflict(s) retained side "
+                "by side (agent interpretation vs Basic fact); no automatic adjudication."
+            )
         if verification_state == "failed":
             counts = status_info.get("failure_counts") or {}
             messages.append(

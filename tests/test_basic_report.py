@@ -887,15 +887,16 @@ def v012_demo_observation() -> dict:
         "kind": "git_working_tree",
         "status": "changed",
         "base": {"kind": "head", "ref": "6666666", "subject": "Update nuisance R2 and estimates tables", "run_id": None, "generated_at": None},
-        "files": {"added": [], "modified": ["analysis.py", "results/legacy/estimates.csv"], "removed": [], "renamed": []},
+        "files": {"added": [], "modified": ["analysis.py", "results/legacy/estimates.csv", "README.md"], "removed": [], "renamed": []},
         "categories": {
+            "documentation": {"count": 1, "paths": ["README.md"]},
             "code": {"count": 1, "paths": ["analysis.py"]},
             "result_table": {"count": 1, "paths": ["results/legacy/estimates.csv"]},
         },
         "code": {"changed_files": 1, "added_lines": 5, "removed_lines": 1},
         "tables": [t["working_unmatched"]],
         "summary": {
-            "file_change_counts": {"added": 0, "modified": 2, "removed": 0, "renamed": 0, "total": 2},
+            "file_change_counts": {"added": 0, "modified": 3, "removed": 0, "renamed": 0, "total": 3},
             "table_change_totals": {"changed_rows": 2, "rows_added": 1, "rows_removed": 1},
             "numeric_change_totals": {"tables": 0, "rows": 0, "fields": 0},
             "row_matching_totals": {"declared_key": 0, "inferred_key": 0, "content_multiset": 0, "unmatched": 1, "not_applicable": 0},
@@ -903,6 +904,13 @@ def v012_demo_observation() -> dict:
         "notes": ["Uncommitted changes are synthetic."],
         "limitations": ["Working-state view compares visible files against HEAD only."],
     }
+
+    from roundweft.statements import compare_text_sides
+    demo["working_state"]["statements"] = compare_text_sides(
+        "Conclusion: We support H1.\nEvidence: Table 2",
+        "Conclusion: We do not support H1.\nEvidence: Table 3",
+        path="README.md", old_version="HEAD", new_version="Working tree",
+    )
     demo["since_last_run"] = {
         "available": True,
         "kind": "local_baseline",

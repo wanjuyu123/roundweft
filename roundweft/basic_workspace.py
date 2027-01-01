@@ -107,6 +107,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from . import statements as _statements
+from .basic_statements import (
+    charge_budget,
+    decode_text_bytes,
+    new_budget,
+    not_compared_statements,
+)
 from .material import classify_material
 from .observations import (
     MAX_TABLES_PER_ROUND,
@@ -378,6 +385,79 @@ def _disk_bytes(project_root: Path, relative: str, cap: int) -> tuple[bytes | No
         return None, None
 
 
+def _disk_statement_doc(
+    project_root: Path,
+    relative: str,
+    *,
+    version: str,
+    budget: dict[str, int],
+) -> dict[str, Any]:
+    """Read one disk text side safely for explicit-statement comparison."""
+    normalized = _safe_relative(relative)
+    if normalized is None or normalized != relative or not _is_visible(relative):
+        return {
+            "text": None,
+            "problem": "blocked_path",
+            "provided": True,
+            "version": version,
+        }
+    target = project_root / relative
+    try:
+        if target.is_symlink():
+            return {
+                "text": None,
+                "problem": "symlink",
+                "provided": True,
+                "version": version,
+            }
+        resolved = target.resolve()
+        resolved.relative_to(project_root.resolve())
+        if not resolved.is_file():
+            return {
+                "text": None,
+                "problem": "missing",
+                "provided": True,
+                "version": version,
+            }
+        size = resolved.stat().st_size
+        if size > _statements.MAX_STATEMENT_BYTES:
+            return {
+                "text": None,
+                "problem": "above_size_cap",
+                "provided": True,
+                "version": version,
+            }
+        data = resolved.read_bytes()
+    except (OSError, ValueError):
+        return {
+            "text": None,
+            "problem": "unreadable",
+            "provided": True,
+            "version": version,
+        }
+    if len(data) > _statements.MAX_STATEMENT_BYTES:
+        return {
+            "text": None,
+            "problem": "above_size_cap",
+            "provided": True,
+            "version": version,
+        }
+    if not charge_budget(budget, data):
+        return {
+            "text": None,
+            "problem": "budget_exceeded",
+            "provided": True,
+            "version": version,
+        }
+    text, problem = decode_text_bytes(data)
+    return {
+        "text": text,
+        "problem": problem,
+        "provided": True,
+        "version": version,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Shared ChangeSet helpers
 
@@ -473,6 +553,7 @@ def _empty_changeset(
         "summary": _summarize(_EMPTY_FILES, [], []),
         "notes": list(notes),
         "limitations": list(limitations),
+        "statements": not_compared_statements("not_applicable"),
     }
 
 
@@ -1001,7 +1082,7 @@ def _compare_table_sides(
 
 def _git_unavailable(base: Mapping[str, Any], reason: str) -> dict[str, Any]:
     note = f"Git working-tree comparison is unavailable: {reason}."
-    return _empty_changeset(
+    result = _empty_changeset(
         available=False,
         kind="git_working_tree",
         status="unavailable",
@@ -1009,6 +1090,11 @@ def _git_unavailable(base: Mapping[str, Any], reason: str) -> dict[str, Any]:
         notes=[note],
         limitations=[note],
     )
+    result["statements"] = not_compared_statements(
+        "git_unavailable",
+        note="Git working-tree history was unavailable, so no statement comparison was performed.",
+    )
+    return result
 
 
 def _filter_state_entries(
@@ -1056,7 +1142,7 @@ def _build_working_state(
             "Not a Git work tree: working_state is unavailable. Use since_last_run "
             "(local baseline) for change monitoring."
         )
-        return _empty_changeset(
+        result = _empty_changeset(
             available=False,
             kind=None,
             status="unavailable",
@@ -1068,6 +1154,11 @@ def _build_working_state(
                 "since_last_run still covers local-baseline changes."
             ],
         )
+        result["statements"] = not_compared_statements(
+            "not_a_git_work_tree",
+            note="Not a Git work tree; working-state text comparison is unavailable.",
+        )
+        return result
 
     top: Path = repo["top"]
     prefix: str = repo["prefix"]
@@ -1535,6 +1626,135 @@ def _build_working_state(
         "untracked destination is paired as a rename only when its content exactly "
         "matches the removed tracked file."
     )
+    if unborn:
+        statements_block = not_compared_statements(
+            "no_baseline",
+            note="The repository has no HEAD commit; working-state text comparison has no baseline.",
+        )
+    else:
+        old_version = f"HEAD:{head[:12]}" if head else "HEAD"
+        new_version = "working_tree"
+        budget = new_budget()
+        old_docs: dict[str, Any] = {}
+        new_docs: dict[str, Any] = {}
+        rename_pairs: list[tuple[str, str]] = []
+        old_paths: set[str] = set()
+        new_paths: set[str] = set()
+        for item in entries:
+            change = str(item.get("change"))
+            path = str(item.get("path") or "")
+            old_rel = (
+                str(item.get("old") or path)
+                if change in ("modified", "renamed", "removed")
+                else None
+            )
+            new_rel = (
+                str(item.get("new") or path)
+                if change in ("modified", "renamed", "added")
+                else None
+            )
+            old_ok = bool(
+                old_rel
+                and _is_visible(old_rel)
+                and _statements.is_statement_text_path(old_rel)
+            )
+            new_ok = bool(
+                new_rel
+                and _is_visible(new_rel)
+                and _statements.is_statement_text_path(new_rel)
+            )
+            if old_ok and old_rel is not None:
+                old_paths.add(old_rel)
+            if new_ok and new_rel is not None:
+                new_paths.add(new_rel)
+            if change == "renamed" and old_ok and new_ok and old_rel and new_rel:
+                rename_pairs.append((old_rel, new_rel))
+        old_sorted = sorted(old_paths)
+        new_sorted = sorted(new_paths)
+        dropped = max(
+            len(old_sorted) - _statements.MAX_FILES_PER_COMPARE,
+            len(new_sorted) - _statements.MAX_FILES_PER_COMPARE,
+            0,
+        )
+        old_sorted = old_sorted[: _statements.MAX_FILES_PER_COMPARE]
+        new_sorted = new_sorted[: _statements.MAX_FILES_PER_COMPARE]
+        included_old = set(old_sorted)
+        included_new = set(new_sorted)
+        rename_pairs = [
+            (old, new)
+            for old, new in rename_pairs
+            if old in included_old and new in included_new
+        ]
+        for rel in old_sorted:
+            info = tree_project.get(rel)
+            if info is None:
+                old_docs[rel] = {
+                    "text": None,
+                    "problem": "missing",
+                    "provided": True,
+                    "version": old_version,
+                }
+                continue
+            if info.get("type") != "blob":
+                old_docs[rel] = {
+                    "text": None,
+                    "problem": "not_regular",
+                    "provided": True,
+                    "version": old_version,
+                }
+                continue
+            size = info.get("size")
+            if isinstance(size, int) and size > _statements.MAX_STATEMENT_BYTES:
+                old_docs[rel] = {
+                    "text": None,
+                    "problem": "above_size_cap",
+                    "provided": True,
+                    "version": old_version,
+                }
+                continue
+            data, size, _ = read_head_file(rel, _statements.MAX_STATEMENT_BYTES)
+            if data is None:
+                old_docs[rel] = {
+                    "text": None,
+                    "problem": "unreadable",
+                    "provided": True,
+                    "version": old_version,
+                }
+                continue
+            if not charge_budget(budget, data):
+                old_docs[rel] = {
+                    "text": None,
+                    "problem": "budget_exceeded",
+                    "provided": True,
+                    "version": old_version,
+                }
+                continue
+            text, problem = decode_text_bytes(data)
+            old_docs[rel] = {
+                "text": text,
+                "problem": problem,
+                "provided": True,
+                "version": old_version,
+            }
+        for rel in new_sorted:
+            new_docs[rel] = _disk_statement_doc(
+                project_root, rel, version=new_version, budget=budget
+            )
+        extra_limitations: list[str] = []
+        if dropped:
+            extra_limitations.append(
+                f"Working state: statement comparison was limited to "
+                f"{_statements.MAX_FILES_PER_COMPARE} text files per side "
+                f"({dropped} path(s) beyond the cap were not read for statements)."
+            )
+        statements_block = _statements.compare_statement_files(
+            old_docs,
+            new_docs,
+            old_version=old_version,
+            new_version=new_version,
+            rename_pairs=rename_pairs,
+            limitations=extra_limitations,
+        )
     dest_paths = sorted(
         set(added) | set(modified) | set(removed) | {item["to"] for item in renamed}
     )
@@ -1554,6 +1774,7 @@ def _build_working_state(
         "summary": _summarize(files, tables, numeric_rows_list),
         "notes": notes,
         "limitations": limitations,
+        "statements": statements_block,
     }
 
 
@@ -1624,18 +1845,26 @@ def _build_since_last_run(
             "A local baseline was established by this successful run; later runs "
             "compare the previous baseline with the current working tree.",
         ]
-        return (
-            _empty_changeset(
-                available=True,
-                kind="local_baseline",
-                status="baseline_established",
-                base=_base_none(),
-                notes=notes,
-                limitations=[
-                    _STANDARD_BASELINE_LIMITATION,
-                    *capture_limitations,
-                ],
+        changeset = _empty_changeset(
+            available=True,
+            kind="local_baseline",
+            status="baseline_established",
+            base=_base_none(),
+            notes=notes,
+            limitations=[
+                _STANDARD_BASELINE_LIMITATION,
+                *capture_limitations,
+            ],
+        )
+        changeset["statements"] = not_compared_statements(
+            "no_baseline",
+            note=(
+                "First Basic run: there is no previous local text baseline, so no "
+                "statement comparison was performed; this run establishes the baseline."
             ),
+        )
+        return (
+            changeset,
             {"status": "absent", "run_id": None, "generated_at": None},
         )
     if load_status == "corrupt":
@@ -1645,20 +1874,28 @@ def _build_since_last_run(
             "This successful run re-establishes the local baseline from the current "
             "working tree.",
         ]
-        return (
-            _empty_changeset(
-                available=False,
-                kind="local_baseline",
-                status="unavailable",
-                base=_base_none(),
-                notes=notes,
-                limitations=[
-                    f"Local baseline unavailable: {reason}. No changes were inferred "
-                    "from it; the baseline was re-established by this run.",
-                    _STANDARD_BASELINE_LIMITATION,
-                    *capture_limitations,
-                ],
+        changeset = _empty_changeset(
+            available=False,
+            kind="local_baseline",
+            status="unavailable",
+            base=_base_none(),
+            notes=notes,
+            limitations=[
+                f"Local baseline unavailable: {reason}. No changes were inferred "
+                "from it; the baseline was re-established by this run.",
+                _STANDARD_BASELINE_LIMITATION,
+                *capture_limitations,
+            ],
+        )
+        changeset["statements"] = not_compared_statements(
+            "baseline_unavailable",
+            note=(
+                "The previous local baseline was unavailable, so no statement "
+                "comparison was performed; absence of a comparison is not unchanged."
             ),
+        )
+        return (
+            changeset,
             {"status": "corrupt", "run_id": None, "generated_at": None, "reason": reason},
         )
     assert old_snapshot is not None
@@ -1923,6 +2160,173 @@ def _build_since_last_run(
             code_added = total_added
             code_removed = total_removed
 
+    old_version = (
+        f"basic_run:{old_snapshot.get('run_id')}"
+        if old_snapshot.get("run_id")
+        else "previous_baseline"
+    )
+    new_version = (
+        f"working_tree@run:{new_snapshot.get('run_id')}"
+        if new_snapshot.get("run_id")
+        else "working_tree"
+    )
+    budget = new_budget()
+    old_docs: dict[str, Any] = {}
+    new_docs: dict[str, Any] = {}
+    rename_pairs: list[tuple[str, str]] = []
+    old_paths: set[str] = set()
+    new_paths: set[str] = set()
+    extra_statement_limitations: list[str] = []
+
+    def statement_text_path(value: str) -> bool:
+        return _is_visible(value) and _statements.is_statement_text_path(value)
+
+    for path in added:
+        if statement_text_path(path):
+            new_paths.add(path)
+    for path in modified:
+        if statement_text_path(path):
+            old_paths.add(path)
+            new_paths.add(path)
+    for path in removed:
+        if statement_text_path(path):
+            old_paths.add(path)
+    for rename in renamed:
+        old_path = str(rename.get("from") or "")
+        new_path = str(rename.get("to") or "")
+        if statement_text_path(old_path) and statement_text_path(new_path):
+            old_paths.add(old_path)
+            new_paths.add(new_path)
+            rename_pairs.append((old_path, new_path))
+    old_sorted = sorted(old_paths)
+    new_sorted = sorted(new_paths)
+    dropped = max(
+        len(old_sorted) - _statements.MAX_FILES_PER_COMPARE,
+        len(new_sorted) - _statements.MAX_FILES_PER_COMPARE,
+        0,
+    )
+    old_sorted = old_sorted[: _statements.MAX_FILES_PER_COMPARE]
+    new_sorted = new_sorted[: _statements.MAX_FILES_PER_COMPARE]
+    included_old = set(old_sorted)
+    included_new = set(new_sorted)
+    rename_pairs = [
+        (old_path, new_path)
+        for old_path, new_path in rename_pairs
+        if old_path in included_old and new_path in included_new
+    ]
+    for rel in old_sorted:
+        entry = old_by_path.get(rel)
+        if entry is None:
+            old_docs[rel] = {
+                "text": None,
+                "problem": "historical_text_unavailable",
+                "provided": True,
+                "version": old_version,
+            }
+            continue
+        data = _baseline_object(old_objects, entry)
+        if data is None:
+            content_reason = entry.get("content_reason") or "no content copy"
+            old_docs[rel] = {
+                "text": None,
+                "problem": "historical_text_unavailable",
+                "provided": True,
+                "version": old_version,
+            }
+            extra_statement_limitations.append(
+                f"{rel}: the previous local baseline has no text copy "
+                f"({content_reason}); the statement comparison for this file is unavailable."
+            )
+            continue
+        if len(data) > _statements.MAX_STATEMENT_BYTES:
+            old_docs[rel] = {
+                "text": None,
+                "problem": "above_size_cap",
+                "provided": True,
+                "version": old_version,
+            }
+            continue
+        if not charge_budget(budget, data):
+            old_docs[rel] = {
+                "text": None,
+                "problem": "budget_exceeded",
+                "provided": True,
+                "version": old_version,
+            }
+            continue
+        text, problem = decode_text_bytes(data)
+        old_docs[rel] = {
+            "text": text,
+            "problem": problem,
+            "provided": True,
+            "version": old_version,
+        }
+    for rel in new_sorted:
+        entry = new_by_path.get(rel)
+        if entry is None:
+            new_docs[rel] = {
+                "text": None,
+                "problem": "current_text_unavailable",
+                "provided": True,
+                "version": new_version,
+            }
+            continue
+        data, size = _current_file_bytes(project_root, entry, new_objects)
+        if data is None:
+            content_reason = entry.get("content_reason")
+            problem = (
+                "above_size_cap"
+                if (
+                    isinstance(size, int)
+                    and size > _statements.MAX_STATEMENT_BYTES
+                )
+                or content_reason in ("above_text_copy_cap",)
+                else "current_text_unavailable"
+            )
+            new_docs[rel] = {
+                "text": None,
+                "problem": problem,
+                "provided": True,
+                "version": new_version,
+            }
+            continue
+        if len(data) > _statements.MAX_STATEMENT_BYTES:
+            new_docs[rel] = {
+                "text": None,
+                "problem": "above_size_cap",
+                "provided": True,
+                "version": new_version,
+            }
+            continue
+        if not charge_budget(budget, data):
+            new_docs[rel] = {
+                "text": None,
+                "problem": "budget_exceeded",
+                "provided": True,
+                "version": new_version,
+            }
+            continue
+        text, problem = decode_text_bytes(data)
+        new_docs[rel] = {
+            "text": text,
+            "problem": problem,
+            "provided": True,
+            "version": new_version,
+        }
+    if dropped:
+        extra_statement_limitations.append(
+            f"Local baseline: statement comparison was limited to "
+            f"{_statements.MAX_FILES_PER_COMPARE} text files per side "
+            f"({dropped} path(s) beyond the cap were not read for statements)."
+        )
+    statements_block = _statements.compare_statement_files(
+        old_docs,
+        new_docs,
+        old_version=old_version,
+        new_version=new_version,
+        rename_pairs=rename_pairs,
+        limitations=extra_statement_limitations,
+    )
     dest_paths = sorted(
         set(added) | set(modified) | set(removed) | {item["to"] for item in renamed}
     )
@@ -1943,6 +2347,7 @@ def _build_since_last_run(
             "summary": _summarize(files, tables, numeric_rows_list),
             "notes": notes,
             "limitations": limitations,
+            "statements": statements_block,
         },
         previous,
     )

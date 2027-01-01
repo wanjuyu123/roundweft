@@ -9,7 +9,10 @@ observation record used to build it.
 Basic is deliberately narrower than the semantic `monitor` path. It reports
 **mechanical observations**, not research meaning: it does not decide whether a
 round is a deepening, a correction, an expansion, or wasted effort, and it does
-not infer claims, hypotheses, or scientific progress.
+not infer unmarked claims or scientific progress. It does extract and compare
+**explicitly labelled** research questions, hypotheses, methods, conclusions,
+and evidence citations in Markdown/plain-text headings or fields (English and
+Chinese), preserving the original text so a reader can check what changed.
 
 ```bash
 # No agent, API, login, or previous audit required.
@@ -29,6 +32,7 @@ The report is written to `<project>/.roundweft/basic/report.html` (or under
 | Code change | Changed files and added/removed line counts for code and configuration files. |
 | Data and result tables | CSV/TSV/TAB row and column counts before/after; matched, added, and removed records; changed rows and fields; order-only and unmatched warnings. |
 | Numeric change | For reliably aligned rows only: changed values, mean/median before and after, direction, and minimum/maximum delta. |
+| Explicit statements | Clearly labelled research questions, hypotheses, methods, conclusions, and evidence citations (Markdown/plain-text headings or fields, English/Chinese), aligned by unique stable id or unique context across Git adjacent versions, the working tree, and the local baseline. Shows added/modified/removed/unknown/not_compared entries with before/after text, relative path, line, version, reason, and rule source. |
 | Current working state | On a Git project, staged/unstaged/non-ignored-untracked visible changes from `HEAD` to the working tree. This is not added as a round. |
 | Since last run | A continuous local baseline, updated after each successful run; reports files, code, and table/numeric changes since the previous Basic run for Git **and non-Git** projects. |
 | Repetition candidates | Rounds with no file changes, documentation-only changes, no research artifacts, exact duplicate changed content, or repeated changed-file sets. Candidates with explanations, not a stagnation verdict. |
@@ -42,7 +46,9 @@ The report opens with a short reading note about confirmed numeric changes and
 the most recent rounds, rather than repeating product-boundary statements across
 the page. Record metadata and statistical definitions are available in a
 collapsible panel; the detailed timeline, current working state, baseline
-comparison, repetition candidates, and limits remain explicit sections.
+comparison, repetition candidates, explicit-statement changes, and limits remain
+explicit sections. New statement/fact surfaces use bilingual Chinese/English
+labels; the rest of the local report is Chinese-first with some English labels.
 
 ![Basic mode report for a synthetic three-round study](assets/basic-report-demo.png)
 
@@ -56,8 +62,12 @@ and since-last-run views. The real public regression numbers are reported below.
 - It does not understand the scientific meaning of a change. A result table can
   change without the claim changing in a meaningful way, and a truthful claim
   can change without any file changing in an obvious way.
-- It does not extract claims, methods, hypotheses, or evidence mappings. Those
-  remain the job of the semantic path.
+- It does not parse unmarked prose, tables, PDFs, or arbitrary semantics. Its
+  explicit-statement extractor handles only clearly labelled Markdown/plain-text
+  headings or fields, and its rules only recognise explicit wording/identifiers
+  (hypothesis polarity, conclusion support wording with negation handling,
+  method tokens, table/figure citation targets); rule output is not a truth or
+  quality judgment.
 - It does not verify that an interpretation of a number is correct. It verifies
   only that the recorded values differ as measured. Semantic correctness is L4
   and is not automated.
@@ -77,26 +87,26 @@ and since-last-run views. The real public regression numbers are reported below.
 
 ## Modes and the shared observation layer
 
-Roundweft's intended product structure has three modes:
+v0.0.13 implements two layers:
 
-| Capability | Basic | Semantic | Cross-check |
-|---|:---:|:---:|:---:|
-| File and Git-history monitoring | ✓ | ✓ | ✓ |
-| Data and result numeric change | ✓ | ✓ | ✓ |
-| Continuous local baseline / working state | ✓ | — | — |
-| Repeated-content candidates | ✓ | ✓ | ✓ |
-| Offline visual report | ✓ | ✓ | ✓ |
-| Research topics and claims | — | ✓ | ✓ |
-| Semantic interpretation | — | ✓ | ✓ |
-| Multi-model cross-check | — | — | ✓ |
-| External model required | no | one | multiple, optional |
+| Capability | Basic (`monitor --basic`) | Semantic (`monitor --agent/--runner`) |
+|---|:---:|:---:|
+| File, code, and Git-history monitoring | ✓ | ✓ |
+| Result-table numeric change with row matching | ✓ | ✓ (via Basic facts / L3) |
+| Explicit labelled statement comparison | ✓ | ✓ (same-snapshot Basic facts) |
+| Continuous local baseline / working state | ✓ | snapshot audit baseline |
+| Offline visual report | ✓ | ✓ |
+| Agent claim/effect judgments | — | ✓ (model-dependent) |
+| External model required | no | one |
 
-v0.0.12 implements Basic. The Semantic path is the existing `monitor --agent ...`
-audit workflow, which still relies on an external model for claim and effect
-judgments. A separate "extract facts, let Roundweft compute changes" pipeline and
-the multi-model Cross-check mode are **not implemented yet**. The shared
-observation-record format in `roundweft/observations.py` is the basis intended
-for that work; Basic's facts are not yet consumed by the semantic audit.
+Basic does not require a model and remains independent. The optional semantic
+path now derives `basic-facts.json` from the exact snapshot being audited,
+validates its project/envelope/version, snapshot fingerprint, material-scope
+fingerprint and manifest paths, and passes it in the auditor handoff. The
+semantic report separates directly checkable facts, rule-identified explicit
+statement findings, and agent interpretations, and retains conflicts without
+adjudicating them. It still relies on the external auditor for claim and effect
+judgments and does not parse arbitrary prose.
 
 ### Observation record v0.2
 
@@ -116,7 +126,9 @@ Basic writes a JSON-safe `mechanical_observation` record. Its top-level shape:
   "semantic_layer": {"included": false, "note": "..."},
   "workspace_version": "0.1",
   "working_state": {},
-  "since_last_run": {}
+  "since_last_run": {},
+  "statement_version": "0.1",
+  "statement_summary": {}
 }
 ```
 
@@ -138,6 +150,20 @@ per-field numeric summaries in `fields`. It also carries a `matching` object:
 `rows_matched`, `rows_unmatched_before`, `rows_unmatched_after`,
 `positional_diff_rows`, `positional_changed_fields`, and `note`. See
 [`table-matching.md`](table-matching.md) for the full matching contract.
+
+Each round and each ChangeSet also carries a `statements` block with
+`version`, `status` (`compared`/`partial`/`not_compared`), `reason`, `changes`,
+`files`, `counts`, `coverage` (compared/not-compared files, conflicts,
+limitations) and `limitations`. Findings have `status` one of `added`,
+`modified`, `removed`, `unknown`, `not_compared`, a category, optional stable
+`id`, relative `path`, `before`/`after` snapshots (text, line/source_line/
+end_line, relative path, version), optional aspect changes, and a `rule` object
+with id/source/description/version. A removed statement is a text removal, not
+retraction; unmarked text, quotes, code fences, templates, duplicate ids or
+contexts, truncated/oversized sides, unclear renames, missing historical text
+and missing baselines are conservative (`unknown` or `not_compared` with a
+reason). Deleted/absent text is never treated as unchanged. `observed` text is
+not inferred.
 
 `working_state` and `since_last_run` are ChangeSet objects with the same file,
 category, code, table, and summary shapes. Their status is one of `clean`,
@@ -280,8 +306,10 @@ established for future `since_last_run` comparisons.
 
 Basic does **not** read or write the semantic monitor's `state.json`, `runs/`, or
 `report.html`. Both modes can coexist in the same `.roundweft` directory. A
-semantic `monitor` run does not consume Basic observations yet, and a Basic run
-does not consume semantic audit records.
+Basic run does not consume semantic audit records. A semantic `monitor` run
+derives its own same-snapshot `basic-facts.json` from the snapshot's selected
+manifest files (it does not read the Basic baseline or cached facts from
+another project/run), and Basic still works independently when no model is used.
 
 The baseline is updated only after a successful run writes its artifacts. If a
 baseline is corrupt or unreadable, `since_last_run.available=false` with an
@@ -328,10 +356,16 @@ low-confidence confirmation run writes nothing and does not update the baseline.
 - Repetition detection is heuristic and limited to the signals listed above.
   Exact duplicate content and repeated file sets do not establish "spin"; they
   are prompts to look.
-- It does not detect semantics in documentation, infer claims, or perform
-  cross-model checks. The documentation-risk warning lives in the semantic
+- It does not parse unmarked prose or arbitrary semantics, infer claims from
+  ordinary sentences, or perform cross-model checks. Explicit labelled
+  statement extraction is limited to the Markdown/plain-text headings/fields
+  documented above. The documentation-risk warning lives in the semantic
   monitor path (see [`incremental-audits.md`](incremental-audits.md)), not in
   Basic.
+- A previous baseline without stored text copies for a changed text file
+  reports statement comparison as `not_compared` (`historical_text_unavailable`)
+  rather than unchanged. Truncated/oversized or unsafe paths are similarly
+  `not_compared` with reasons.
 - The public round-09 case is one real regression,
   not evidence of general accuracy.
 

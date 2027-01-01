@@ -45,9 +45,11 @@ result-table numeric change, repetition candidates, and the report are computed
 locally with no model, API, or network call. The public round-09 regression shows
 the intended division of labour: the model audit could not determine what changed,
 while a direct comparison measured 46 changed rows and their field-level direction.
-That does not make Basic a semantic judge. Claim extraction, effect labels, and
-research progress still require semantic work, and Roundweft does not yet compute
-them independently from extracted facts or check them across multiple models.
+That does not make Basic a semantic judge. Basic compares explicitly labelled
+research questions, hypotheses, methods, conclusions, and evidence citations and
+keeps them separate from agent judgments; arbitrary claim extraction, effect
+labels, research progress, and scientific truth still require semantic work, and
+Roundweft does not certify them or average them across multiple models.
 
 An independent monitor must first distinguish a real change from a change of
 ordering, storage, or presentation. Basic therefore aligns table rows by a

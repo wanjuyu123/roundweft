@@ -19,9 +19,15 @@ From a clean source checkout with Python 3.11 or later, run
 ```sh
 python -m unittest discover -s tests
 python -m roundweft monitor examples/monitor-demo --basic
+python -m roundweft monitor examples/monitor-demo --basic --state-dir build/demo-state
 ```
 
 Open the resulting local report. Basic records observable changes.
-It cannot establish scientific validity or explain why a number changed.
+Its explicit-statement section compares only clearly labelled headings/fields
+and reports unknown/not-compared cases with reasons. Basic cannot establish
+scientific validity or explain why a number changed. Local reports are
+Chinese-first with some English labels and bilingual Chinese/English labels in
+the new statement/fact views; the static demo provides English, Spanish, and
+Simplified Chinese, but the program is not fully trilingual.
 Before sharing a report, check paths, values and notes for private information.
 See [storage and privacy](security-and-storage.md).

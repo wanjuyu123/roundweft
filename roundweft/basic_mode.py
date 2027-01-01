@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from .basic_report import render_basic_report
+from .basic_statements import attach_round_statements, statement_summary
+from .statements import STATEMENT_VERSION
 from .basic_workspace import (
     WORKSPACE_VERSION,
     WorkspaceError,
@@ -183,6 +185,59 @@ def _workspace_messages(observations: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _statement_messages(observations: dict[str, Any]) -> list[str]:
+    summary = observations.get("statement_summary")
+    if not isinstance(summary, dict):
+        return []
+    rounds = summary.get("rounds_with_statement_changes") or []
+    round_unknown = summary.get("rounds_with_unknown_statements") or []
+    not_compared = summary.get("rounds_without_statement_comparison") or []
+    lines: list[str] = []
+    if rounds:
+        lines.append(
+            "Explicit statement changes in round(s): "
+            + ", ".join(str(item) for item in rounds)
+            + "."
+        )
+    if round_unknown:
+        lines.append(
+            "Explicit statements with unknown alignment in round(s): "
+            + ", ".join(str(item) for item in round_unknown)
+            + "."
+        )
+    if not_compared:
+        lines.append(
+            "Explicit statement comparison not performed for round(s): "
+            + ", ".join(str(item) for item in not_compared)
+            + "."
+        )
+    workspace = summary.get("workspace") or {}
+    for key, label in (
+        ("working_state", "working tree"),
+        ("since_last_run", "since last run"),
+    ):
+        info = workspace.get(key)
+        if not isinstance(info, dict):
+            continue
+        status = info.get("status")
+        reason = info.get("reason")
+        if status == "not_compared":
+            lines.append(
+                f"Explicit statements ({label}): not compared"
+                + (f" ({reason})." if reason else ".")
+            )
+        elif status in ("compared", "partial"):
+            counts = info.get("counts") or {}
+            lines.append(
+                f"Explicit statements ({label}): "
+                f"{counts.get('added', 0)} added, {counts.get('modified', 0)} modified, "
+                f"{counts.get('removed', 0)} removed, {counts.get('unknown', 0)} unknown"
+                + (f", reason: {reason}" if reason else "")
+                + "."
+            )
+    return lines
+
+
 def run_basic(
     project_root: str | Path,
     *,
@@ -264,6 +319,7 @@ def run_basic(
         generated_at=generated_at,
         table_keys=table_keys,
     )
+    attach_round_statements(observations, root)
     try:
         prepared = prepare_workspace(
             root,
@@ -278,6 +334,8 @@ def run_basic(
     observations["workspace_version"] = WORKSPACE_VERSION
     observations["working_state"] = prepared["working_state"]
     observations["since_last_run"] = prepared["since_last_run"]
+    observations["statement_version"] = STATEMENT_VERSION
+    observations["statement_summary"] = statement_summary(observations)
     report_html = render_basic_report(observations, generated_at=generated_at)
 
     run_dir = runs_root / run_id
@@ -310,6 +368,8 @@ def run_basic(
         "round_count": len(observations.get("rounds", [])),
         "model_calls": 0,
         "semantic_layer": observations.get("semantic_layer"),
+        "statement_version": observations.get("statement_version"),
+        "statement_summary": observations.get("statement_summary"),
         "workspace": workspace_record,
         "artifacts": {"report": "report.html", "observations": "observations.json"},
     }
@@ -335,6 +395,7 @@ def run_basic(
         f"'{observations.get('method')}' ({observations.get('confidence')} confidence).",
         "No model or API calls: this report contains mechanical observations only.",
         *_workspace_messages(observations),
+        *_statement_messages(observations),
         "Report: " + str(stable_report.resolve()),
         "Observations: " + str(stable_observations.resolve()),
         "Run directory: " + str(run_dir.resolve()),
@@ -361,6 +422,7 @@ def run_basic(
         "workspace_version": WORKSPACE_VERSION,
         "working_state": observations.get("working_state"),
         "since_last_run": observations.get("since_last_run"),
+        "statement_summary": observations.get("statement_summary"),
         "workspace": {
             "version": WORKSPACE_VERSION,
             "working_state": changeset_summary(observations.get("working_state")),

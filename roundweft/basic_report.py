@@ -49,6 +49,7 @@ SECTION_ANCHORS = (
     "since-last-run",
     "repetition",
     "method",
+    "explicit-statements",
 )
 REPETITION_CAVEAT = (
     "重复候选只是机械信号，不是研究判断。复现、稳健性检查、否定结果、文档更新"
@@ -944,6 +945,7 @@ def _build_round_views(observations: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "tables": tables,
                 "repetition": _normalize_repetition(raw.get("repetition")),
                 "notes": [_text(note) for note in _list(raw.get("notes")) if _text(note)],
+                "statements": raw.get("statements"),
             }
         )
     return views
@@ -2929,6 +2931,345 @@ def _round_meta_html(view: Mapping[str, Any]) -> str:
     return f'<div class="round-meta">{"".join(items)}</div>'
 
 
+STATEMENT_CATEGORY_LABELS = {
+    "research_question": ("研究问题", "Research question"),
+    "hypothesis": ("假设", "Hypothesis"),
+    "method": ("方法", "Method"),
+    "conclusion": ("结论", "Conclusion"),
+    "evidence_citation": ("证据引用", "Evidence citation"),
+}
+STATEMENT_STATUS_LABELS = {
+    "added": ("新增", "Added"),
+    "modified": ("修改", "Modified"),
+    "removed": ("移除", "Removed"),
+    "unknown": ("未知", "Unknown"),
+    "not_compared": ("未比较", "Not compared"),
+    "unchanged": ("未检测到文本差异", "No text difference detected"),
+    "compared": ("已比较", "Compared"),
+    "partial": ("部分比较", "Partially compared"),
+}
+STATEMENT_ASPECT_LABELS = {
+    "polarity": ("假设方向措辞", "Hypothesis polarity"),
+    "support_status": ("结论支持措辞", "Conclusion support wording"),
+    "citation_targets": ("引用目标", "Citation targets"),
+    "method_terms": ("方法标识", "Method identifiers"),
+}
+STATEMENT_REASON_LABELS = {
+    "no_baseline": ("没有可比较的基线", "No baseline"),
+    "baseline_unavailable": ("基线不可用", "Baseline unavailable"),
+    "historical_text_unavailable": ("缺少历史正文", "Historical text unavailable"),
+    "current_text_unavailable": ("当前正文不可用", "Current text unavailable"),
+    "above_size_cap": ("超过大小限制", "Above size cap"),
+    "budget_exceeded": ("超过读取预算", "Read budget exceeded"),
+    "truncated_source": ("原文被截断", "Source truncated"),
+    "duplicate_id": ("重复 ID", "Duplicate id"),
+    "duplicate_context": ("重复上下文", "Duplicate context"),
+    "rename_unclear": ("改名无法唯一对应", "Rename could not be aligned uniquely"),
+    "blocked_path": ("路径被排除或不在允许范围", "Blocked path"),
+    "symlink": ("符号链接", "Symbolic link"),
+    "binary": ("非纯文本", "Not plain text"),
+    "undecodable": ("无法按文本解码", "Undecodable text"),
+    "unreadable": ("不可读", "Unreadable"),
+    "missing": ("文件缺失", "Missing file"),
+    "git_unavailable": ("Git 历史不可用", "Git history unavailable"),
+    "not_a_git_work_tree": ("不是 Git 工作树", "Not a Git work tree"),
+    "no_text_changes": ("没有文本变化", "No text changes"),
+    "not_applicable": ("不适用", "Not applicable"),
+    "not_comparable": ("不可比较", "Not comparable"),
+    "some_files_not_compared": ("部分文件未比较", "Some files not compared"),
+}
+
+
+def _statement_label(mapping: Mapping[str, tuple[str, str]], key: Any) -> str:
+    raw = _text(key)
+    pair = mapping.get(raw)
+    if pair is None:
+        return esc(raw) if raw else "—"
+    return f"{esc(pair[0])} / {esc(pair[1])}"
+
+
+def _statement_path(value: Any) -> str:
+    raw = _text(value).replace("\\", "/")
+    if (
+        not raw
+        or raw.startswith("/")
+        or re.match(r"^[A-Za-z]:", raw)
+        or "://" in raw
+        or ".." in raw.split("/")
+    ):
+        return "—"
+    return raw
+
+
+def _statement_side_html(side: Any) -> str:
+    if not isinstance(side, Mapping):
+        return '<div class="statement-side is-absent"><span class="statement-side-label">—</span></div>'
+    path = _statement_path(side.get("path"))
+    line = side.get("line")
+    source_line = side.get("source_line")
+    end_line = side.get("end_line")
+    location = path
+    if isinstance(line, int) and not isinstance(line, bool):
+        location += f":{line}"
+        if isinstance(end_line, int) and end_line != line:
+            location += f"-{end_line}"
+    elif isinstance(source_line, int) and not isinstance(source_line, bool):
+        location += f":{source_line}"
+    version = _text(side.get("version"))
+    text = esc(_text(side.get("text"))).replace("\n", "<br>")
+    version_html = (
+        f'<span class="statement-version">版本 / version: <code>{esc(version)}</code></span>'
+        if version
+        else ""
+    )
+    return (
+        '<div class="statement-side">'
+        f'<div class="statement-location"><code>{esc(location)}</code> {version_html}</div>'
+        f'<div class="statement-text">{text or "—"}</div>'
+        "</div>"
+    )
+
+
+def _statement_block_html(block: Any) -> str:
+    if not isinstance(block, Mapping):
+        return (
+            '<p class="empty-state">未记录显式陈述比对结果。'
+            "<span> No explicit-statement comparison is present in this record.</span></p>"
+        )
+    status = _text(block.get("status")).strip().lower()
+    reason = _text(block.get("reason")).strip()
+    counts = _mapping(block.get("counts"))
+    coverage = _mapping(block.get("coverage"))
+    changes = [item for item in _list(block.get("changes")) if isinstance(item, Mapping)]
+    parts: list[str] = [
+        '<div class="statement-summary">'
+        f'<span class="statement-status">{_statement_label(STATEMENT_STATUS_LABELS, status)}</span>'
+        f'<span class="statement-counts">'
+        f'新增 / added {esc(counts.get("added", 0))} · '
+        f'修改 / modified {esc(counts.get("modified", 0))} · '
+        f'移除 / removed {esc(counts.get("removed", 0))} · '
+        f'未知 / unknown {esc(counts.get("unknown", 0))} · '
+        f'未比较 / not compared {esc(counts.get("not_compared", 0))}'
+        "</span>"
+    ]
+    if reason:
+        parts.append(
+            f'<span class="statement-reason">原因 / reason: '
+            f"{_statement_label(STATEMENT_REASON_LABELS, reason)}</span>"
+        )
+    parts.append("</div>")
+    if not changes:
+        if status in ("not_compared",):
+            parts.append(
+                '<p class="statement-empty">本次未执行比较；缺失不等于未变化。'
+                " <span>Not compared; absence is not unchanged.</span></p>"
+            )
+        elif status in ("compared", "partial"):
+            parts.append(
+                '<p class="statement-empty">本轮未检测到明确标注陈述的变化。'
+                " <span>No explicitly labelled statement change detected.</span></p>"
+            )
+        else:
+            parts.append('<p class="statement-empty">未记录变化条目。</p>')
+    if changes:
+        items: list[str] = []
+        for change in changes:
+            change_status = _text(change.get("status")).strip().lower()
+            category = _text(change.get("category"))
+            cat_pair = STATEMENT_CATEGORY_LABELS.get(category)
+            cat_label = (
+                f"{esc(cat_pair[0])} / {esc(cat_pair[1])}"
+                if cat_pair
+                else esc(category or "—")
+            )
+            explicit_id = _text(change.get("id"))
+            rule = _mapping(change.get("rule"))
+            aspects = [item for item in _list(change.get("changes")) if isinstance(item, Mapping)]
+            aspects_html = ""
+            if aspects:
+                rows: list[str] = []
+                for aspect in aspects:
+                    aspect_name = _text(aspect.get("aspect"))
+                    aspect_label = _statement_label(STATEMENT_ASPECT_LABELS, aspect_name)
+                    before = esc(_plain(aspect.get("before")))
+                    after = esc(_plain(aspect.get("after")))
+                    aspect_rule = _text(aspect.get("rule_id"))
+                    rows.append(
+                        "<li>"
+                        f"{aspect_label}: <code>{before}</code> → <code>{after}</code>"
+                        + (
+                            f' <span class="statement-rule">rule: <code>{esc(aspect_rule)}</code></span>'
+                            if aspect_rule
+                            else ""
+                        )
+                        + "</li>"
+                    )
+                aspects_html = (
+                    '<div class="statement-aspects"><span class="statement-aspects-label">'
+                    "规则识别 / Rule-identified:</span>"
+                    f'<ul>{"".join(rows)}</ul></div>'
+                )
+            rule_html = ""
+            if rule:
+                rule_html = (
+                    '<div class="statement-rule-source">规则来源 / Rule source: '
+                    f'<code>{esc(_text(rule.get("id")))}</code> · '
+                    f'<code>{esc(_text(rule.get("source")))}</code>'
+                    + (
+                        f' · v{esc(_text(rule.get("version")))}'
+                        if _text(rule.get("version"))
+                        else ""
+                    )
+                    + (
+                        f' — {esc(_text(rule.get("description")))}'
+                        if _text(rule.get("description"))
+                        else ""
+                    )
+                    + "</div>"
+                )
+            note = _text(change.get("note"))
+            reason_text = _text(change.get("reason"))
+            meta = (
+                f'<div class="statement-change-meta">'
+                f'<span class="statement-category">{cat_label}</span>'
+                + (
+                    f'<span class="statement-id"><code>{esc(explicit_id)}</code></span>'
+                    if explicit_id
+                    else ""
+                )
+                + f'<span class="statement-change-status">'
+                f"{_statement_label(STATEMENT_STATUS_LABELS, change_status)}</span>"
+                + (
+                    f'<span class="statement-reason">原因 / reason: '
+                    f"{_statement_label(STATEMENT_REASON_LABELS, reason_text)}</span>"
+                    if reason_text
+                    else ""
+                )
+                + "</div>"
+            )
+            items.append(
+                '<li class="statement-change">'
+                + meta
+                + '<div class="statement-sides">'
+                + _statement_side_html(change.get("before"))
+                + _statement_side_html(change.get("after"))
+                + "</div>"
+                + aspects_html
+                + rule_html
+                + (f'<p class="statement-note">{esc(note)}</p>' if note else "")
+                + "</li>"
+            )
+        parts.append(f'<ol class="statement-list">{"".join(items)}</ol>')
+    limitations = _dedupe(
+        [
+            _text(item)
+            for item in _list(block.get("limitations"))
+            + _list(coverage.get("limitations"))
+            if _text(item)
+        ]
+    )
+    not_compared_files = _list(coverage.get("not_compared_files"))
+    conflicts = [
+        item for item in _list(coverage.get("conflicts")) if isinstance(item, Mapping)
+    ]
+    coverage_bits: list[str] = []
+    if not_compared_files:
+        names = []
+        for item in not_compared_files[:8]:
+            if isinstance(item, Mapping):
+                path = esc(_statement_path(item.get("path")))
+                reason = _text(item.get("reason"))
+                names.append(f"{path} ({esc(reason)})")
+        coverage_bits.append(
+            "未比较文件 / not compared: " + "; ".join(names)
+        )
+    if conflicts:
+        conflict_names = []
+        for item in conflicts[:8]:
+            kind = _text(item.get("kind"))
+            ident = _text(item.get("id")) or _text(item.get("key"))
+            conflict_names.append(f"{esc(kind)}: {esc(ident)}")
+        coverage_bits.append("冲突 / conflicts: " + "; ".join(conflict_names))
+    if limitations:
+        coverage_bits.append(
+            "覆盖限制 / coverage limits: "
+            + " ".join(f"<span>{esc(item)}</span>" for item in limitations[:8])
+        )
+    if coverage_bits:
+        parts.append(
+            '<div class="statement-coverage">' + "<br>".join(coverage_bits) + "</div>"
+        )
+    parts.append(
+        '<p class="statement-boundary">仅提取明确标注的标题或字段；规则识别不等于研究质量或真实性判断。'
+        " <span>Only explicitly labelled headings/fields are extracted; rule output is not a "
+        "judgment of research quality or truth.</span></p>"
+    )
+    return "".join(parts)
+
+
+def _round_statement_html(block: Any) -> str:
+    if not isinstance(block, Mapping):
+        return ""
+    return (
+        '<section class="block statement-block">'
+        + _block_head("显式陈述", "Explicit statements", "")
+        + _statement_block_html(block)
+        + "</section>"
+    )
+
+
+def _explicit_statements_section_html(
+    observations: Mapping[str, Any], views: list[Mapping[str, Any]]
+) -> str:
+    parts: list[str] = []
+    raw_rounds = _list(observations.get("rounds"))
+    title_by_id: dict[str, str] = {}
+    for view in views:
+        title_by_id[view["rid"]] = view["title"]
+    any_block = False
+    for index, raw in enumerate(raw_rounds, 1):
+        if not isinstance(raw, Mapping):
+            continue
+        block = raw.get("statements")
+        if not isinstance(block, Mapping):
+            continue
+        any_block = True
+        rid = _text(raw.get("id")) or f"{index:02d}"
+        title = _text(raw.get("title")) or title_by_id.get(rid, "") or f"第 {rid} 轮"
+        parts.append(
+            '<section class="statement-source">'
+            f'<h3>第 {esc(rid)} 轮 · {esc(title)} '
+            '<span class="block-en">Round statements</span></h3>'
+            + _statement_block_html(block)
+            + "</section>"
+        )
+    for key, label_cn, label_en in (
+        ("working_state", "当前工作区", "Working state"),
+        ("since_last_run", "自上次监测以来", "Since last run"),
+    ):
+        raw = observations.get(key)
+        if not isinstance(raw, Mapping):
+            continue
+        block = raw.get("statements")
+        if not isinstance(block, Mapping):
+            continue
+        any_block = True
+        parts.append(
+            '<section class="statement-source">'
+            f'<h3>{esc(label_cn)} <span class="block-en">{esc(label_en)}</span></h3>'
+            + _statement_block_html(block)
+            + "</section>"
+        )
+    if not any_block:
+        return (
+            '<p class="empty-state">该记录未包含显式陈述比对（旧版记录或未采集）。'
+            "缺少该视图时不推断陈述变化，也不把缺失当作未变化。"
+            " <span>This record has no explicit-statement comparison; missing data is not "
+            "treated as unchanged.</span></p>"
+        )
+    return "".join(parts)
+
+
 def _round_html(
     view: Mapping[str, Any], anchors: Mapping[str, str]
 ) -> str:
@@ -2962,6 +3303,7 @@ def _round_html(
             + "".join(f"<li>{esc(note)}</li>" for note in view["notes"])
             + "</ul></section>"
         )
+    statement_html = _round_statement_html(view.get("statements"))
     return (
         f'<article class="round-entry" id="{esc(view["anchor"])}" '
         f'data-round-id="{esc(view["rid"])}">'
@@ -2978,6 +3320,7 @@ def _round_html(
         f'<section class="block">{_code_html(view)}</section>'
         f'<section class="block">{_tables_html(view, anchors)}</section>'
         f'<section class="block">{_repetition_html(view)}</section>'
+        f"{statement_html}"
         f"{notes_html}"
         '<a class="back-top" href="#summary">返回摘要 ↑</a>'
         "</div></article>"
@@ -3859,6 +4202,15 @@ def render_basic_report(
     method_section = _method_html(
         obs, views, resolved, timestamp, semantic_included
     )
+    statements_section = (
+        _section_head(
+            "08",
+            "显式陈述变化",
+            "仅比对明确标注的研究问题、假设、方法、结论与证据引用，保留前后原文、来源与覆盖限制",
+            "规则识别只帮助核对显式措辞变化，不判断研究质量或真实性。",
+        )
+        + _explicit_statements_section_html(obs, views)
+    )
     snapshot = _snapshot_html(
         resolved,
         method_short,
@@ -3897,6 +4249,9 @@ def render_basic_report(
         '<a class="toc-link" href="#method">'
         '<span class="toc-num">07</span><span class="toc-cn">方法与限制</span>'
         '<span class="toc-en">Method &amp; limits</span></a>'
+        '<a class="toc-link" href="#explicit-statements">'
+        '<span class="toc-num">08</span><span class="toc-cn">显式陈述变化</span>'
+        '<span class="toc-en">Explicit statements</span></a>'
     )
 
     page_title = f"{project_title} · 项目变化记录 · Roundweft"
@@ -3985,6 +4340,10 @@ def render_basic_report(
 
     <section class="section" id="method">
       {method_section}
+    </section>
+
+    <section class="section" id="explicit-statements">
+      {statements_section}
     </section>
 
     <footer>

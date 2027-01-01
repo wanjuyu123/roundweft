@@ -198,7 +198,7 @@ excluded from the source mapping, and a round with no surviving changed file fal
 back to `.` (the whole snapshot). Renames are handled. A rewritten, reordered, or
 shortened timeline is an error: Roundweft starts a new timeline only with a fresh
 `--state-dir`, rather than silently relabelling old rounds. Agent session transcripts
-are not parsed in v0.0.12; Git history, explicit round paths, declared rounds, and file
+are not parsed in v0.0.13; Git history, explicit round paths, declared rounds, and file
 times are the supported signals.
 
 When inference is low-confidence and `--accept-inferred` is not set, `monitor` prints
@@ -235,15 +235,26 @@ Default layout:
   runs/0001/
     snapshot/                 pack.json and files/
     draft.json                unlabeled envelope used for the audit
-    task/                     handoff, TASK.md, incoming.json (fresh audits only)
+    task/                     handoff, TASK.md, basic-facts.json, incoming.json (fresh audits only)
     audit.json                validated merged audit
     evidence.json             L2 manifest
     values.json               L3 report
     impact.json               change-impact decision/classification and ignored/relevant files
+    basic-facts.json          model-free facts from this exact snapshot (audit/reuse runs; omitted in check-only)
     report.html               immutable per-run report
     run.json                  run metadata, inference, drift, and verification summary
   runs/0002/ ...
 ```
+
+On a fresh audit, the runner receives facts derived from the current selected
+snapshot in `task/basic-facts.json`. The request and `ROUNDWEFT_BASIC_FACTS`
+identify this file. Comparisons with the previous snapshot stay in the local
+report and run record. Check the selected files before invoking an external
+agent. Snapshot scoping does not sandbox the agent process.
+
+The report distinguishes observed facts, rule matches and agent interpretations.
+It preserves disagreements for review. A dry run writes nothing. Check-only
+runs do not write a Basic facts artifact or update the Basic baseline.
 
 Each run directory preserves its own snapshot, audit, verification JSON, and report.
 An earlier report is never overwritten. The stable `report.html` points at the latest
