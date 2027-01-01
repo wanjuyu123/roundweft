@@ -154,6 +154,13 @@ blockquote{margin:0;padding:1em;background:#f3efe6;white-space:pre-wrap}blockquo
 def render_english_report(observations, *, generated_at, round_history):
     """Render the English reading view from the same Basic run and history."""
     title = _text(observations["project"]["title"])
+    if (observations.get("folder_history") or {}).get("version") == 1:
+        from .folder_report import render_folder_report
+        return render_folder_report(
+            observations, generated_at, english=True, css=_STYLE,
+            since_html=_changes(observations.get("since_last_run") or {}),
+            working_html=_changes(observations.get("working_state") or {}),
+        )
     rounds = observations.get("rounds") or []
     data = observations.get("summary") or {}
     numeric = data.get("numeric_change_totals") or {}
@@ -161,7 +168,8 @@ def render_english_report(observations, *, generated_at, round_history):
     lead = (f'{len(rounds)} rounds · {_text(numeric.get("rows", 0))} rows with numeric changes in matched tables. '
             'Missing values and changes in other formats are listed separately where detected.')
     baseline = observations.get("since_last_run") or {}
-    if observations.get("method") == "mtime":
+    if rounds and len(data.get("inventory_only_round_ids") or []) == len(rounds):
+        lead = "A current file inventory cannot establish earlier changes."
         if baseline.get("status") == "baseline_established":
             lead = "First baseline saved. Run again after editing your files to see changes."
         elif baseline.get("status") == "changed":

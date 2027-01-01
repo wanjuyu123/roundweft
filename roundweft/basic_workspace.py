@@ -650,6 +650,7 @@ def _capture_snapshot(
     entries: list[dict[str, Any]] = []
     entry_by_path: dict[str, dict[str, Any]] = {}
     candidate_bytes: dict[str, bytes] = {}
+    modification_times = {}
     too_large: list[str] = []
     unreadable: list[str] = []
     hashed = 0
@@ -660,7 +661,9 @@ def _capture_snapshot(
         sha: str | None = None
         data: bytes | None = None
         try:
-            size = target.stat().st_size
+            metadata = target.stat()
+            size = metadata.st_size
+            modification_times[path] = metadata.st_mtime
         except OSError:
             unreadable.append(path)
         if size is not None and path not in unreadable:
@@ -832,7 +835,8 @@ def _capture_snapshot(
         "files": entries,
         "limitations": list(limitations),
     }
-    return {"snapshot": snapshot, "objects": objects, "limitations": limitations}
+    return {"snapshot": snapshot, "objects": objects, "limitations": limitations,
+            "modification_times": modification_times}
 
 
 # ---------------------------------------------------------------------------
@@ -2420,6 +2424,7 @@ def prepare_workspace(
         "baseline_snapshot_path": baseline_dir / BASELINE_SNAPSHOT_NAME,
         "snapshot": new_snapshot,
         "objects": new_objects,
+        "modification_times": capture["modification_times"],
         "working_state": working_state,
         "since_last_run": since_last_run,
         "previous": previous,

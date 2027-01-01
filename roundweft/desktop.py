@@ -202,9 +202,10 @@ def main():
                 detail += "\n…"
             question = tr(f"根据文件推测出 {len(rounds)} 轮，分组可能有误。是否采用？",
                           f"Use these {len(rounds)} inferred rounds? Grouping is uncertain.")
-            if result["inference"]["method"] == "mtime":
-                question = tr("没有可用的 Git 提交记录。按文件修改时间分组可能不准确。继续记录当前文件吗？",
-                              "No usable Git history. Grouping by modification date may be inaccurate. Record the current files?")
+            if result["inference"]["method"] in {"mtime", "round-paths", "dated-workdirs"}:
+                question = tr("要记录当前文件并整理历史线索吗？目录名和修改时间只能帮助分组，无法确认迭代次数。",
+                              "Record current files and look for earlier activity? Names and timestamps cannot establish revision counts.")
+                detail = tr("报告将保存在本机。", "The report will be stored locally.")
             if messagebox.askyesno("Roundweft", question + "\n\n" + detail, default="no", parent=root):
                 launch(True)
             else:
@@ -214,6 +215,8 @@ def main():
             status.config(text=tr(f"已生成 {count} 轮报告。项目有变化时，再点一次更新。",
                                   f"Report ready · {count} rounds. Run again after making changes."))
             previous_run = result.get("since_last_run") or {}
+            if result["observations"].get("folder_history"):
+                status.config(text=tr("已整理项目文件和历史线索。", "Project files and history clues are ready."))
             if previous_run.get("status") == "baseline_established":
                 status.config(text=tr("已保存第一份记录。修改文件后再运行，就能看到变化。", "Baseline saved. Run again after changing your files."))
             elif previous_run.get("status") == "changed":

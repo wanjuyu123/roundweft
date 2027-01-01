@@ -4138,6 +4138,14 @@ def render_basic_report(
     semantic_line = SEMANTIC_INCLUDED_TEXT if semantic_included else SEMANTIC_ABSENT_TEXT
 
     views = _build_round_views(obs)
+    if _mapping(obs.get("folder_history")).get("version") == 1:
+        from .folder_report import render_folder_report
+        return render_folder_report(
+            obs, timestamp, english=False, css=CSS,
+            since_html=_changeset_body_html(_normalize_changeset(obs.get("since_last_run")), mode="since", anchors={}),
+            working_html=_changeset_body_html(_normalize_changeset(obs.get("working_state")), mode="working", anchors={}),
+            statements_html=_explicit_statements_section_html({**obs, "rounds": []}, []),
+        )
     history_html = (
         render_round_history_html(round_history, audit_links=False)
         if isinstance(round_history, Mapping) and round_history.get("available")
@@ -4163,7 +4171,8 @@ def render_basic_report(
     working = _normalize_changeset(obs.get("working_state"))
     since = _normalize_changeset(obs.get("since_last_run"))
     reading_note = _reading_note(resolved, views)
-    if obs.get("method") == "mtime":
+    if views and resolved["inventory_only"]["count"] == len(views):
+        reading_note = "当前只有文件清单，无法据此确定历史变化。"
         baseline = _mapping(obs.get("since_last_run"))
         if baseline.get("status") == "baseline_established":
             reading_note = "首次记录已保存。修改项目后，再次运行即可查看前后变化。"

@@ -248,7 +248,7 @@ class BasicModeTests(unittest.TestCase):
             "CLI Basic",
         )
         self.assertEqual(cli.returncode, 0, cli.stderr)
-        self.assertIn("Basic mode: 2 round(s) observed", cli.stdout)
+        self.assertIn("File groups are not verified revisions", cli.stdout)
         self.assertIn("No model or API calls", cli.stdout)
         self.assertIn("Git working tree: unavailable", cli.stdout)
         self.assertIn("Since last run: baseline established", cli.stdout)

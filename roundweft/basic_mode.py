@@ -32,6 +32,7 @@ from .basic_workspace import (
     prepare_workspace,
 )
 from .discovery import infer_rounds
+from .folder_history import build_folder_history
 from .observations import build_observations
 from .round_evidence import RoundEvidenceError, build_round_evidence
 from .round_history import build_round_history
@@ -376,6 +377,9 @@ def run_basic(
     observations["since_last_run"] = prepared["since_last_run"]
     observations["statement_version"] = STATEMENT_VERSION
     observations["statement_summary"] = statement_summary(observations)
+    inventory_ids = observations["summary"].get("inventory_only_round_ids") or []
+    if inventory_ids and len(inventory_ids) == len(observations["rounds"]):
+        observations["folder_history"] = build_folder_history(prepared)
     round_history: dict[str, Any] | None = None
     round_evidence_meta: dict[str, Any] | None = None
     history_error: str | None = None
@@ -502,6 +506,13 @@ def run_basic(
         "Observations: " + str(stable_observations.resolve()),
         "Run directory: " + str(run_dir.resolve()),
     ]
+    if "folder_history" in observations:
+        folder = observations["folder_history"]
+        messages[0] = (
+            f"Basic mode: {folder['files']} files in the current inventory. "
+            f"{folder['dated_files']} have dates in their paths. "
+            "File groups are not verified revisions."
+        )
     if summary.get("rounds_with_numeric_changes"):
         messages.append(
             "Rounds with numeric result-table changes: "

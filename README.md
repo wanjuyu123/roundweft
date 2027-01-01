@@ -35,6 +35,8 @@ Open **`.roundweft/basic/report.html`** in the project folder. Run the command a
 
 Keep `.roundweft/` private. Add it to your project's `.gitignore` before committing. Reports and baselines can contain research notes, local paths and copies of data. [Storage and exclusions](docs/security-and-storage.md)
 
+**Development preview** · The [folder timeline](docs/desktop.md#reading-an-existing-folder) groups existing files by dates in their names and checks compatible manifests and review logs. These clues are separate from changes measured between runs. This view is available from the development source and is not included in the v0.0.18 download.
+
 ## What you can check
 
 | Question | What to look for |
