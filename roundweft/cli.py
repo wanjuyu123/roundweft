@@ -948,6 +948,29 @@ def _build_parser() -> argparse.ArgumentParser:
             "re-audit with the model instead of only warning"
         ),
     )
+    monitor_parser.add_argument(
+        "--allow-historical-model-access",
+        action="store_true",
+        default=None,
+        help=(
+            "allow the external auditor to read original historical Git content "
+            "materialised as round evidence (default: deny unless "
+            "ROUNDWEFT_ALLOW_HISTORICAL_MODEL_ACCESS is 1/true/yes). Reuse, "
+            "--check-only, --basic and --dry-run never need it; local historical "
+            "L2/L3 verification stays on either way"
+        ),
+    )
+    monitor_parser.add_argument(
+        "--allow-sensitive-history",
+        action="store_true",
+        default=None,
+        help=(
+            "with --allow-historical-model-access, also allow sending historical "
+            "files flagged by the sensitive-content scan (default: deny unless "
+            "ROUNDWEFT_ALLOW_SENSITIVE_HISTORY is 1/true/yes). Has no effect "
+            "without general historical model access"
+        ),
+    )
 
     storage_parser = subparsers.add_parser(
         "storage",
@@ -1553,6 +1576,11 @@ def main(argv: list[str] | None = None) -> int:
                 ("--strict-impact", args.strict_impact),
                 ("--verify-history", args.verify_history),
                 ("--reaudit-risky-docs", args.reaudit_risky_docs),
+                (
+                    "--allow-historical-model-access",
+                    args.allow_historical_model_access,
+                ),
+                ("--allow-sensitive-history", args.allow_sensitive_history),
                 ("--include", bool(args.include)),
                 ("--exclude", bool(args.exclude)),
                 ("--no-dedup", args.no_dedup),
@@ -1735,6 +1763,8 @@ def main(argv: list[str] | None = None) -> int:
                 strict_impact=args.strict_impact,
                 verify_history=args.verify_history,
                 reaudit_risky_docs=args.reaudit_risky_docs,
+                allow_historical_model_access=args.allow_historical_model_access,
+                allow_sensitive_history=args.allow_sensitive_history,
             )
 
         try:

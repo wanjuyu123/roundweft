@@ -15,6 +15,7 @@ from .calibration import apply_calibrations, latest_calibration
 from .consistency import claim_change_warnings
 from .insights import build_insights
 from .protocol import effect_map, gate_map, resolve_protocol
+from .round_history import render_round_history_html
 from .report_style import CSS
 from .schema import CLAIM_EVIDENCE_STATES, validate_dataset
 from .verification import verification_status
@@ -3794,8 +3795,14 @@ def _home_dashboard_html(
     status: Mapping[str, Any],
     insights: Mapping[str, Any],
 ) -> str:
+    round_history_html = ""
+    if isinstance(monitor_info, Mapping):
+        round_history = monitor_info.get("round_history")
+        if isinstance(round_history, Mapping):
+            round_history_html = render_round_history_html(round_history)
     return (
         '<div class="home-dashboard" id="home-dashboard">'
+        f"{round_history_html}"
         f"{_research_overview_html(data, insights)}"
         f"{_verification_panel_html(verification, monitor_info, status, _round_id_set(data))}"
         f"{_evolution_summary_html(insights)}"

@@ -106,6 +106,15 @@ from .basic_facts import (
     validate_basic_facts_identity,
 )
 from .handoff import HandoffError, run_audit
+from .history_privacy import (
+    ENV_ALLOW_HISTORICAL_MODEL_ACCESS,
+    ENV_ALLOW_SENSITIVE_HISTORY,
+    HISTORY_PRIVACY_VERSION,
+    format_scan_summary,
+    format_scope_summary,
+    scan_round_evidence,
+    summarize_history_scope,
+)
 from .impact import ImpactError, analyze_change_impact
 from .incremental import IncrementalError, run_incremental_audit
 from .material import (
@@ -113,6 +122,7 @@ from .material import (
     normalize_profile,
     validate_limits,
 )
+from .observations import ObservationError, build_observations
 from .pack import PackError, pack_project, verify_pack
 from .report import render_report
 from .round_evidence import (
@@ -122,6 +132,7 @@ from .round_evidence import (
     validate_round_evidence_identity,
     verify_round_evidence_files,
 )
+from .round_history import build_round_history
 from .scaffold import build_initial_dataset
 from .schema import validate_dataset
 from .safety import scan_scope
@@ -178,6 +189,25 @@ def _parse_clock(now: Any) -> datetime | None:
 
 def _iso(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).isoformat()
+
+
+def _resolve_access_flag(
+    value: bool | None, env_name: str, name: str
+) -> tuple[bool, str]:
+    """Resolve one historical-disclosure flag; an explicit bool wins over env.
+
+    Environment values are truthy only for ``1``, ``true`` and ``yes``
+    (case-insensitive).  Any other value, including ``0``/``false``, is a
+    denial.  Unset variables are the production default (deny).
+    """
+    if value is not None:
+        if not isinstance(value, bool):
+            raise MonitorError(f"{name} must be a boolean")
+        return value, "flag"
+    raw = os.environ.get(env_name)
+    if raw is None:
+        return False, "default"
+    return raw.strip().casefold() in {"1", "true", "yes"}, "env"
 
 
 def _sha256_text(text: str) -> str:
@@ -1818,6 +1848,8 @@ def run_monitor(
     strict_impact: bool = False,
     verify_history: bool = False,
     reaudit_risky_docs: bool = False,
+    allow_historical_model_access: bool | None = None,
+    allow_sensitive_history: bool | None = None,
 ) -> dict[str, Any]:
     """Infer, audit (or reuse/check) and report on a research project.
 
@@ -1838,6 +1870,21 @@ def run_monitor(
     unmapped documentation changes contain high-severity review terms from
     :mod:`roundweft.signals`; those signals are always disclosed in the
     change-impact record.
+
+    Per-round historical evidence is verified locally by default.  Only an
+    external audit that would receive historical Git views needs
+    ``allow_historical_model_access`` (explicit bool, or the
+    ``ROUNDWEFT_ALLOW_HISTORICAL_MODEL_ACCESS`` environment variable); if the
+    sensitive-content scan finds anything in those views,
+    ``allow_sensitive_history`` (or ``ROUNDWEFT_ALLOW_SENSITIVE_HISTORY``) is
+    also required.  Reuse, check-only, Basic and dry-run runs never need either
+    authorization: they do not send historical files to an external model.
+    Before an authorized audit calls the runner, the monitor records the
+    material scope, file counts, bytes, material categories and masked scan
+    summary in ``history-privacy.json`` and includes the preflight in
+    ``messages``.  A denied run raises :class:`MonitorError` before invoking
+    the auditor and does not change ``state.json``; a failed run directory may
+    remain for diagnosis.
     """
     root = _validate_root(project_root)
     clock = _parse_clock(now)
@@ -1877,6 +1924,18 @@ def run_monitor(
         raise MonitorError("reaudit_risky_docs cannot be combined with dry_run")
     if reaudit_risky_docs and check_only:
         raise MonitorError("reaudit_risky_docs cannot be combined with check_only")
+    allow_historical_model_access_value, historical_access_source = (
+        _resolve_access_flag(
+            allow_historical_model_access,
+            ENV_ALLOW_HISTORICAL_MODEL_ACCESS,
+            "allow_historical_model_access",
+        )
+    )
+    allow_sensitive_history_value, sensitive_access_source = _resolve_access_flag(
+        allow_sensitive_history,
+        ENV_ALLOW_SENSITIVE_HISTORY,
+        "allow_sensitive_history",
+    )
     if isinstance(max_rounds, bool) or not isinstance(max_rounds, int) or max_rounds < 1:
         raise MonitorError("max_rounds must be a positive integer")
     goals_input = _normalize_monitor_goals(goals)
@@ -2507,6 +2566,227 @@ def run_monitor(
                 "current snapshot as an explicit fallback scope."
             )
 
+        # ------------------------------------------------------------------
+        # Historical evidence disclosure preflight and authorization gate.
+        # Local L2/L3 verification always uses the full historical views; the
+        # gate applies only when an external auditor would receive them.  An
+        # incremental audit sends only the new rounds' views, so only those
+        # rounds are in scope here.
+        target_round_ids = (
+            list(new_round_ids) if incremental_audit else list(round_ids)
+        )
+        history_scope = summarize_history_scope(
+            round_evidence, round_ids=target_round_ids
+        )
+        privacy_scan = scan_round_evidence(
+            round_evidence, round_ids=target_round_ids
+        )
+        available_target_round_ids = list(
+            history_scope.get("available_round_ids") or []
+        )
+        findings_count = len(privacy_scan.get("findings") or [])
+        historical_access_required = (
+            mode == "audit" and bool(available_target_round_ids)
+        )
+        sensitive_access_required = (
+            historical_access_required and findings_count > 0
+        )
+        denied_reason: str | None = None
+        if historical_access_required and not allow_historical_model_access_value:
+            denied_reason = "historical_model_access_not_authorized"
+        elif sensitive_access_required and not allow_sensitive_history_value:
+            denied_reason = "sensitive_history_not_authorized"
+        if not historical_access_required:
+            gate_status = "not_required"
+        elif denied_reason is not None:
+            gate_status = "denied"
+        else:
+            gate_status = "allowed"
+        authorization = {
+            "allow_historical_model_access": allow_historical_model_access_value,
+            "allow_sensitive_history": allow_sensitive_history_value,
+            "historical_access_source": historical_access_source,
+            "sensitive_access_source": sensitive_access_source,
+            "historical_access_required": historical_access_required,
+            "sensitive_access_required": sensitive_access_required,
+            "gate_status": gate_status,
+            "denied_reason": denied_reason,
+        }
+        gate = {
+            "status": gate_status,
+            "reason": (
+                "no external audit with available historical views"
+                if not historical_access_required
+                else (
+                    "historical model access authorized"
+                    if gate_status == "allowed"
+                    else denied_reason
+                )
+            ),
+            "historical_access_required": historical_access_required,
+            "sensitive_access_required": sensitive_access_required,
+            "denied_reason": denied_reason,
+        }
+
+        preflight_messages: list[str] = []
+        if (
+            mode == "audit"
+            and available_target_round_ids
+            and gate_status == "allowed"
+        ):
+            scope_text = format_scope_summary(history_scope)
+            if incremental_audit:
+                intro = (
+                    "Historical evidence preflight (incremental): external model "
+                    "access is authorized only for the new historical round(s); "
+                    "previous rounds are reused from the prior audit and their "
+                    "historical files are not sent. Scope: "
+                )
+            else:
+                intro = (
+                    "Historical evidence preflight: external model access is "
+                    "authorized for the historical round(s) that will be sent "
+                    "to the external auditor. Scope: "
+                )
+            preflight_messages.append(
+                intro
+                + scope_text
+                + ". The external auditor will receive the original historical "
+                "content of these files (not redacted) in addition to the "
+                "current snapshot."
+            )
+            scan_text = format_scan_summary(privacy_scan, path_limit=10)
+            if findings_count:
+                preflight_messages.append(
+                    "Sensitive history scan: "
+                    + scan_text
+                    + ". External model access to these flagged historical files "
+                    "is authorized by --allow-historical-model-access and "
+                    "--allow-sensitive-history; the full original files will be sent."
+                )
+            else:
+                preflight_messages.append(
+                    "Sensitive history scan: "
+                    + scan_text
+                    + ". No sensitive-content patterns were detected in the "
+                    "scanned historical text files (pattern-based, not exhaustive); "
+                    "the full original historical files will still be sent."
+                )
+
+        history_privacy_summary = {
+            "privacy_version": HISTORY_PRIVACY_VERSION,
+            "artifact": "history-privacy.json",
+            "model_audience": mode == "audit",
+            "incremental_audit": bool(incremental_audit),
+            "target_round_ids": list(target_round_ids),
+            "historical_round_ids": list(available_target_round_ids),
+            "scope": history_scope,
+            "scan": privacy_scan,
+            "authorization": authorization,
+            "gate": gate,
+            "preflight_messages": list(preflight_messages),
+        }
+        history_privacy_artifact = {
+            "privacy_version": HISTORY_PRIVACY_VERSION,
+            "kind": "history_privacy",
+            "run_id": run_id,
+            "generated_at": generated_at,
+            "mode": mode,
+            "model_audience": mode == "audit",
+            "incremental_audit": bool(incremental_audit),
+            "target_round_ids": list(target_round_ids),
+            "historical_round_ids": list(available_target_round_ids),
+            "scope": history_scope,
+            "scan": privacy_scan,
+            "authorization": authorization,
+            "gate": gate,
+            "preflight_messages": list(preflight_messages),
+            "note": (
+                "Preflight record for historical Git evidence. The external "
+                "auditor receives the normal round-evidence views; this file "
+                "is not sent to the model. Matched values are masked and no "
+                "raw secret, email or PII text is stored here. Local L2/L3 "
+                "verification always uses the full historical views, with or "
+                "without disclosure authorization."
+            ),
+        }
+        _write_new_json(run_dir / "history-privacy.json", history_privacy_artifact)
+
+        # A first-run denial must not leave an orphan run directory behind: no
+        # state.json exists yet, and the next run would otherwise be refused as
+        # a corrupt state directory instead of being able to apply the flag the
+        # error tells the user to pass.  With an existing timeline the denied
+        # run directory is kept for diagnosis (state.json is still untouched).
+        denied_artifact_retained = denied_reason is None or state is not None
+        if denied_reason is not None and state is None:
+            shutil.rmtree(run_dir, ignore_errors=True)
+            try:
+                if run_dir.parent.is_dir() and not any(run_dir.parent.iterdir()):
+                    run_dir.parent.rmdir()
+            except OSError:
+                pass
+        denied_record_hint = (
+            f"the preflight record is at {run_dir / 'history-privacy.json'}."
+            if denied_artifact_retained
+            else "no state or run artifacts were kept for this first-run denial."
+        )
+
+        if denied_reason == "historical_model_access_not_authorized":
+            scope_text = format_scope_summary(history_scope)
+            parts = [
+                "Historical evidence is available for the rounds that would be "
+                "sent to the external model: " + scope_text + ".",
+                "External model reading of original historical content requires "
+                "explicit authorization: rerun with --allow-historical-model-access "
+                f"(or set {ENV_ALLOW_HISTORICAL_MODEL_ACCESS}=1).",
+            ]
+            if findings_count:
+                scan_text = format_scan_summary(privacy_scan, path_limit=10)
+                if allow_sensitive_history_value:
+                    parts.append(
+                        "The sensitive-content scan found "
+                        + scan_text
+                        + "; --allow-sensitive-history is already enabled for when "
+                        "general historical access is granted."
+                    )
+                else:
+                    parts.append(
+                        "The sensitive-content scan found "
+                        + scan_text
+                        + "; sending flagged historical content also requires "
+                        "--allow-sensitive-history (or set "
+                        f"{ENV_ALLOW_SENSITIVE_HISTORY}=1)."
+                    )
+            parts.append(
+                "For local-only historical verification without an external model, "
+                "use --basic. The auditor was not invoked and state.json was not "
+                "changed; " + denied_record_hint
+            )
+            raise MonitorError(" ".join(parts))
+        if denied_reason == "sensitive_history_not_authorized":
+            record_hint = (
+                f"masked previews are in {run_dir / 'history-privacy.json'}"
+                if denied_artifact_retained
+                else "no state or run artifacts were kept for this first-run denial"
+            )
+            raise MonitorError(
+                "Sensitive content was found in historical evidence that would be "
+                "sent to the external model ("
+                + format_scope_summary(history_scope)
+                + "): "
+                + format_scan_summary(privacy_scan, path_limit=10)
+                + ". Sending flagged historical content requires "
+                "--allow-sensitive-history (or set "
+                f"{ENV_ALLOW_SENSITIVE_HISTORY}=1), in addition to "
+                "--allow-historical-model-access. No raw matched values are shown "
+                "here; "
+                + record_hint
+                + ". The auditor was not invoked "
+                "and state.json was not changed."
+            )
+        if preflight_messages:
+            messages.extend(preflight_messages)
+
         # Model-free Basic facts from the exact snapshot being audited.  The
         # previous comparison source is the last audited snapshot of this same
         # state timeline; no cached facts from another project/run are read.
@@ -2895,6 +3175,7 @@ def run_monitor(
             "basic_facts": None,
             "basic_conflicts": [],
             "round_evidence": deepcopy(round_evidence_summary),
+            "history_privacy": deepcopy(history_privacy_summary),
         }
         _write_new_json(
             run_dir / "impact.json",
@@ -2939,6 +3220,57 @@ def run_monitor(
         monitor_info["basic_conflicts"] = basic_conflicts
         if mode != "check":
             _write_new_json(run_dir / "basic-facts.json", basic_facts_for_report)
+
+        # Deterministic per-round change facts and the user-facing research
+        # history section.  These are computed from local Git/round views only
+        # and are never sent to the external auditor.
+        round_observations: dict[str, Any] | None = None
+        try:
+            round_observations = build_observations(
+                root,
+                {
+                    "method": round_inference.get("method"),
+                    "confidence": round_inference.get("confidence"),
+                    "rounds": merged_rounds,
+                },
+                title=title,
+                generated_at=generated_at,
+            )
+            _write_new_json(run_dir / "round-observations.json", round_observations)
+        except (ObservationError, OSError, ValueError) as error:
+            messages.append(
+                "Round-level change observations were unavailable for the history "
+                f"brief: {error}"
+            )
+        try:
+            round_history = build_round_history(
+                audit=audit,
+                round_evidence=round_evidence,
+                observations=round_observations,
+                verification=verification,
+            )
+        except Exception as error:  # keep the report available; record the gap
+            round_history = {
+                "available": False,
+                "rounds": [],
+                "limitations": [f"research history brief failed: {error}"],
+            }
+            messages.append(f"Research history brief failed: {error}")
+        monitor_info["round_history"] = round_history
+        _write_new_json(run_dir / "round-history.json", round_history)
+        if round_history.get("available"):
+            messages.append(
+                "Research history brief: "
+                f"{round_history.get('round_count', 0)} round(s) summarized from "
+                "per-round artifacts; recent rounds "
+                + ", ".join(round_history.get("recent_round_ids") or [])
+                + "."
+            )
+        else:
+            messages.append(
+                "Research history brief: no round views were available; the "
+                "report will show the audit-only fallback and its limitations."
+            )
 
         try:
             report_html = _render_monitor_report(audit, verification, monitor_info)
@@ -3115,6 +3447,15 @@ def run_monitor(
             "agent": agent_label,
             "snapshot": snapshot_info,
             "round_evidence": deepcopy(round_evidence_summary),
+            "history_privacy": {
+                "artifact": "history-privacy.json",
+                "model_audience": mode == "audit",
+                "historical_round_ids": list(available_target_round_ids),
+                "findings_count": findings_count,
+                "categories": dict(privacy_scan.get("categories") or {}),
+                "gate_status": gate_status,
+                "preflight_shown": bool(preflight_messages),
+            },
             "audit_baseline_run": baseline_run,
             "verification_status": verification_state,
             "needs_reaudit": needs_reaudit,
@@ -3159,6 +3500,7 @@ def run_monitor(
             "latest_report": str(stable_report_path),
             "snapshot": snapshot_info,
             "round_evidence": deepcopy(round_evidence_summary),
+            "history_privacy": deepcopy(history_privacy_summary),
             "audit_baseline_run": baseline_run,
             "drift": drift,
             "verification": {
@@ -3183,6 +3525,9 @@ def run_monitor(
                 "evidence": "evidence.json",
                 "values": "values.json",
                 "round_evidence": "round-evidence/index.json",
+                "history_privacy": "history-privacy.json",
+                "round_observations": "round-observations.json",
+                "round_history": "round-history.json",
                 "impact": "impact.json",
                 "report": "report.html",
                 "run": "run.json",

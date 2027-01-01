@@ -9,6 +9,25 @@ repository URL is implied by this file; download checks are described in
 
 ## Unreleased — historical round evidence for Semantic monitoring
 
+### Added
+
+- **Historical material disclosure gate.** External-model access to original historical
+  round files now requires explicit `--allow-historical-model-access`; sensitive scan
+  findings additionally require `--allow-sensitive-history`. A preflight shows rounds,
+  files, bytes, material categories and masked findings; `history-privacy.json` is
+  stored. Local verification, reuse/check-only, Basic and dry-run do not require the
+  flags. See `docs/monitor.md`.
+- **Research history homepage.** Semantic reports open with a deterministic
+  "研究历程 / Research history" section: recent-round cards, timeline, key numeric
+  changes, newly added result tables, claim/conclusion evolution, evidence
+  consistency, and reading boundaries. Method/specification labels come from code
+  patterns, numeric changes from historical CSV/TSV views, notes excerpts from text
+  diffs; audit titles are marked as model interpretation. The old audit-led sections
+  remain below.
+- **Real multi-round demo projects** (synthetic, under `build/research-demo/`, not
+  shipped): economics OLS→IV (6 rounds), ML experiment (5), literature review (4),
+  data cleaning (4), simulation (4), with expected events and validation notes.
+
 ### Fixed
 
 - **Per-round historical evidence binding (P0).** Semantic `monitor` now
