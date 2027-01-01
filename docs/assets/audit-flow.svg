@@ -1,81 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="520" viewBox="0 0 1280 520" role="img" aria-labelledby="title desc">
-  <title id="title">Roundweft monitoring and audit workflow</title>
-<desc id="desc">Existing research artifacts, including tables, JSON/Markdown results, code and structured notes, are preflighted and used to infer round boundaries and a verified snapshot. A separate-context agent audits the snapshot, evidence and numeric assertions are verified, and a report surfaces lifecycle, digest, conflicts, coverage, and human attention items.</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#405f9b"/>
-    </marker>
-  </defs>
-  <rect width="1280" height="520" fill="#f4f0e7"/>
-  <text x="48" y="58" fill="#1f2630" font-family="Georgia, Cambria, serif" font-size="34" font-weight="700">Roundweft</text>
-<text x="48" y="88" fill="#68717c" font-family="Segoe UI, Arial, sans-serif" font-size="15">From existing artifacts to an evidence-checked report — preflight scope, infer rounds, run an external agent, verify, then decide where human attention is needed.</text>
-
-  <g font-family="Segoe UI, Arial, sans-serif">
-    <g>
-      <rect x="48" y="130" width="180" height="152" rx="8" fill="#fffdf8" stroke="#d8d1c2"/>
-      <rect x="48" y="130" width="180" height="5" rx="2" fill="#77766f"/>
-      <text x="64" y="168" fill="#77766f" font-size="12" font-weight="700">01 / INPUT</text>
-      <text x="64" y="198" fill="#1f2630" font-size="17" font-weight="700">Research artifacts</text>
-      <text x="64" y="225" fill="#68717c" font-size="13">code · JSON/MD results</text>
-      <text x="64" y="246" fill="#68717c" font-size="13">claims · questions · config</text>
-    </g>
-    <line x1="228" y1="206" x2="245" y2="206" stroke="#405f9b" stroke-width="2" marker-end="url(#arrow)"/>
-    <g>
-      <rect x="249" y="130" width="180" height="152" rx="8" fill="#fffdf8" stroke="#d8d1c2"/>
-      <rect x="249" y="130" width="180" height="5" rx="2" fill="#2f765f"/>
-      <text x="265" y="168" fill="#2f765f" font-size="12" font-weight="700">02 / INFER</text>
-      <text x="265" y="198" fill="#1f2630" font-size="17" font-weight="700">Round boundaries</text>
-      <text x="265" y="225" fill="#68717c" font-size="13">Git history · round paths</text>
-      <text x="265" y="246" fill="#68717c" font-size="13">confirm when weak</text>
-    </g>
-    <line x1="429" y1="206" x2="446" y2="206" stroke="#405f9b" stroke-width="2" marker-end="url(#arrow)"/>
-    <g>
-      <rect x="450" y="130" width="180" height="152" rx="8" fill="#fffdf8" stroke="#d8d1c2"/>
-      <rect x="450" y="130" width="180" height="5" rx="2" fill="#405f9b"/>
-      <text x="466" y="168" fill="#405f9b" font-size="12" font-weight="700">03 / FREEZE</text>
-<text x="466" y="198" fill="#1f2630" font-size="17" font-weight="700">Verified snapshot</text>
-      <text x="466" y="225" fill="#68717c" font-size="13">SHA-256 manifest</text>
-      <text x="466" y="246" fill="#68717c" font-size="13">the version audited</text>
-    </g>
-    <line x1="630" y1="206" x2="647" y2="206" stroke="#405f9b" stroke-width="2" marker-end="url(#arrow)"/>
-    <g>
-      <rect x="651" y="130" width="180" height="152" rx="8" fill="#fffdf8" stroke="#d8d1c2"/>
-      <rect x="651" y="130" width="180" height="5" rx="2" fill="#405f9b"/>
-      <text x="667" y="168" fill="#405f9b" font-size="12" font-weight="700">04 / AUDIT</text>
-      <text x="667" y="198" fill="#1f2630" font-size="17" font-weight="700">Separate agent</text>
-      <text x="667" y="225" fill="#68717c" font-size="13">read-only · no worker memory</text>
-      <text x="667" y="246" fill="#68717c" font-size="13">or your own runner</text>
-    </g>
-    <line x1="831" y1="206" x2="848" y2="206" stroke="#405f9b" stroke-width="2" marker-end="url(#arrow)"/>
-    <g>
-      <rect x="852" y="130" width="180" height="152" rx="8" fill="#fffdf8" stroke="#d8d1c2"/>
-      <rect x="852" y="130" width="180" height="5" rx="2" fill="#705b93"/>
-      <text x="868" y="168" fill="#705b93" font-size="12" font-weight="700">05 / VERIFY</text>
-      <text x="868" y="198" fill="#1f2630" font-size="17" font-weight="700">Evidence &amp; values</text>
-      <text x="868" y="225" fill="#68717c" font-size="13">L2 locators · L3 assertions</text>
-      <text x="868" y="246" fill="#68717c" font-size="13">coverage and drift</text>
-    </g>
-    <line x1="1032" y1="206" x2="1049" y2="206" stroke="#405f9b" stroke-width="2" marker-end="url(#arrow)"/>
-    <g>
-      <rect x="1053" y="130" width="180" height="152" rx="8" fill="#fffdf8" stroke="#d8d1c2"/>
-      <rect x="1053" y="130" width="180" height="5" rx="2" fill="#a95333"/>
-      <text x="1069" y="168" fill="#a95333" font-size="12" font-weight="700">06 / READ</text>
-      <text x="1069" y="198" fill="#1f2630" font-size="17" font-weight="700">Report + attention</text>
-      <text x="1069" y="225" fill="#68717c" font-size="13">lifecycle · digest</text>
-      <text x="1069" y="246" fill="#68717c" font-size="13">candidates · human review</text>
-    </g>
-  </g>
-
-  <rect x="48" y="330" width="1185" height="142" rx="10" fill="#fffdf8" stroke="#d8d1c2"/>
-  <text x="68" y="364" fill="#1f2630" font-family="Georgia, Cambria, serif" font-size="20" font-weight="700">What the report records</text>
-  <text x="68" y="388" fill="#68717c" font-family="Segoe UI, Arial, sans-serif" font-size="14">A multi-label round record, not a single progress percentage.</text>
-  <g font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#1f2630">
-    <circle cx="78" cy="428" r="6" fill="#2f765f"/><text x="92" y="433">Deepen</text>
-    <circle cx="206" cy="428" r="6" fill="#a95333"/><text x="220" y="433">Correct</text>
-    <circle cx="338" cy="428" r="6" fill="#405f9b"/><text x="352" y="433">Expand</text>
-    <circle cx="476" cy="428" r="6" fill="#77766f"/><text x="490" y="433">Maintain</text>
-    <circle cx="620" cy="428" r="6" fill="#9b4058"/><text x="634" y="433">Spin</text>
-    <circle cx="742" cy="428" r="6" fill="#705b93"/><text x="756" y="433">Unclear</text>
-  </g>
-  <text x="68" y="461" fill="#68717c" font-family="Segoe UI, Arial, sans-serif" font-size="13">Evidence first. Judgment second. Human arbitration only where it matters.</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 340" role="img" aria-labelledby="title description">
+<title id="title">How Roundweft works</title>
+<desc id="description">Compare local files and read a Basic report without a model. You may separately choose to share selected evidence with an external auditor.</desc>
+<rect width="1080" height="340" fill="#fcfbf6"/>
+<g font-family="Arial,sans-serif" fill="#183436">
+<g font-size="16" font-weight="bold" letter-spacing="2" fill="#196459"><text x="38" y="44">01   LOCAL FILES</text><text x="392" y="44">02   COMPARE</text><text x="747" y="44">03   BASIC REPORT</text></g>
+<path d="M38 65H1040" stroke="#9bbbb1"/><path d="M342 97l10 10-10 10M697 97l10 10-10 10" fill="none" stroke="#187462" stroke-width="3"/>
+<g font-family="Georgia,serif" font-size="29"><text x="38" y="115">Project history</text><text x="392" y="115">Round by round</text><text x="747" y="115">Read offline</text></g>
+<g font-size="19"><text x="38" y="152">Git commits or a saved</text><text x="38" y="179">local baseline</text><text x="392" y="152">Match rows, compare values</text><text x="392" y="179">and trace changes in code</text><text x="747" y="152">Review the evidence</text><text x="747" y="179">without a model or API key</text></g>
+<rect x="36" y="214" width="1008" height="100" fill="#e5efe8"/>
+<text x="59" y="252" font-size="20" font-weight="bold">Optional external audit</text>
+<text x="59" y="286" font-size="18">Review what you share. An agent can interpret selected material. Roundweft checks citations and values.</text></g></svg>

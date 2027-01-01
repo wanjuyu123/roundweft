@@ -1,34 +1,45 @@
 # Roundweft
 
-**A local, model-optional monitor for agent-assisted research iterations.**
+**See what changed while your research agent was working.**
 
-**Alpha · v0.0.17 · Python 3.11+ · no runtime dependencies · MIT**
+[Explore 12 rounds](https://wanjuyu123.github.io/roundweft/demo/tour.html) · [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html) · [Download v0.0.17 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.17)
 
-A result table changed. Did the estimates move, or did someone sort the rows? A note that used to say “We support H1” now says “We do not support H1.” Which version changed the wording, and which table does it cite?
+In round 6, a treatment estimate disappeared from the results table. In round 7, the original value came back. In round 12, someone rearranged the columns **and** changed the estimate. Which files tell that story?
 
-Roundweft reads an existing research folder and puts the evidence side by side in an offline HTML report. It is for researchers and coding agents working on empirical or computational projects who want an inspectable record of what changed between rounds: files and code, numeric results (CSV/TSV/TAB, Excel workbooks, Stata datasets, nested JSON objects and Markdown result tables) including added, modified, removed and restored values, cross-file related-result candidates, structured claims/questions and protocol/config parameters, before/after narrative-change candidates, and static Python model definitions and calls, explicitly labelled statements and citations, and — with an optional external auditor — claim and effect judgments.
+Roundweft reads your project folder and builds an offline HTML report. You can follow changes in code, tables and research notes across commits without relying on the agent’s own account of its work. **Basic runs locally with no model, API key or account.**
 
-Open the [three-round example](https://wanjuyu123.github.io/roundweft/demo/) or jump to [the changed conclusion and citation](https://wanjuyu123.github.io/roundweft/demo/#explicit-statements).
+[![Guided example of a treatment coefficient across 12 rounds, with a missing value at round 6](docs/assets/tour-en.png)](https://wanjuyu123.github.io/roundweft/demo/tour.html)
 
-**Basic** runs locally without a model, account, or API key. With Git it compares revisions and shows uncommitted edits separately; without Git it saves a baseline on the first run and compares files on later runs. **Semantic audit** is optional and uses an external agent you choose.
+*An annotated tour of a synthetic study. The chart is part of the tour. [Open the original Basic report](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to inspect the underlying records. The generated report is primarily in Chinese with English labels.*
 
 ## Quick start: Basic
 
-Requires Python 3.11+ and, for history-aware comparison, Git. There are no third-party runtime dependencies. From a checkout of this repository:
+Use Python 3.11 or newer. Git lets you see past commits. Roundweft has no third-party runtime dependencies.
 
 ```bash
+python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.17/roundweft-0.0.17-py3-none-any.whl
 python -m roundweft monitor ./my-research --basic
-
-# Or install the console command:
-python -m pip install -e .
-roundweft monitor ./my-research --basic
 ```
 
-Basic writes `<project>/.roundweft/basic/report.html`, the stable observation record `.roundweft/basic/observations.json`, a local baseline under `.roundweft/basic/baseline/`, and per-run files under `runs/0001/` (or the same layout under `--state-dir`). It makes no model or network calls and invokes no auditor; the only external process is local Git when available. It does not modify the research project or its Git history. Keep `.roundweft/` out of external sharing and version control.
+Replace `./my-research` with your project folder. Open **`.roundweft/basic/report.html`** inside it. Without Git, the first run saves a baseline. Run the same command again after editing files. If prompted, check the suggested round boundaries before adding `--accept-inferred`.
 
-On a non-Git first use, the first successful run only establishes the local baseline: `since_last_run` reports `baseline_established`, and statement/table comparisons are `not_compared` (`no_baseline`). Edit files and run Basic again to compare against that baseline; running twice with no changes reports no pseudo-changes. Basic state is separate from the semantic monitor's `.roundweft/state.json`, `runs/`, and `objects/`.
+Keep `.roundweft/` private and add it to your project's `.gitignore`. Reports and local baselines may contain excerpts and data. [Storage and privacy](docs/security-and-storage.md)
 
 ## What Basic shows you
+
+| What you want to check | Where to look |
+|---|---|
+| Did the estimate change, or did the rows just move? | Compare the matched rows, before and after. Unmatched rows are flagged. |
+| Was a result removed? | Follow missing values, deleted columns and restored files in the research history. |
+| Did the model change? | Inspect Python definitions and calls. Source code alone cannot prove execution. |
+| Did the wording of a conclusion change? | Compare passages side by side. Wording changes are candidates for review. |
+
+Roundweft tracks changes. It does not assess study quality or recommend a research direction. A Git commit is a proxy for a round. A quiet report can also mean a format was unsupported.
+
+[Try a shorter example](https://wanjuyu123.github.io/roundweft/demo/) · [Compare a conclusion and citation](https://wanjuyu123.github.io/roundweft/demo/#explicit-statements) · [Report a problem](https://github.com/wanjuyu123/roundweft/issues/new/choose)
+
+<details>
+<summary>Original report screenshots and detailed format coverage</summary>
 
 ![Top of the Basic mode report for a synthetic study](docs/assets/basic-report-demo.png)
 
@@ -57,6 +68,8 @@ The report leads with a short reading note and the deterministic **research hist
 
 A previous baseline created before this release loads safely. If it has no stored text copy for a changed text file, statement comparison is reported as `not_compared` (`historical_text_unavailable`) rather than unchanged.
 
+</details>
+
 ## Public regression case: round 09 of sensitivity-for-did
 
 Basic's first real regression fixture comes from the public MIT-licensed repository [`SvenKlaassen/sensitivity-for-did`](https://github.com/SvenKlaassen/sensitivity-for-did) at a pinned commit. With no model call, Basic measured round 09 of that project as **96 → 96 rows, 46 changed rows (47.92%)**, with `mcfadden_mean` up and `mcfadden_std` down in all 46 affected rows. An earlier semantic audit had marked that round `unclear` because its snapshot lacked the prior file version. The fixture, matching details, and exact figures are documented in [`docs/basic-mode.md`](docs/basic-mode.md) and [`docs/table-matching.md`](docs/table-matching.md).
@@ -72,6 +85,8 @@ The public tree also contains a synthetic demo audit for trying the semantic com
 - **Direct Codex comparison (v0.0.17 subset).** On the frozen two-project, 15-round, 41-fact slice, direct Codex (`gpt-6.3-astra`, reasoning high, one run) scored **41/41** (P = R = F1 = 1.0000), including 14/14 unfamiliar-format events. The frozen Roundweft core slice scored **28/41** (P 1.0000, R 0.6829, F1 0.8116): 26/27 supported, 2/14 unfamiliar, 13 misses, 0 false positives. Roundweft's supported miss is the JSON `status=superseded` event; unfamiliar misses are R/YAML/LaTeX. The slice is single-run, small, prompt/cost-asymmetric, and not the full benchmark, but it shows that direct Codex currently generalizes better than Roundweft core on unfamiliar formats and that v0.0.17 should not claim superiority. Evidence is local under `build/heldout-v017/codex-compare/`; see [`docs/heldout-v017.md`](docs/heldout-v017.md).
 
 ## Optional semantic audit
+
+Start with the dry run below. An external auditor can read selected material. When historical originals are involved, the command stops unless you explicitly allow access with `--allow-historical-model-access`. Review the file scope first. Flagged historical material requires separate consent. [Disclosure details](docs/monitor.md)
 
 The semantic path is opt-in. It needs an external auditor: a supported agent CLI (`codex`, `claude-code`, `gemini`, or `deepseek-harness`) installed and authenticated by you, or any command supplied with `--runner <command...>` (must be last). Roundweft bundles no model. Run `roundweft agents` to see which built-in adapters are found locally; see [`docs/agent-adapters.md`](docs/agent-adapters.md) for adapter contracts and live-validation status.
 
