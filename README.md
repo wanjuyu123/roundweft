@@ -1,5 +1,7 @@
 # Roundweft
 
+[Windows x64 installer (preview)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi) · [Setup and verification](docs/desktop.md#install-the-windows-preview) · Basic mode, no Python setup required.
+
 Roundweft tracks changes in research projects that use AI agents. It reads the files in your project folder and builds an offline HTML report, independently of the agent’s chat history.
 
 You can trace a change in a results table to a particular commit, see which code changed alongside it, and compare what your notes said before and after.

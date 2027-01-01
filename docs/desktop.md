@@ -21,6 +21,12 @@ Only content already copied under Basic's storage rules is parsed, up to 2 MiB p
 
 Reports and copies of selected material are private. Use **Show saved files** to locate them under `%LOCALAPPDATA%\Roundweft\Projects`. The desktop baseline is keyed to the project path. Moving the project starts a separate history. This directory is independent of the command line's default `.roundweft` folder. The interface only runs Basic. Semantic audit stays in the CLI.
 
+## Install the Windows preview
+
+Download `Roundweft-0.0.19-preview.1-windows-x64.msi` from the [preview release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.1). The installer is unsigned. To verify your download, compare the output of `Get-FileHash .\Roundweft-0.0.19-preview.1-windows-x64.msi` to the release's SHA256SUMS.txt before opening it.
+
+Close any open copy of Roundweft, double-click the MSI and select **Install**. Open **Roundweft** from the desktop or Start menu. The app is installed under `%LOCALAPPDATA%\Programs\Roundweft` for the current Windows account. Select the same research folder to continue using your desktop baseline. To uninstall, go to **Settings → Apps → Installed apps → Roundweft → Uninstall**. Reports and baselines remain under `%LOCALAPPDATA%\Roundweft\Projects`.
+
 ## Build locally
 
 From the repository root on 64-bit Windows, use CPython 3.12 with Tcl/Tk and a separate build environment with PyInstaller 6.22.3. In PowerShell run
@@ -31,6 +37,7 @@ python -m PyInstaller --onefile --windowed --noupx --icon NONE --name Roundweft 
 python -m unittest tests.test_desktop tests.test_basic_report tests.test_report_consistency
 $check = Start-Process -FilePath ".\build\desktop\Roundweft.exe" -ArgumentList "--self-test" -WindowStyle Hidden -Wait -PassThru
 $check.ExitCode
+python packaging/windows/build_msi.py build/desktop/Roundweft.exe
 ```
 
 The self-test generates both views using temporary fictional data. Exit code 0 indicates success. The local preview is unsigned.

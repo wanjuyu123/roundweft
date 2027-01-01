@@ -8,6 +8,28 @@ permissions:
   contents: read
 
 jobs:
+  windows-installer:
+    if: startsWith(github.ref, 'refs/tags/v0.0.19-preview.')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+      - name: Build the desktop preview and exercise per-user setup
+        shell: pwsh
+        run: |
+          python -m pip install PyInstaller==6.22.3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $base = python -c "import sys; print(sys.base_prefix)"
+          python -m PyInstaller --onefile --windowed --noupx --icon NONE --name Roundweft --distpath build/desktop --workpath build/freeze --specpath build --paths "$PWD" --add-data "$PWD/docs/demo/history-en.html;docs/demo" --add-data "$PWD/docs/demo/history.html;docs/demo" --add-data "$PWD/LICENSE;licenses/Roundweft" --add-data "$base/LICENSE.txt;licenses/Python" --add-data "$base/tcl/tk8.6/license.terms;licenses/Tk" roundweft/desktop.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/windows/build_msi.py build/desktop/Roundweft.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/windows/smoke.py
+
   unittest:
     runs-on: ubuntu-latest
     strategy:
