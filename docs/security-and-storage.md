@@ -338,7 +338,7 @@ predates the privacy cleanup. [`release-readiness.md`](release-readiness.md) hol
 the public verification steps.
 
 - **Public material only.** The export contains generic package code, tests,
-  synthetic examples, public documentation, README, CHANGELOG, LICENSE, packaging
+  synthetic examples, public documentation, README, LICENSE, packaging
   metadata, and public CI configuration. Local case material, internal
   research/planning/review notes, local validation logs, local agent state,
   `.roundweft/` state, virtual environments, caches, and build outputs stay out.

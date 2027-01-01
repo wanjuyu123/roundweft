@@ -330,7 +330,7 @@ The public tree and synthetic demos contain generic code, synthetic examples, an
 
 ## Status
 
-Roundweft v0.0.17 is an **Alpha**. Basic tracks file changes, row-matched CSV/TSV/TAB, XLSX/XLSM and Stata DTA tables, nested JSON results, Markdown result tables, explicit labelled statements, structured claims/questions and protocol/config parameters, and deterministic research history, including result lifecycle events, cross-file related-result candidates, file restoration candidates, narrative-change candidates and static Python model tracking; the optional semantic path adds external-agent claim and effect judgments and per-round historical verification. See [Scope and limits](#scope-and-limits) for the current boundaries and validation status, and the [changelog](CHANGELOG.md) for release notes.
+Roundweft v0.0.17 is an **Alpha**. Basic tracks file changes, row-matched CSV/TSV/TAB, XLSX/XLSM and Stata DTA tables, nested JSON results, Markdown result tables, explicit labelled statements, structured claims/questions and protocol/config parameters, and deterministic research history, including result lifecycle events, cross-file related-result candidates, file restoration candidates, narrative-change candidates and static Python model tracking; the optional semantic path adds external-agent claim and effect judgments and per-round historical verification. See [Scope and limits](#scope-and-limits) for the current boundaries and validation status.
 
 ## Contributors
 
