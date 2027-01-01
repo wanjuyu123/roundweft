@@ -2,7 +2,7 @@
 
 **A local, model-optional monitor for agent-assisted research iterations.**
 
-**Alpha · v0.0.13 · Python 3.11+ · no runtime dependencies · MIT**
+**Alpha · v0.0.14 · Python 3.11+ · no runtime dependencies · MIT**
 
 A result table changed. Did the estimates move, or did someone sort the rows? A note that used to say “We support H1” now says “We do not support H1.” Which version changed the wording, and which table does it cite?
 
@@ -12,12 +12,12 @@ Roundweft reads an existing research folder and puts the evidence side by side i
 
 **Optional semantic audits** use an external agent you choose. Roundweft checks cited locations and explicit numeric assertions, and shows disagreements alongside the recorded facts. You decide what the evidence means.
 
-### What works in v0.0.13
+### What works in v0.0.14
 
 | Capability | Status |
 |---|---|
-| **Basic (no model, no API)** | Rounds from Git history or project layout; file and code changes; CSV/TSV/TAB table and numeric changes with declared or inferred row keys; explicit-statement extraction/comparison for labelled research questions, hypotheses, methods, conclusions, and evidence citations; Git working-state view; continuous local baseline for Git and non-Git projects; offline HTML report. No model or network calls; the only external process is local Git. |
-| **Semantic audit (optional)** | Existing `monitor --agent ...` path: round, claim, and effect judgments from an external auditor in a separate context, plus evidence-locator (L2) and explicit numeric (L3) checks, same-snapshot Basic facts validated by project/envelope/version/snapshot/scope, a report separating directly checkable facts, rule-identified statements, and agent interpretation, conflict retention without adjudication, change-impact reuse, incremental audit, and report. Judgments remain model-dependent. |
+| **Basic (no model, no API)** | Rounds from Git history or project layout; file and code changes; CSV/TSV/TAB table and numeric changes with declared or inferred row keys; explicit-statement extraction/comparison for labelled research questions, hypotheses, methods, conclusions, and evidence citations; a deterministic **research-history** section at the top of the report (recent-round cards, timeline, method/specification changes, numeric before/after, new result tables, retraction/conclusion candidates, rollback candidates, limits); Git working-state view; continuous local baseline for Git and non-Git projects; offline HTML report. No model or network calls; the only external process is local Git. |
+| **Semantic audit (optional)** | `monitor --agent ...`: round, claim, and effect judgments from an external auditor in a separate context, plus evidence-locator (L2) and explicit numeric (L3) checks resolved **per round against that round's Git-committed historical view**, with separate current-snapshot values; same-snapshot Basic facts validated by project/envelope/version/snapshot/scope; a deterministic research-history homepage ahead of the audit-led sections; explicit historical-material disclosure gate and preflight sensitive-content scan; a report separating directly checkable facts, rule-identified statements, and agent interpretation, conflict retention without adjudication, change-impact reuse, incremental audit, and report. Judgments remain model-dependent. |
 | **Languages** | Locally generated Basic and semantic reports are Chinese-first with some English labels; the new explicit-statement and Basic-facts views include bilingual Chinese/English labels. The static demo pages are English, Spanish, and Simplified Chinese. The program as a whole is not trilingual. |
 
 ### What Roundweft does not claim
@@ -25,7 +25,7 @@ Roundweft reads an existing research folder and puts the evidence side by side i
 - **Not a truth certifier.** A verified citation, numeric assertion, or explicit labelled statement comparison shows what was recorded or changed; it does not prove a claim or make a judgment right. Roundweft is not a substitute for peer review.
 - **Not a planner.** No progress percentage, no priority ranking, no next-step recommendations, no "is this topic worth it" verdict.
 - **Semantic labels are model-dependent.** Roundweft validates structure and mechanical evidence; claims and effects in the semantic path are asserted by the external auditor.
-- **Basic is mechanical.** It reports measured differences, explicit labelled statement changes, key-match status, and explicit `unmatched`/`not_compared` warnings. It does not assign semantic effect labels or decide whether a change is progress. The public round-09 case below is a historical numeric-change detection, not scientific validation.
+- **Basic is mechanical.** It reports measured differences, explicit labelled statement changes, deterministic research-history candidates, key-match status, and explicit `unmatched`/`not_compared`/candidate warnings. It does not assign semantic effect labels or decide whether a change is progress. The public round-09 case below is a historical numeric-change detection, not scientific validation.
 - **No scientific-validity acceptance is claimed.** Evidence is narrow: one public MIT-licensed project has been examined end to end, which is a single-case result, not cross-project validation.
 
 ## Quick start: Basic (no AI subscription)
@@ -51,11 +51,14 @@ What a Basic run measures:
 - **Git working state.** `working_state` compares `HEAD` with the current working tree (staged, unstaged, and untracked non-ignored visible files). It is displayed separately and is not added as a round.
 - **Since the last run.** Every successful Basic run records a local baseline under `<state>/basic/baseline/`: hashes for visible files plus copies of selected table and text content within size caps. Later runs compare that baseline with the current working tree in `since_last_run`. The baseline is the working tree at run time, not `HEAD`, so committing after a run does not by itself clear the delta. This is the continuous monitoring path for non-Git projects as well as Git projects.
 - **Explicit labelled statements.** Basic extracts clearly labelled Markdown/plain-text headings or fields for research questions, hypotheses, methods, conclusions, and evidence citations (English and Chinese). It compares Git adjacent versions per round, the uncommitted working state against `HEAD`, and the current tree against the previous baseline. Stable ids (for example `H1`, `RQ1`, `M1`, `C1`, `E1`, `假设1`) or unique context align entries; duplicates, unclear renames, templates, quotes, unmarked text, truncation, missing historical text, and missing baselines are reported conservatively as conflicts, `unknown`, or `not_compared` with reasons. Each finding carries before/after text, relative path, line numbers, versions, and a rule source. Rules only recognise explicit wording/identifiers (polarity, support wording with negation handling, method tokens, table/figure targets) and never decide research quality or truth.
+- **Deterministic research history.** Both Basic and Semantic reports open with a "研究历程 / Research history" section built from local per-round evidence views: recent-round cards, full timeline, method/specification changes, numeric before/after values (including long-format `statistic,value` tables), new result tables, retraction/conclusion candidates, rollback-to-baseline candidates, notes excerpts, claim/conclusion evolution, evidence consistency, and reading boundaries. It is pattern-based and does not call a model; unclassifiable text is shown as a candidate rather than asserted unchanged. See [`docs/monitor.md`](docs/monitor.md#research-history-homepage).
 - **Repetition candidates and limits.** Rounds with no file change, documentation-only changes, exact duplicate content, or repeated changed-file sets are listed as candidates with explanations, not verdicts. Formats that cannot be compared and inference limits are stated in the report.
 
 ![Top of the Basic mode report for a synthetic study](docs/assets/basic-report-demo.png)
 
 [Open the demo in English](https://wanjuyu123.github.io/roundweft/demo/) · [Español](https://wanjuyu123.github.io/roundweft/demo/es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/zh.html)
+
+The v0.0.14 research-history output (Basic, Chinese-first) is shown in the [research-history demo](https://wanjuyu123.github.io/roundweft/demo/history.html).
 
 The demo pages use synthetic data and are available in English, Spanish, and Simplified Chinese. Locally generated reports are Chinese-first with some English labels; the new explicit-statement and Basic-facts views include bilingual Chinese/English labels. The program as a whole is not trilingual. A previous baseline created before this release loads safely; if it has no stored text copy for a changed text file, statement comparison is explicitly reported as `not_compared` (`historical_text_unavailable`) rather than as unchanged.
 
@@ -502,7 +505,7 @@ LICENSE                  MIT
 
 ## Status
 
-Roundweft v0.0.13 is an **Alpha**. Basic tracks file changes, matches rows in result tables and explicit labelled statements, and compares local snapshots with or without Git.
+Roundweft v0.0.14 is an **Alpha**. Basic tracks file changes, matches rows in result tables and explicit labelled statements, and compares local snapshots with or without Git. Both Basic and optional Semantic reports now show deterministic per-round research history; Semantic verification binds each round's evidence to its Git commit and separates historical from current values. Real-model validation remains limited to small synthetic multi-round projects; cross-format and controlled-experiment validation are incomplete.
 
 Known gaps remain listed under [What is still missing](#what-is-still-missing). Do not use Roundweft to evaluate people, to certify truth, or as a substitute for peer review. The intended use is a researcher's own, inspectable second reader and monitor: evidence first, judgment second, and independent checks before optional human arbitration.
 

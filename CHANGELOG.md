@@ -7,7 +7,12 @@ scientific validation or of accuracy beyond the cases named. No public release o
 repository URL is implied by this file; download checks are described in
 [`docs/release-readiness.md`](docs/release-readiness.md).
 
-## Unreleased — historical round evidence for Semantic monitoring
+## 0.0.14 — 2027-01-01
+
+Alpha release. Focus: per-round historical evidence binding, historical material
+disclosure control, and a user-facing research-history report in both Basic and
+Semantic modes, plus retraction/rollback candidate semantics. This is an Alpha
+preview; the validation limits at the end of this entry are part of the release.
 
 ### Added
 
@@ -70,9 +75,28 @@ repository URL is implied by this file; download checks are described in
 
 ### Limitations
 
-- Basic `basic-facts.json` and the Semantic report homepage remain current-snapshot
-  and audit-led; a per-round research-event brief and before/after report are not
-  part of this change.
+- **Validation is limited.** The deterministic research history and its retraction /
+  candidate / rollback rules are pattern-based and have been checked on synthetic
+  multi-round projects and local tests, not on independent real research projects.
+  Three real Codex runs (economics, literature review, machine-learning experiment)
+  were synthetic; no controlled comparison against direct model auditing, no
+  independent blind evaluation, and no broad accuracy/recall statistics are claimed.
+- **Formats.** Cross-round numeric comparison supports CSV/TSV/TAB tables; XLSX,
+  Stata DTA, Word/PDF and notebook-cell-level comparison are not yet implemented.
+  Research history reads plain-text Markdown/TXT/TeX notes; binary documents are not
+  parsed.
+- **Language.** Generated reports remain Chinese-first with some English labels; a
+  complete English report is not yet available. The static demo pages remain the
+  three-language explicit-statement example, with a separate Chinese-first
+  research-history demo.
+- **Semantics and provenance.** Code change is not proof of execution or of result
+  generation; natural-language excerpts are candidates; rollback candidates compare
+  only with the first-round baseline; the Basic `basic-facts.json` and older
+  audit-led report sections remain current-snapshot/audit-oriented.
+- **Version and release scope.** This release makes the previously unreleased
+  history/privacy/research-history work public. It does not claim maturity,
+  scientific-validity acceptance, or that the product is ready for unsupervised
+  research-integrity claims.
 
 ## 0.0.13 — 2027-01-01
 

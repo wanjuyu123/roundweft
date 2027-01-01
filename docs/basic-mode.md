@@ -96,7 +96,7 @@ and since-last-run views. The real public regression numbers are reported below.
 
 ## Modes and the shared observation layer
 
-v0.0.13 implements two layers:
+v0.0.14 implements the deterministic observation layer and the optional semantic layer:
 
 | Capability | Basic (`monitor --basic`) | Semantic (`monitor --agent/--runner`) |
 |---|:---:|:---:|

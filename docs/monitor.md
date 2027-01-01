@@ -299,7 +299,7 @@ excluded from the source mapping, and a round with no surviving changed file fal
 back to `.` (the whole snapshot). Renames are handled. A rewritten, reordered, or
 shortened timeline is an error: Roundweft starts a new timeline only with a fresh
 `--state-dir`, rather than silently relabelling old rounds. Agent session transcripts
-are not parsed in v0.0.13; Git history, explicit round paths, declared rounds, and file
+are not parsed for cross-round numeric comparison in v0.0.14; Git history, explicit round paths, declared rounds, and file
 times are the supported signals.
 
 When inference is low-confidence and `--accept-inferred` is not set, `monitor` prints
