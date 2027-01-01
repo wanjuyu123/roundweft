@@ -115,6 +115,13 @@ from .material import (
 )
 from .pack import PackError, pack_project, verify_pack
 from .report import render_report
+from .round_evidence import (
+    RoundEvidenceError,
+    build_round_evidence,
+    round_scope_map,
+    validate_round_evidence_identity,
+    verify_round_evidence_files,
+)
 from .scaffold import build_initial_dataset
 from .schema import validate_dataset
 from .safety import scan_scope
@@ -2394,6 +2401,112 @@ def run_monitor(
 
         snapshot_info = _snapshot_info(manifest, final_snapshot, generated_at)
 
+        # Per-round historical evidence: materialise selected material at each
+        # Git round's commit so the auditor and L2/L3 verification can work
+        # against the version the round actually produced.  Rounds whose
+        # source is not a resolvable Git commit are recorded as unavailable;
+        # the current snapshot is never substituted for them.
+        try:
+            round_evidence = build_round_evidence(
+                root,
+                merged_rounds,
+                manifest_paths,
+                run_dir / "round-evidence",
+                project_id=project_id,
+                envelope_id=envelope_id,
+                envelope_version=1,
+                snapshot_fingerprint=snapshot_info["fingerprint"],
+            )
+        except (RoundEvidenceError, OSError) as error:
+            raise MonitorError(
+                "could not prepare per-round historical evidence: "
+                f"{error}. The run was not audited and no state was changed."
+            ) from error
+        evidence_identity_errors = validate_round_evidence_identity(
+            round_evidence,
+            project_id=project_id,
+            envelope_id=envelope_id,
+            envelope_version=1,
+            snapshot_fingerprint=snapshot_info["fingerprint"],
+            manifest_files=manifest_paths,
+            round_ids=round_ids,
+        )
+        if evidence_identity_errors:
+            raise MonitorError(
+                "per-round historical evidence failed identity validation: "
+                + "; ".join(evidence_identity_errors)
+            )
+        evidence_file_errors = verify_round_evidence_files(round_evidence)
+        if evidence_file_errors:
+            raise MonitorError(
+                "per-round historical evidence failed integrity validation: "
+                + "; ".join(evidence_file_errors)
+            )
+        round_scopes = round_scope_map(round_evidence, round_ids)
+        round_evidence_summary: dict[str, Any] = {
+            "index": str((run_dir / "round-evidence" / "index.json").resolve()),
+            "round_evidence_version": round_evidence.get("round_evidence_version"),
+            "selected_file_count": round_evidence.get("selected_file_count"),
+            "rounds": {},
+            "historical_round_ids": [],
+            "historical_unavailable_round_ids": [],
+            "current_snapshot_fallback_round_ids": [],
+            "limitations": list(round_evidence.get("limitations") or []),
+        }
+        for rid in round_ids:
+            entry = round_evidence.get("rounds", {}).get(rid, {})
+            if not isinstance(entry, Mapping):
+                entry = {}
+            scope = round_scopes.get(rid, "current_snapshot_fallback")
+            round_evidence_summary["rounds"][rid] = {
+                "scope": scope,
+                "available": bool(entry.get("available")),
+                "reason": entry.get("reason"),
+                "ref": entry.get("ref"),
+                "files_root": entry.get("files_root"),
+                "manifest": entry.get("manifest"),
+                "file_count": entry.get("file_count", 0),
+            }
+            if scope == "historical_round":
+                round_evidence_summary["historical_round_ids"].append(rid)
+            elif scope == "historical_unavailable":
+                round_evidence_summary["historical_unavailable_round_ids"].append(
+                    rid
+                )
+            else:
+                round_evidence_summary[
+                    "current_snapshot_fallback_round_ids"
+                ].append(rid)
+        messages.append(
+            "Historical round evidence: "
+            f"{len(round_evidence_summary['historical_round_ids'])} of "
+            f"{len(round_ids)} round(s) bound to their own Git commit version"
+            + (
+                f" (rounds {', '.join(round_evidence_summary['historical_round_ids'])})"
+                if round_evidence_summary["historical_round_ids"]
+                else ""
+            )
+            + "."
+        )
+        if round_evidence_summary["historical_unavailable_round_ids"]:
+            messages.append(
+                "Warning: historical evidence is unavailable for round(s) "
+                + ", ".join(
+                    round_evidence_summary["historical_unavailable_round_ids"]
+                )
+                + "; they will be reported as unverifiable, not checked against "
+                "the current snapshot."
+            )
+        if round_evidence_summary["current_snapshot_fallback_round_ids"]:
+            messages.append(
+                "Note: round(s) "
+                + ", ".join(
+                    round_evidence_summary["current_snapshot_fallback_round_ids"]
+                )
+                + " have no Git-bound historical version; their checks use the "
+                "current snapshot as an explicit fallback scope."
+            )
+
         # Model-free Basic facts from the exact snapshot being audited.  The
         # previous comparison source is the last audited snapshot of this same
         # state timeline; no cached facts from another project/run are read.
@@ -2608,6 +2721,7 @@ def run_monitor(
                         timeout=timeout_value,
                         workdir=run_dir / "task",
                         basic_facts=runner_facts,
+                        round_evidence=round_evidence,
                     )
                 else:
                     audit = run_audit(
@@ -2618,6 +2732,7 @@ def run_monitor(
                         timeout=timeout_value,
                         workdir=run_dir / "task",
                         basic_facts=runner_facts,
+                        round_evidence=round_evidence,
                     )
             except (HandoffError, IncrementalError, OSError) as error:
                 label = (
@@ -2779,6 +2894,7 @@ def run_monitor(
             "latest_report": str((state_path / "report.html").resolve()),
             "basic_facts": None,
             "basic_conflicts": [],
+            "round_evidence": deepcopy(round_evidence_summary),
         }
         _write_new_json(
             run_dir / "impact.json",
@@ -2802,6 +2918,7 @@ def run_monitor(
             snapshot=snapshot_info,
             drift=drift,
             checked_at=generated_at,
+            round_evidence=round_evidence,
         )
         status_info = verification_status(audit, verification)
         verification_state = status_info.get("status")
@@ -2997,6 +3114,7 @@ def run_monitor(
             "affected_round_ids": list(affected_round_ids),
             "agent": agent_label,
             "snapshot": snapshot_info,
+            "round_evidence": deepcopy(round_evidence_summary),
             "audit_baseline_run": baseline_run,
             "verification_status": verification_state,
             "needs_reaudit": needs_reaudit,
@@ -3040,6 +3158,7 @@ def run_monitor(
             "runner_invoked": mode == "audit",
             "latest_report": str(stable_report_path),
             "snapshot": snapshot_info,
+            "round_evidence": deepcopy(round_evidence_summary),
             "audit_baseline_run": baseline_run,
             "drift": drift,
             "verification": {
@@ -3048,6 +3167,12 @@ def run_monitor(
                 "stale": bool(status_info.get("stale")),
                 "failure_counts": status_info.get("failure_counts"),
                 "l3_coverage": status_info.get("l3_coverage"),
+                "historical_unavailable_round_ids": list(
+                    status_info.get("historical_unavailable_round_ids") or []
+                ),
+                "current_snapshot_fallback_round_ids": list(
+                    status_info.get("current_snapshot_fallback_round_ids") or []
+                ),
                 "checked_at": verification.get("checked_at"),
             },
             "exit_code": exit_code,
@@ -3057,6 +3182,7 @@ def run_monitor(
                 "audit": "audit.json",
                 "evidence": "evidence.json",
                 "values": "values.json",
+                "round_evidence": "round-evidence/index.json",
                 "impact": "impact.json",
                 "report": "report.html",
                 "run": "run.json",

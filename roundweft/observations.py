@@ -707,7 +707,7 @@ def _commit_info(repo: Mapping[str, Any], commit: str) -> dict[str, str] | None:
 
 
 def _ls_tree(repo: Mapping[str, Any], commit: str) -> dict[str, dict[str, Any]] | None:
-    """Map repository-relative path -> {type, oid, size} for a commit tree."""
+    """Map repository-relative path -> {mode, type, oid, size} for a commit tree."""
     output = _git_bytes(["ls-tree", "-r", "-l", "-z", commit], repo["top"])
     if output is None:
         return None
@@ -722,6 +722,7 @@ def _ls_tree(repo: Mapping[str, Any], commit: str) -> dict[str, dict[str, Any]] 
         parts = meta.split()
         if len(parts) < 4:
             continue
+        mode = parts[0].decode("ascii", "replace")
         obj_type = parts[1].decode("ascii", "replace")
         oid = parts[2].decode("ascii", "replace")
         size_text = parts[3].decode("ascii", "replace")
@@ -730,7 +731,7 @@ def _ls_tree(repo: Mapping[str, Any], commit: str) -> dict[str, dict[str, Any]] 
         except ValueError:
             size = None
         path = path_bytes.decode("utf-8", "replace")
-        tree[path] = {"type": obj_type, "oid": oid, "size": size}
+        tree[path] = {"mode": mode, "type": obj_type, "oid": oid, "size": size}
     return tree
 
 

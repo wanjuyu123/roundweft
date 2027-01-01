@@ -425,6 +425,7 @@ def run_verification(
     snapshot: Any = None,
     drift: Any = None,
     checked_at: Any = None,
+    round_evidence: Any = None,
 ) -> dict[str, Any]:
     """Run L2 and L3 verification against ``project_root`` and capture results.
 
@@ -433,6 +434,11 @@ def run_verification(
     ``checked_at``.  Project files are only read.  A failed or unavailable
     check is recorded as data and never raised; the underlying reports are
     preserved verbatim so the report can link to every failure.
+
+    When ``round_evidence`` (the metadata from
+    :func:`roundweft.round_evidence.build_round_evidence`) is given, L2 and L3
+    resolve each round's citations against that round's historical view and
+    record the current-snapshot result separately.
     """
     evidence: dict[str, Any] = {}
     values: dict[str, Any] = {}
@@ -440,7 +446,9 @@ def run_verification(
     value_errors: list[str] = []
 
     try:
-        manifest, errors = build_evidence_manifest(data, project_root)
+        manifest, errors = build_evidence_manifest(
+            data, project_root, round_evidence=round_evidence
+        )
     except Exception as error:  # pragma: no cover - defensive
         evidence_errors.append(
             f"evidence verification could not run: {error or type(error).__name__}"
@@ -454,7 +462,9 @@ def run_verification(
             evidence_errors = [_text(errors)]
 
     try:
-        value_report = build_value_report(data, project_root)
+        value_report = build_value_report(
+            data, project_root, round_evidence=round_evidence
+        )
     except Exception as error:
         value_errors.append(
             f"value verification could not run: {error or type(error).__name__}"
@@ -681,6 +691,52 @@ def verification_status(
             integrity_errors.append("evidence manifest is empty")
     else:
         manifest = manifest_raw
+
+    round_evidence_rounds: dict[str, dict[str, Any]] = {}
+    round_evidence_limitations: list[str] = []
+    if manifest:
+        raw_round_evidence = manifest.get("round_evidence")
+        if isinstance(raw_round_evidence, Mapping):
+            raw_rounds = raw_round_evidence.get("rounds")
+            if isinstance(raw_rounds, Mapping):
+                for rid, entry in raw_rounds.items():
+                    if not isinstance(entry, Mapping):
+                        continue
+                    scope = entry.get("scope")
+                    if scope not in (
+                        "historical_round",
+                        "historical_unavailable",
+                        "current_snapshot_fallback",
+                    ):
+                        continue
+                    round_evidence_rounds[str(rid)] = {
+                        "scope": scope,
+                        "available": bool(entry.get("available")),
+                        "reason": _text(entry.get("reason")),
+                    }
+            raw_limitations = raw_round_evidence.get("limitations")
+            if isinstance(raw_limitations, list):
+                round_evidence_limitations = [
+                    _text(item) for item in raw_limitations
+                ]
+    historical_unavailable_ids = sorted(
+        rid
+        for rid, entry in round_evidence_rounds.items()
+        if entry["scope"] == "historical_unavailable"
+    )
+    current_fallback_ids = sorted(
+        rid
+        for rid, entry in round_evidence_rounds.items()
+        if entry["scope"] == "current_snapshot_fallback"
+    )
+    round_evidence_summary: dict[str, Any] = {}
+    if round_evidence_rounds:
+        round_evidence_summary = {
+            "rounds": round_evidence_rounds,
+            "historical_unavailable_round_ids": historical_unavailable_ids,
+            "current_snapshot_fallback_round_ids": current_fallback_ids,
+            "limitations": round_evidence_limitations,
+        }
 
     locator_entries: list[dict[str, Any]] = []
     locator_counts = {status: 0 for status in LOCATOR_STATUSES}
@@ -1180,6 +1236,22 @@ def verification_status(
                 ),
             }
         )
+    if historical_unavailable_ids:
+        incomplete.append(
+            {
+                "kind": "historical_evidence_unavailable",
+                "round_ids": list(historical_unavailable_ids),
+                "reasons": {
+                    rid: round_evidence_rounds[rid]["reason"]
+                    for rid in historical_unavailable_ids
+                },
+                "reason": (
+                    "historical round evidence could not be materialised; "
+                    "the current snapshot is not used as a substitute for the "
+                    "historical state"
+                ),
+            }
+        )
     drift_changed = bool(drift and drift["needs_reaudit"])
     if drift_changed and drift is not None:
         incomplete.append(
@@ -1207,6 +1279,7 @@ def verification_status(
         round_ids
         and l2_all_verified is True
         and l3_all_verified
+        and not historical_unavailable_ids
         and not stale
         and not drift_changed
     ):
@@ -1218,6 +1291,17 @@ def verification_status(
     needs_reaudit = drift_changed or stale
 
     notes: list[str] = []
+    if current_fallback_ids:
+        notes.append(
+            f"第 {', '.join(current_fallback_ids)} 轮没有绑定的历史版本"
+            "（非 Git 轮次）；L2/L3 以当前快照为回退范围核验，"
+            "这些结果不代表当时的历史状态。"
+        )
+    if historical_unavailable_ids:
+        notes.append(
+            f"第 {', '.join(historical_unavailable_ids)} 轮的历史证据不可用，"
+            "未用当前快照替代历史核验；这些轮次不能视为已验证。"
+        )
     if status == STATUS_FAILED:
         notes.append(
             f"证据核验未通过：{failure_counts['total']} 个硬失败项"
@@ -1285,5 +1369,8 @@ def verification_status(
         "evidence_errors": list(evidence_errors),
         "value_errors": list(value_errors),
         "integrity_errors": list(integrity_errors),
+        "round_evidence": round_evidence_summary,
+        "historical_unavailable_round_ids": list(historical_unavailable_ids),
+        "current_snapshot_fallback_round_ids": list(current_fallback_ids),
         "notes": notes,
     }

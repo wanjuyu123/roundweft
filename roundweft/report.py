@@ -1987,6 +1987,53 @@ def _verification_summary_html(status: Mapping[str, Any]) -> str:
     return "".join(parts)
 
 
+def _round_evidence_notice_html(status: Mapping[str, Any]) -> str:
+    """Show when a round's historical evidence is unavailable or a fallback."""
+    raw = status.get("round_evidence")
+    rounds = raw.get("rounds") if isinstance(raw, Mapping) else None
+    rounds = rounds if isinstance(rounds, Mapping) else {}
+    unavailable = [
+        _safe_text(item)
+        for item in status.get("historical_unavailable_round_ids") or []
+    ]
+    fallback = [
+        _safe_text(item)
+        for item in status.get("current_snapshot_fallback_round_ids") or []
+    ]
+    parts: list[str] = []
+    if unavailable:
+        items = []
+        for round_id in unavailable:
+            entry = rounds.get(round_id)
+            reason = (
+                _safe_text(entry.get("reason"))
+                if isinstance(entry, Mapping)
+                else ""
+            )
+            items.append(
+                f"<li>第 {esc(round_id)} 轮："
+                f"{esc(reason or '历史证据不可用')}</li>"
+            )
+        parts.append(
+            '<div class="verification-alert is-failed" role="alert" '
+            'data-round-evidence="historical_unavailable">'
+            "<h4>历史证据不可用 / Historical evidence unavailable</h4><ul>"
+            + "".join(items)
+            + "<li>这些轮次未用当前快照替代历史核验；相关的 L3 数值断言"
+            "标记为不可核验（unsupported），不能视为已验证或已证伪。</li></ul></div>"
+        )
+    if fallback:
+        ids = "、".join(esc(item) for item in fallback)
+        parts.append(
+            '<div class="verification-alert is-reaudit" role="status" '
+            'data-round-evidence="current_snapshot_fallback">'
+            "<h4>无绑定的历史版本 / No historical version bound</h4><ul>"
+            f"<li>第 {ids} 轮没有 Git 绑定的历史版本；L2/L3 以当前快照为"
+            "显式回退范围核验，这些结果不代表当时的历史状态。</li></ul></div>"
+        )
+    return "".join(parts)
+
+
 def _verify_cards_html(
     status: Mapping[str, Any], check_only_stale: bool = False
 ) -> str:
@@ -2459,6 +2506,7 @@ def _verification_panel_html(
         f'<strong class="verification-status-label">{esc(label)}</strong>'
         f'<p class="verification-status-line">{_verification_summary_html(status)}</p>'
         "</div>",
+        _round_evidence_notice_html(status),
     ]
 
     if state == "failed":

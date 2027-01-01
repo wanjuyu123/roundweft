@@ -693,7 +693,7 @@ class MonitorCheckOnlyTests(MonitorTestCase):
         self.assertEqual(state2["runs"][1]["status"], "checked")
         self.assertEqual(state2["last_audit"]["run_id"], "0001")
 
-    def test_check_only_after_csv_flip_fails_l3_and_exits_one(self):
+    def test_check_only_after_csv_flip_keeps_historical_checks_and_flags_drift(self):
         fixture = self.make_project()
         project = fixture["project"]
         state_dir = project / ".roundweft"
@@ -734,43 +734,55 @@ class MonitorCheckOnlyTests(MonitorTestCase):
         )
 
         status_info = verification_status(second["audit"], second["verification"])
-        self.assertEqual(status_info["status"], "failed")
+        # The uncommitted CSV flip changes the current snapshot, but the two
+        # audited rounds remain bound to their own commits (both 0.72).  The
+        # historical L3 checks still pass; drift alone makes the check stale.
+        self.assertEqual(status_info["status"], "partial")
         self.assertTrue(status_info["needs_reaudit"])
+        self.assertEqual(status_info["failure_counts"]["total"], 0)
+        self.assertTrue(status_info["l3"]["all_verified"])
+        self.assertTrue(status_info["l2"]["all_verified"])
         self.assertEqual(second["verification"]["drift"]["status"], "changed")
         self.assertIs(second["verification"]["drift"]["check_only_stale"], True)
         self.assertEqual(second["verification"]["drift"]["changed_files"], ["results.csv"])
         self.assertEqual(second["verification"]["drift"]["affected_round_ids"], ["01"])
         self.assertEqual(status_info["drift"]["status"], "changed")
         self.assertTrue(status_info["drift"]["needs_reaudit"])
-        failed_ids = {
-            failure.get("id") for failure in status_info["failures"] if failure.get("id")
-        }
-        self.assertIn("V-01-estimate", failed_ids)
-        self.assertIn("V-02-estimate", failed_ids)
-        self.assertTrue(
-            any("greater than zero" in failure.get("statement", "") for failure in status_info["failures"])
-        )
-
-        # evidence.json/values.json reflect the current snapshot and failed checks.
+        # evidence.json/values.json keep the historical round views and report
+        # the current-snapshot result separately.
         evidence = load_json(run2 / "evidence.json")
         current_sha = hashlib.sha256(
             (project / "results.csv").read_bytes()
         ).hexdigest()
-        file_hashes = {entry["path"]: entry["sha256"] for entry in evidence["files"]}
-        self.assertEqual(file_hashes["results.csv"], current_sha)
-        values = load_json(run2 / "values.json")
-        failed_groups = [
-            check
-            for check in values["checks"]
-            if check.get("status") == "failed"
+        historical_sha = hashlib.sha256(
+            (state_dir / "runs" / "0001" / "snapshot" / "files" / "results.csv").read_bytes()
+        ).hexdigest()
+        self.assertNotEqual(current_sha, historical_sha)
+        result_entries = [
+            entry for entry in evidence["files"] if entry["path"] == "results.csv"
         ]
-        self.assertEqual({check["round_id"] for check in failed_groups}, {"01", "02"})
-        self.assertEqual(second["verification"]["values"]["summary"]["all_verified"], False)
+        self.assertEqual({entry["round_id"] for entry in result_entries}, {"01", "02"})
+        self.assertTrue(
+            all(entry["sha256"] == historical_sha for entry in result_entries)
+        )
+        self.assertTrue(
+            all(entry["evidence_scope"] == "historical_round" for entry in result_entries)
+        )
+        values = load_json(run2 / "values.json")
+        self.assertEqual(values["summary"]["all_verified"], True)
+        for check in values["checks"]:
+            assertion = check["assertions"][0]
+            self.assertEqual(check["evidence_scope"], "historical_round")
+            self.assertEqual(assertion["actual"], 0.72)
+            self.assertEqual(assertion["status"], "verified")
+            self.assertEqual(assertion["current_actual"], -0.5)
+            self.assertEqual(assertion["current_status"], "failed")
+            self.assertEqual(check["current_status"], "failed")
 
         run_json = load_json(run2 / "run.json")
         self.assertEqual(run_json["status"], "checked")
         self.assertEqual(run_json["exit_code"], 1)
-        self.assertEqual(run_json["verification"]["status"], "failed")
+        self.assertEqual(run_json["verification"]["status"], "partial")
         self.assertTrue(run_json["verification"]["needs_reaudit"])
         self.assertEqual(run_json["drift"]["status"], "changed")
         self.assertEqual(run_json["audit_baseline_run"], "0001")
@@ -780,7 +792,6 @@ class MonitorCheckOnlyTests(MonitorTestCase):
             (state_dir / "report.html").read_text(encoding="utf-8"), report_html
         )
         if REPORT_HAS_VERIFICATION:
-            self.assertIn("V-01-estimate", report_html)
             self.assertIn("results.csv", report_html)
             self.assertTrue(
                 "re-audit" in report_html.lower() or "重新审计" in report_html
@@ -792,7 +803,7 @@ class MonitorCheckOnlyTests(MonitorTestCase):
         self.assertEqual(len(state2["runs"]), 2)
         self.assertEqual(state2["runs"][1]["status"], "checked")
         self.assertEqual(state2["runs"][1]["exit_code"], 1)
-        self.assertEqual(state2["runs"][1]["verification_status"], "failed")
+        self.assertEqual(state2["runs"][1]["verification_status"], "partial")
         self.assertTrue(state2["runs"][1]["needs_reaudit"])
         self.assertEqual(state2["last_audit"]["run_id"], "0001")
         self.assertEqual(
@@ -802,15 +813,17 @@ class MonitorCheckOnlyTests(MonitorTestCase):
         self.assertEqual(state2["preferred_agent"], "claude-code")
 
         # A normal run without changes to the files since the check re-audits,
-        # because the audit baseline still predates the flipped CSV.
+        # because the audit baseline still predates the flipped CSV.  The new
+        # audit still checks the historical round commits, where the estimate
+        # remains positive; the current-file flip is reported as current-only.
         third = run_monitor(project, runner=self.runner, now=NOW3)
         self.assertEqual(third["status"], "audited")
         self.assertEqual(third["run_id"], "0003")
-        self.assertEqual(third["exit_code"], 1)  # the fresh audit still fails L3
+        self.assertEqual(third["exit_code"], 0)
         self.assertEqual(run_count(self.counter), 2)
         self.assertEqual(third["monitor_info"]["changed_files"], [])
         self.assertEqual(third["monitor_info"]["new_round_ids"], [])
-        self.assertEqual(verification_status(third["audit"], third["verification"])["status"], "failed")
+        self.assertEqual(verification_status(third["audit"], third["verification"])["status"], "verified")
         state3 = load_json(state_dir / "state.json")
         self.assertEqual(state3["last_audit"]["run_id"], "0003")
 

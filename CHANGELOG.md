@@ -7,6 +7,40 @@ scientific validation or of accuracy beyond the cases named. No public release o
 repository URL is implied by this file; download checks are described in
 [`docs/release-readiness.md`](docs/release-readiness.md).
 
+## Unreleased — historical round evidence for Semantic monitoring
+
+### Fixed
+
+- **Per-round historical evidence binding (P0).** Semantic `monitor` now
+  materialises the selected files of each Git-bound round at that round's commit
+  under `runs/<run_id>/round-evidence/<round_id>/files/`, reading committed
+  blobs directly (no checkout/`core.autocrlf` conversion). The auditor task
+  contains `round-evidence.json`/`ROUNDWEFT_ROUND_EVIDENCE`, and `TASK.md` points
+  each round to its own `files_root`; `snapshot/files` is labelled as the current
+  tree, not historical evidence.
+- **Per-round L2/L3 verification.** Evidence paths, locators, and declared
+  numeric assertions are resolved against each round's own historical view.
+  `evidence.json` records per-round file hashes and `evidence_scope`;
+  `values.json` records historical `actual`/`status` alongside separate
+  `current_actual`/`current_status`. An uncommitted current-file change no longer
+  rewrites an earlier round's verified value. Git rounds whose history cannot be
+  materialised have their L3 assertions reported as `unsupported` (not checked
+  against current files) and are kept out of `verified`; non-Git rounds are
+  explicitly labelled `current_snapshot_fallback`.
+- **Handoff and integrity.** The auditor output is validated per round against
+  that round's historical manifest; historical views are re-hashed after the
+  external run and a tampered or incomplete view is rejected rather than
+  silently falling back. Manual `evidence`, `values`, and `render --project-root`
+  accept `--round-evidence <run>/round-evidence/index.json`; the report shows an
+  explicit notice when history is unavailable or using the current-snapshot
+  fallback.
+
+### Limitations
+
+- Basic `basic-facts.json` and the Semantic report homepage remain current-snapshot
+  and audit-led; a per-round research-event brief and before/after report are not
+  part of this change.
+
 ## 0.0.13 — 2027-01-01
 
 Alpha release. Focus: model-free explicit-statement comparison, same-snapshot

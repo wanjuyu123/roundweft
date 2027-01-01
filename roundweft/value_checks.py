@@ -99,7 +99,9 @@ non-object record or a project root that is not a directory; every
 per-assertion problem is reported in the report.
 
 The module is read-only and uses only the standard library plus
-:mod:`roundweft.locators`.
+:mod:`roundweft.locators`.  Optional ``round_evidence`` metadata from
+:mod:`roundweft.round_evidence` binds each round to its historical evidence
+view; the current-snapshot check is still reported alongside it.
 """
 
 from __future__ import annotations
@@ -111,11 +113,17 @@ import posixpath
 import re
 import zipfile
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .locators import verify_reference
+from .round_evidence import (
+    round_roots,
+    round_scope_map,
+    validate_round_evidence_binding,
+    verify_round_evidence_files,
+)
 
 VERIFIED = "verified"
 FAILED = "failed"
@@ -158,15 +166,69 @@ class ValueCheckError(ValueError):
     """Raised when a value report cannot be collected at all."""
 
 
+def _round_evidence_summary(
+    metadata: Any, round_ids: Sequence[Any]
+) -> dict[str, Any]:
+    """Return the round-scope summary recorded in new-mode reports."""
+    rounds_map = metadata.get("rounds") if isinstance(metadata, Mapping) else None
+    scopes = round_scope_map(metadata, round_ids)
+    rounds_summary: dict[str, dict[str, Any]] = {}
+    historical_unavailable: list[str] = []
+    current_fallback: list[str] = []
+    seen: set[str] = set()
+    for rid in round_ids:
+        key = str(rid)
+        if key in seen:
+            continue
+        seen.add(key)
+        entry = rounds_map.get(key) if isinstance(rounds_map, Mapping) else None
+        scope = scopes.get(key, "current_snapshot_fallback")
+        rounds_summary[key] = {
+            "scope": scope,
+            "available": bool(
+                isinstance(entry, Mapping) and entry.get("available")
+            ),
+            "reason": entry.get("reason") if isinstance(entry, Mapping) else None,
+        }
+        if scope == "historical_unavailable":
+            historical_unavailable.append(key)
+        elif scope == "current_snapshot_fallback":
+            current_fallback.append(key)
+    limitations = (
+        metadata.get("limitations") if isinstance(metadata, Mapping) else None
+    )
+    return {
+        "version": (
+            metadata.get("round_evidence_version")
+            if isinstance(metadata, Mapping)
+            else None
+        ),
+        "rounds": rounds_summary,
+        "historical_unavailable_round_ids": historical_unavailable,
+        "current_snapshot_fallback_round_ids": current_fallback,
+        "limitations": list(limitations) if isinstance(limitations, list) else [],
+    }
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
 
 def build_value_report(
-    data: Mapping[str, Any], project_root: str | Path
+    data: Mapping[str, Any],
+    project_root: str | Path,
+    *,
+    round_evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Verify every explicit numeric assertion in ``value_checks``.
+
+    When ``round_evidence`` metadata is supplied, assertions are evaluated
+    against each round's historical evidence view, and the current-snapshot
+    result is retained as ``current_*``.  A round whose history could not be
+    materialised is reported as ``unsupported`` and is never silently checked
+    against the current snapshot.  Without metadata the legacy behavior is
+    unchanged.
 
     Raises :class:`ValueCheckError` only when the record cannot be collected
     at all.  Missing files and unresolved targets are reported per assertion.
@@ -187,6 +249,38 @@ def build_value_report(
 
     project = data.get("project")
     envelope = data.get("envelope")
+    round_evidence_mode = round_evidence is not None
+    round_ids: list[Any] = []
+    historical_roots: dict[str, Path] = {}
+    round_scopes: dict[str, str] = {}
+    if round_evidence_mode:
+        for round_index, round_item in enumerate(rounds):
+            if not isinstance(round_item, Mapping):
+                raise ValueCheckError(f"rounds[{round_index}] must be an object")
+        round_ids = [round_item.get("id") for round_item in rounds]
+        binding_errors = validate_round_evidence_binding(
+            round_evidence,
+            project_id=project.get("id") if isinstance(project, Mapping) else None,
+            envelope_id=(
+                envelope.get("id") if isinstance(envelope, Mapping) else None
+            ),
+            envelope_version=(
+                envelope.get("version") if isinstance(envelope, Mapping) else None
+            ),
+            round_ids=round_ids,
+        )
+        if binding_errors:
+            raise ValueCheckError(
+                "round evidence binding error: " + "; ".join(binding_errors)
+            )
+        integrity_errors = verify_round_evidence_files(round_evidence)
+        if integrity_errors:
+            raise ValueCheckError(
+                "round evidence integrity error: " + "; ".join(integrity_errors)
+            )
+        historical_roots = round_roots(round_evidence)
+        round_scopes = round_scope_map(round_evidence, round_ids)
+
     checks: list[dict[str, Any]] = []
     counts = {status: 0 for status in VALUE_STATUSES}
     assertion_count = 0
@@ -195,6 +289,28 @@ def build_value_report(
         if not isinstance(round_item, Mapping):
             raise ValueCheckError(f"rounds[{round_index}] must be an object")
         round_id = round_item.get("id")
+        scope: str | None = None
+        effective_root = root
+        unavailable_reason = ""
+        if round_evidence_mode:
+            round_key = str(round_id)
+            scope = round_scopes.get(round_key, "current_snapshot_fallback")
+            effective_root = historical_roots.get(round_key, root)
+            if scope == "historical_unavailable":
+                raw_rounds = round_evidence.get("rounds")
+                entry = (
+                    raw_rounds.get(round_key)
+                    if isinstance(raw_rounds, Mapping)
+                    else None
+                )
+                raw_reason = (
+                    entry.get("reason") if isinstance(entry, Mapping) else None
+                )
+                unavailable_reason = (
+                    raw_reason
+                    if isinstance(raw_reason, str) and raw_reason
+                    else "no reason recorded"
+                )
         raw_checks = round_item.get("value_checks", [])
         if not isinstance(raw_checks, list):
             raise ValueCheckError(
@@ -220,7 +336,29 @@ def build_value_report(
                         f"round {round_id!r} value check {group_id!r} "
                         f"assertions[{assertion_index}] must be an object"
                     )
-                result = _check_assertion(assertion, root)
+                if not round_evidence_mode:
+                    result = _check_assertion(assertion, root)
+                elif scope == "historical_unavailable":
+                    current_result = _check_assertion(assertion, root)
+                    result = dict(current_result)
+                    result["actual"] = None
+                    result["status"] = UNSUPPORTED
+                    result["reason"] = (
+                        f"historical evidence for round {round_id} is "
+                        f"unavailable: {unavailable_reason}; the current "
+                        "snapshot cannot establish the historical value"
+                    )
+                    result["evidence_scope"] = scope
+                    result["current_actual"] = current_result.get("actual")
+                    result["current_status"] = current_result.get("status")
+                    result["current_reason"] = current_result.get("reason")
+                else:
+                    result = _check_assertion(assertion, effective_root)
+                    current_result = _check_assertion(assertion, root)
+                    result["evidence_scope"] = scope
+                    result["current_actual"] = current_result.get("actual")
+                    result["current_status"] = current_result.get("status")
+                    result["current_reason"] = current_result.get("reason")
                 assertions.append(result)
                 assertion_count += 1
                 status_value = result.get("status")
@@ -236,9 +374,17 @@ def build_value_report(
                 check["note"] = group.get("note")
             check["status"] = _group_status(assertions)
             check["assertions"] = assertions
+            if round_evidence_mode:
+                check["evidence_scope"] = scope
+                check["current_status"] = _group_status(
+                    [
+                        {"status": assertion["current_status"]}
+                        for assertion in assertions
+                    ]
+                )
             checks.append(check)
 
-    return {
+    report = {
         "report_version": REPORT_VERSION,
         "project_id": project.get("id") if isinstance(project, Mapping) else None,
         "envelope": {
@@ -260,6 +406,11 @@ def build_value_report(
             ),
         },
     }
+    if round_evidence_mode:
+        report["round_evidence"] = _round_evidence_summary(
+            round_evidence, round_ids
+        )
+    return report
 
 
 # ---------------------------------------------------------------------------

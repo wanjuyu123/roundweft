@@ -42,6 +42,12 @@ def _load(path: str | Path) -> dict[str, Any]:
     return data
 
 
+def _load_round_evidence(path: str | None) -> dict[str, Any] | None:
+    if path is None:
+        return None
+    return _load(path)
+
+
 def _write_json(path: Path, data: dict[str, Any]) -> None:
     path.write_text(
         json.dumps(data, ensure_ascii=False, indent=2) + "\n",
@@ -172,6 +178,26 @@ def _print_verification_summary(state: dict[str, Any]) -> None:
         )
         if text:
             print(f"- {text}")
+    round_evidence = state.get("round_evidence") or {}
+    rounds = (
+        round_evidence.get("rounds")
+        if isinstance(round_evidence, dict)
+        else {}
+    ) or {}
+    for round_id in state.get("historical_unavailable_round_ids") or []:
+        entry = rounds.get(round_id) if isinstance(rounds, dict) else None
+        reason = entry.get("reason") if isinstance(entry, dict) else None
+        print(
+            f"- historical evidence unavailable for round {round_id}: "
+            f"{reason or 'not materialised'}; current snapshot was not used as "
+            "a historical substitute"
+        )
+    fallback = state.get("current_snapshot_fallback_round_ids") or []
+    if fallback:
+        print(
+            "- current-snapshot fallback (no Git-bound historical version) for "
+            "round(s) " + ", ".join(str(item) for item in fallback)
+        )
 
 
 def _format_bytes(value: int) -> str:
@@ -731,6 +757,14 @@ def _build_parser() -> argparse.ArgumentParser:
             "this project and include the results in the report"
         ),
     )
+    render_parser.add_argument(
+        "--round-evidence",
+        default=None,
+        help=(
+            "path to a round-evidence index.json from a monitor run; verify each "
+            "round against its own historical view instead of the current tree"
+        ),
+    )
 
     agents_parser = subparsers.add_parser(
         "agents", help="list built-in external agent adapters and whether they are installed"
@@ -969,6 +1003,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     evidence_parser.add_argument("--out", required=True, help="output manifest JSON path")
     evidence_parser.add_argument(
+        "--round-evidence",
+        default=None,
+        help=(
+            "path to a round-evidence index.json from a monitor run; check each "
+            "round against its own historical view"
+        ),
+    )
+    evidence_parser.add_argument(
         "--strict-locators",
         action="store_true",
         help=(
@@ -985,6 +1027,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--project-root", required=True, help="root containing the cited research files"
     )
     values_parser.add_argument("--out", required=True, help="output report JSON path")
+    values_parser.add_argument(
+        "--round-evidence",
+        default=None,
+        help=(
+            "path to a round-evidence index.json from a monitor run; check each "
+            "round's numeric assertions against its own historical view"
+        ),
+    )
 
     compare_parser = subparsers.add_parser(
         "compare-audits",
@@ -1303,10 +1353,19 @@ def main(argv: list[str] | None = None) -> int:
             if args.project_root:
                 from .verification import run_verification, verification_status
 
+                try:
+                    round_evidence = _load_round_evidence(args.round_evidence)
+                except (OSError, ValueError) as error:
+                    print(
+                        f"Could not read round evidence metadata: {error}",
+                        file=sys.stderr,
+                    )
+                    return 1
                 verification = run_verification(
                     data,
                     args.project_root,
                     checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    round_evidence=round_evidence,
                 )
                 verification_state = verification_status(data, verification)
             output.parent.mkdir(parents=True, exist_ok=True)
@@ -1337,7 +1396,19 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            manifest, evidence_errors = build_evidence_manifest(data, args.project_root)
+            try:
+                round_evidence = _load_round_evidence(args.round_evidence)
+            except (OSError, ValueError) as error:
+                print(
+                    f"Could not read round evidence metadata: {error}",
+                    file=sys.stderr,
+                )
+                return 1
+            manifest, evidence_errors = build_evidence_manifest(
+                data,
+                args.project_root,
+                round_evidence=round_evidence,
+            )
             if evidence_errors:
                 _print_validation_errors(
                     "Evidence files could not be verified:", evidence_errors
@@ -1365,8 +1436,13 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             try:
-                report = build_value_report(data, args.project_root)
-            except (ValueCheckError, OSError) as error:
+                round_evidence = _load_round_evidence(args.round_evidence)
+                report = build_value_report(
+                    data,
+                    args.project_root,
+                    round_evidence=round_evidence,
+                )
+            except (ValueCheckError, OSError, ValueError) as error:
                 print(f"Could not verify L3 value checks: {error}", file=sys.stderr)
                 return 1
             output.parent.mkdir(parents=True, exist_ok=True)
