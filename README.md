@@ -1,12 +1,16 @@
 # Roundweft
 
-[Windows x64 installer (preview)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi) · [Setup and verification](docs/desktop.md#install-the-windows-preview) · Basic mode, no Python setup required.
-
 Roundweft tracks changes in research projects that use AI agents. It reads the files in your project folder and builds an offline HTML report, independently of the agent’s chat history.
 
 You can trace a change in a results table to a particular commit, see which code changed alongside it, and compare what your notes said before and after.
 
-[Try the interactive example](https://wanjuyu123.github.io/roundweft/demo/tour.html) · [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) · [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html) · [Download v0.0.18 Alpha](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.18)
+## Download Roundweft v0.0.19 Preview 1
+
+**[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi)** · [Python / CLI](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/roundweft-0.0.19.dev0-py3-none-any.whl) · [Installation guide](#quick-start-basic) · [Release notes and checksums](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.1)
+
+On Windows, choose the installer to open a project without setting up Python. Choose the CLI for macOS, Linux, automation or optional agent audits.
+
+Try the interactive example in [English](https://wanjuyu123.github.io/roundweft/demo/tour.html), [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) or [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html).
 
 ## Following one result through twelve revisions
 
@@ -14,14 +18,24 @@ In a fictional study of job training and employment, a researcher notices that t
 
 [![Chart of the treatment estimate across twelve rounds. The cell is blank in round 6 and returns to 0.15 in round 7.](docs/assets/tour-en.png)](https://wanjuyu123.github.io/roundweft/demo/tour.html#r06)
 
-The chart is part of the guide. Open the generated Basic report in [English](https://wanjuyu123.github.io/roundweft/demo/history-en.html#research-history) or [Chinese](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to check the files and rows behind it.
+Open the original example report in [English](https://wanjuyu123.github.io/roundweft/demo/history-en.html#research-history) or [Chinese](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to check the files and rows behind the chart. The version shown in the example identifies the build that generated it.
 
 ## Quick start: Basic
 
-Basic runs locally without an account, API key or model. Use Python 3.11 or later. Install the [release wheel](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.18) once.
+Basic runs locally without an account, API key or model. Choose one of the following options.
+
+### Windows desktop
+
+Download the [Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi). This preview is unsigned. [Verify the download](docs/desktop.md#install-the-windows-preview), then open the file and select **Install**.
+
+Start **Roundweft**, select **Browse**, choose your project folder and select **Generate report**. The report opens in your browser. Use **Last report** to reopen it without updating the baseline.
+
+### Python / CLI
+
+Use Python 3.11 or later. Both downloads use the same Roundweft code. The package and the app display `0.0.19.dev0`, the internal build number for Preview 1.
 
 ```bash
-python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.18/roundweft-0.0.18-py3-none-any.whl
+python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/roundweft-0.0.19.dev0-py3-none-any.whl
 ```
 
 Replace `./my-research` with the path to your project folder.
@@ -32,12 +46,12 @@ python -m roundweft monitor "./my-research" --basic --language en
 
 Open **`.roundweft/basic/report.html`** in the project folder. Run the command again to update it. Omit `--language en` for the original Chinese layout. Both views use the same observations and preserve source text. Spanish is available in the guide.
 
+### Reading your first report
+
 - **With Git**, Roundweft uses commits as approximate research rounds and shows uncommitted changes separately.
-- **Without Git**, the first run saves a baseline. Run it again after a change. If Roundweft asks you to confirm inferred rounds, review the proposed grouping before adding `--accept-inferred`.
+- **Without Git**, the first run saves a baseline. The [folder timeline](docs/desktop.md#reading-an-existing-folder) groups files by dates in their paths and checks compatible manifests and review logs. Run again after a change to compare files. If the CLI asks for confirmation, review the proposed grouping before adding `--accept-inferred`.
 
-Keep `.roundweft/` private. Add it to your project's `.gitignore` before committing. Reports and baselines can contain research notes, local paths and copies of data. [Storage and exclusions](docs/security-and-storage.md)
-
-**Development preview** · The [folder timeline](docs/desktop.md#reading-an-existing-folder) groups existing files by dates in their names and checks compatible manifests and review logs. These clues are separate from changes measured between runs. This view is available from the development source and is not included in the v0.0.18 download.
+The desktop app and CLI keep separate baselines. Use the same interface for repeat runs. Desktop reports live under `%LOCALAPPDATA%\Roundweft\Projects`. The CLI defaults to `.roundweft/` inside your project. Keep both private and add `.roundweft/` to your project's `.gitignore`. Reports and baselines can contain research notes, local paths and copies of data. [Storage and exclusions](docs/security-and-storage.md)
 
 ## What you can check
 

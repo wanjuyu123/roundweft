@@ -2,7 +2,7 @@
 
 We retained v0.0.17 as the first download in the [release list](https://github.com/wanjuyu123/roundweft/releases). We removed earlier Alpha downloads and tags while keeping the public commits. References to v0.0.9–v0.0.11 describe development before the first public snapshot.
 
-| Alpha | Source | What the evidence covers |
+| Version | Source | What the evidence covers |
 |---|---|---|
 | v0.0.12 | [47d7459](https://github.com/wanjuyu123/roundweft/tree/47d7459) | First public snapshot |
 | v0.0.13 | [0cc6dac](https://github.com/wanjuyu123/roundweft/tree/0cc6dac) | Labelled research statements |
@@ -11,6 +11,7 @@ We retained v0.0.17 as the first download in the [release list](https://github.c
 | v0.0.16 | [1e4daf4](https://github.com/wanjuyu123/roundweft/tree/1e4daf4) | [18 of 81 events](heldout-v016.md#8-reproduce) on the original synthetic benchmark |
 | v0.0.17 | [ddf4c44](https://github.com/wanjuyu123/roundweft/tree/ddf4c44) | [82 of 107 events](heldout-v017.md) on a different synthetic benchmark, with one false positive |
 | v0.0.18 | [Release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.18) | Report consistency, an English Basic view, packaging and documentation |
+| v0.0.19 Preview 1 | [Release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.1) | Windows desktop and Python CLI, both reporting build `0.0.19.dev0`. Folder timelines and checks of compatible manifests and logs. No new accuracy benchmark. |
 
 ## Reading the results
 

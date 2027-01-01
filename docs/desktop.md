@@ -1,4 +1,8 @@
-# Windows desktop preview
+# Roundweft v0.0.19 Preview 1 for Windows
+
+[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi) · [Setup and verification](#install-the-windows-preview) · [Python / CLI](../README.md#python--cli)
+
+The app and the Python package both display the Preview 1 build number, `0.0.19.dev0`.
 
 Open **Roundweft.exe** and select **English** or **简体中文**. Choose **View sample** to read the fictional study without opening your files. No Python installation or model account is needed for the standalone application.
 
@@ -10,7 +14,7 @@ An existing Git installation enables commit history. For ordinary folders the fi
 
 ### Reading an existing folder
 
-The 0.0.19 development preview uses the entire filtered baseline inventory for folder reports, even when only one folder looks like a numbered round. Open a date to see the files grouped under it. Folders with the same date stay separate. A dated folder takes precedence over dates in its children. Ambiguous or missing dates go in the undated group. Filesystem modification dates appear separately under Coverage. None of these dates establishes an iteration count.
+Preview 1 uses the entire filtered baseline inventory for folder reports, even when only one folder looks like a numbered round. Open a date to see the files grouped under it. Folders with the same date stay separate. A dated folder takes precedence over dates in its children. Ambiguous or missing dates go in the undated group. Filesystem modification dates appear separately under Coverage. None of these dates establishes an iteration count.
 
 When available, **Manifests and logs** shows additional evidence from captured UTF-8 files.
 
