@@ -200,6 +200,8 @@ def render_folder_report(obs, timestamp, *, english, css, since_html, working_ht
                + tr(f'已为 {hashed} 个文件记录校验值。仅部分文件保存了内容副本。目录日期按路径中最先出现的明确日期归组，同一文件只计一次。',
                     f'{hashed} files have hashes. Only selected files have content copies. Each file is counted once under the first unambiguous dated path component.')
                + '</p>')
+    for limitation in obs.get("limitations") or []:
+        out.append("<p>" + _e(limitation) + "</p>")
     if info["unread_sources"]:
         n = info["unread_sources"]
         out.append('<p>' + tr(f'有 {n} 个疑似清单或日志未解析，可能缺少副本、超出大小限制或格式不支持。',

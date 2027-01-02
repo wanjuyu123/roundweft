@@ -65,6 +65,8 @@ They return JSON-safe dicts with ``path`` (root-relative), ``locator``,
 
 from __future__ import annotations
 
+from . import xlsx_table
+
 import csv
 import io
 import posixpath
@@ -278,25 +280,28 @@ def _load_view(path: Path, kind: str) -> _View:
 
 
 def _read_xlsx(path: Path) -> _Workbook:
+    if path.stat().st_size > xlsx_table.MAX_XLSX_BYTES:
+        raise ValueError("XLSX file exceeds the size limit")
     with zipfile.ZipFile(path) as archive:
-        members = set(archive.namelist())
+        members = xlsx_table._inspect_archive(archive)
         shared: list[str] = []
         if "xl/sharedStrings.xml" in members:
-            shared_root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+            shared_root = xlsx_table._read_xml_part(archive, members, "xl/sharedStrings.xml", "evidence")
             for item in shared_root.findall(f"{_XLSX_NS}si"):
                 shared.append(
                     "".join(node.text or "" for node in item.iter(f"{_XLSX_NS}t"))
                 )
         relationships: dict[str, str] = {}
         if "xl/_rels/workbook.xml.rels" in members:
-            rels_root = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+            rels_root = xlsx_table._read_xml_part(archive, members, "xl/_rels/workbook.xml.rels", "evidence")
             for rel in rels_root.findall(f"{_PKG_REL_NS}Relationship"):
                 rel_id = rel.attrib.get("Id")
                 target = rel.attrib.get("Target")
                 if rel_id and target:
                     relationships[rel_id] = target
-        workbook_root = ET.fromstring(archive.read("xl/workbook.xml"))
+        workbook_root = xlsx_table._read_xml_part(archive, members, "xl/workbook.xml", "evidence")
         sheets: list[_Sheet] = []
+        seen_parts: set[str] = set()
         for sheet_node in workbook_root.findall(
             f"{_XLSX_NS}sheets/{_XLSX_NS}sheet"
         ):
@@ -313,7 +318,10 @@ def _read_xlsx(path: Path) -> _Workbook:
             if member not in members:
                 sheets.append(_Sheet(name=name, cells={}))
                 continue
-            root = ET.fromstring(archive.read(member))
+            if member in seen_parts:
+                raise ValueError("Duplicate worksheet reference")
+            seen_parts.add(member)
+            root = xlsx_table._read_xml_part(archive, members, member, "evidence")
             cells: dict[tuple[int, int], str] = {}
             for cell_node in root.iter(f"{_XLSX_NS}c"):
                 coordinate = _parse_cell_ref(cell_node.attrib.get("r", ""))

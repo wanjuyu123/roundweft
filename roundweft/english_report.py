@@ -4,6 +4,14 @@ from html import escape
 from . import __version__
 
 
+def _means(field):
+    before, after = field.get("mean_before"), field.get("mean_after")
+    a, b = [format(n, ".15g") if isinstance(n, float) else _text(n) for n in (before, after)]
+    if before != after and a == b:
+        a, b = _text(before), _text(after)
+    return f"{a} \u2192 {b}"
+
+
 def _text(value):
     return escape(str(value), quote=True) if value is not None else "—"
 
@@ -120,7 +128,7 @@ def _changes(record):
         for field in table.get("fields") or []:
             if field.get("numeric_changed"):
                 out.append(f'<p>{_text(field.get("name"))} · column mean '
-                           f'{_text(field.get("mean_before"))} → {_text(field.get("mean_after"))}'
+                           f'{_means(field)}'
                            f' · increased {_text(field.get("values_increased"))}, decreased {_text(field.get("values_decreased"))}</p>')
     statements = record.get("statements") or {}
     for change in statements.get("changes") or []:

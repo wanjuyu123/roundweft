@@ -39,6 +39,9 @@ uses only the local Git executable to read committed trees and blobs directly
 
 from __future__ import annotations
 
+import os
+from .boundaries import is_redirect, unsafe_member
+
 import hashlib
 import json
 import re
@@ -686,6 +689,9 @@ def verify_round_evidence_files(metadata: Any) -> list[str]:
             errors.append(f"round {rid}: round manifest has no file list")
             continue
         root = Path(files_root)
+        if is_redirect(root):
+            errors.append(f"round {rid}: linked historical root")
+            continue
         expected_paths: set[str] = set()
         for item in files:
             if not isinstance(item, Mapping):
@@ -698,6 +704,9 @@ def verify_round_evidence_files(metadata: Any) -> list[str]:
                 errors.append(f"round {rid}: malformed round manifest file entry")
                 continue
             expected_paths.add(relative)
+            if unsafe_member(root, root / relative):
+                errors.append(f"round {rid}: unsafe historical path {relative}")
+                continue
             target = (root / relative).resolve()
             try:
                 target.relative_to(root.resolve())
@@ -718,11 +727,14 @@ def verify_round_evidence_files(metadata: Any) -> list[str]:
             ):
                 errors.append(f"round {rid}: historical file changed: {relative}")
         if root.is_dir():
-            actual_paths = {
-                path.relative_to(root).as_posix()
-                for path in root.rglob("*")
-                if path.is_file()
-            }
+            actual_paths = set()
+            for current, dirs, names in os.walk(root, followlinks=False):
+                base = Path(current)
+                linked = [name for name in dirs if is_redirect(base / name)]
+                if linked:
+                    errors.append(f"round {rid}: linked historical directory")
+                    dirs[:] = [name for name in dirs if name not in linked]
+                actual_paths.update((base / name).relative_to(root).as_posix() for name in names)
             extra = sorted(actual_paths - expected_paths)
             if extra:
                 errors.append(

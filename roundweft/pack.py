@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .boundaries import is_redirect, unsafe_member
+
 import hashlib
 import json
 import os
@@ -19,6 +21,7 @@ from .material import (
 )
 from .safety import (
     DEFAULT_EXCLUDES,
+    ScopeError,
     DEFAULT_SENSITIVE_EXCLUDES,
     _collect_files,
     matches_any,
@@ -44,9 +47,10 @@ def _matches(relative: str, patterns: Sequence[str]) -> bool:
 
 
 def _collect(root: Path, include: Sequence[str], exclude: Sequence[str]) -> tuple[list[str], list[str]]:
-    # ``exclude`` is the effective list (DEFAULT_EXCLUDES + user patterns), so
-    # the sensitive defaults are already applied through the exclude matcher.
-    return _collect_files(root, include, exclude, sensitive_defaults=False)
+    try:
+        return _collect_files(root, include, exclude)
+    except ScopeError as error:
+        raise PackError(str(error)) from error
 
 
 def _resolve_object_store(
@@ -56,6 +60,8 @@ def _resolve_object_store(
     if isinstance(object_store, (str, bytes)) and not str(object_store).strip():
         raise PackError("object store path must not be empty")
     try:
+        if is_redirect(Path(object_store)):
+            raise PackError("Refusing a linked object store")
         store = Path(object_store).resolve()
     except (TypeError, OSError, ValueError) as error:
         raise PackError(f"object store is not a usable path: {object_store!r}") from error
@@ -86,9 +92,11 @@ def _store_object(
     directory, verified, and atomically replaced into place.
     """
     shard = store / digest[:2]
+    if is_redirect(shard):
+        raise PackError("Refusing a linked object store shard")
     object_path = shard / digest
-    if object_path.exists() or object_path.is_symlink():
-        if object_path.is_symlink() or not object_path.is_file():
+    if object_path.exists() or is_redirect(object_path):
+        if is_redirect(object_path) or not object_path.is_file():
             raise PackError(
                 f"object store entry is not a regular file: {digest[:12]}..."
             )
@@ -461,6 +469,8 @@ def pack_project(
     total_bytes = 0
     for relative in files:
         source = root / relative
+        if unsafe_member(root, source):
+            raise PackError(f"unsafe source path: {relative}")
         try:
             size = source.stat().st_size
             digest = _sha256(source)
@@ -606,19 +616,22 @@ def verify_pack(
 
     if require_files:
         actual: set[str] = set()
+        if is_redirect(files_root):
+            raise PackError("snapshot files root is a link")
         if files_root.is_dir():
             for current, dirs, filenames in os.walk(files_root, followlinks=False):
                 current_path = Path(current)
                 for name in dirs:
-                    if (current_path / name).is_symlink():
+                    if is_redirect((current_path / name)):
                         errors.append(
                             "snapshot contains a symlink directory: "
                             + (current_path / name).relative_to(files_root).as_posix()
                         )
+                dirs[:] = [n for n in dirs if not is_redirect(current_path / n)]
                 for name in filenames:
                     candidate = current_path / name
                     relative = candidate.relative_to(files_root).as_posix()
-                    if candidate.is_symlink():
+                    if is_redirect(candidate):
                         errors.append(f"snapshot contains a symlink file: {relative}")
                         continue
                     actual.add(relative)
@@ -626,6 +639,9 @@ def verify_pack(
             errors.append("snapshot has no files directory")
 
         for relative, entry in expected.items():
+            if unsafe_member(files_root, files_root / relative):
+                errors.append(f"snapshot file resolves outside files/ or crosses a link: {relative}")
+                continue
             candidate = (files_root / relative).resolve()
             try:
                 candidate.relative_to(files_root.resolve())

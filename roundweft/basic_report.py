@@ -29,6 +29,8 @@ from the record; otherwise the record's ``generated_at`` is shown.
 
 from __future__ import annotations
 
+from . import __version__
+
 import html
 import math
 import re
@@ -1014,6 +1016,10 @@ def _matching_state(table: Mapping[str, Any]) -> str:
             return "unmatched"
         if matching.get("reliable") is False:
             return "unmatched"
+        if (matching.get("order_changed") is True
+                and table.get("changed_rows") == 0
+                and not table.get("rows_added") and not table.get("rows_removed")):
+            return "order_only"
         return "matched"
     if mode == "content_multiset":
         if matching.get("order_changed") is True:
@@ -3513,7 +3519,7 @@ def _matching_alert_html(
         totals["matched"] += states["matched"]
         totals["order_only"] += order_only
         totals["unmatched"] += unmatched
-        if label != "轮次" and (order_only or unmatched):
+        if entry["present"]:
             extras.append(
                 f'<a class="match-alert-source" href="{anchor}">{esc(label)}：'
                 f"仅顺序 {esc(order_only)} · 未匹配 {esc(unmatched)}</a>"
@@ -3530,7 +3536,7 @@ def _matching_alert_html(
         f'data-matched="{esc(totals["matched"])}" '
         f'data-order-only="{esc(totals["order_only"])}" '
         f'data-unmatched="{esc(totals["unmatched"])}">',
-        "<strong>表格核对</strong><span>含历史记录及下方列出的工作区或基线对比</span>",
+        "<strong>表格核对</strong><span>按对比次数统计，同一张表可在不同对比中重复出现</span>",
         f'<span class="match-alert-stat">已匹配 <b>{esc(totals["matched"])}</b> 张表</span>',
         f'<span class="match-alert-stat">仅顺序变化 <b>{esc(totals["order_only"])}</b> 张表</span>',
         f'<span class="match-alert-stat">未建立可靠匹配 <b>{esc(totals["unmatched"])}</b> 张表</span>',
@@ -4327,7 +4333,7 @@ def render_basic_report(
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="#overview" aria-label="Roundweft Basic 观测报告顶部">
-      <span class="brand-name">Roundweft</span>
+      <span class="brand-name">Roundweft</span> <small>{__version__}</small>
       <span class="brand-mode">Basic</span>
     </a>
     <span class="topbar-context">项目变化记录</span>

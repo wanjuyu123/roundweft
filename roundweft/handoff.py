@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .agent_adapter import runner_environment
+
 import json
 import os
 import shutil
@@ -499,6 +501,17 @@ whose project, envelope, round set, or protocol does not match the draft is reje
 """
 
 
+def _task_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep individual index records in local state, away from the task packet."""
+    task = dict(manifest)
+    scope = manifest.get("material_scope")
+    if isinstance(scope, Mapping) and scope.get("indexed_files"):
+        task["material_scope"] = {
+            key: value for key, value in scope.items() if key != "indexed_files"
+        }
+    return task
+
+
 def build_brief(
     base: Mapping[str, Any],
     snapshot: str | Path,
@@ -621,7 +634,7 @@ def build_brief(
         )
 
     _write_json(workdir / "base-audit.json", base)
-    _write_json(workdir / "snapshot-manifest.json", manifest)
+    _write_json(workdir / "snapshot-manifest.json", _task_manifest(manifest))
     _write_json(workdir / "request.json", request)
     if validated_basic_facts is not None:
         _write_json(workdir / "basic-facts.json", validated_basic_facts)
@@ -695,7 +708,7 @@ def run_audit(
         for token, value in replacements.items():
             command = [part.replace(token, value) for part in command]
 
-        env = os.environ.copy()
+        env = runner_environment(os.environ)
         env.update(
             {
                 ENV_TASK: str(task_dir / "TASK.md"),

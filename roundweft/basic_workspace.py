@@ -98,6 +98,8 @@ Privacy and failure behaviour
 
 from __future__ import annotations
 
+from .boundaries import is_redirect, unsafe_member
+
 import difflib
 import hashlib
 import json
@@ -377,7 +379,7 @@ def _nul_paths(data: bytes) -> list[str]:
 def _disk_bytes(project_root: Path, relative: str, cap: int) -> tuple[bytes | None, int | None]:
     target = project_root / relative
     try:
-        if target.is_symlink() or not target.is_file():
+        if unsafe_member(project_root, target) or not target.is_file():
             return None, None
         size = target.stat().st_size
         if size > cap:
@@ -405,7 +407,7 @@ def _disk_statement_doc(
         }
     target = project_root / relative
     try:
-        if target.is_symlink():
+        if unsafe_member(project_root, target):
             return {
                 "text": None,
                 "problem": "symlink",
@@ -661,6 +663,8 @@ def _capture_snapshot(
         sha: str | None = None
         data: bytes | None = None
         try:
+            if unsafe_member(project_root, target):
+                raise OSError("Linked baseline source")
             metadata = target.stat()
             size = metadata.st_size
             modification_times[path] = metadata.st_mtime
@@ -918,7 +922,7 @@ def _validate_baseline_snapshot(
                 )
             if obj not in objects:
                 object_path = objects_dir / obj
-                if not object_path.is_file():
+                if is_redirect(object_path) or not object_path.is_file():
                     raise _BaselineCorrupt(
                         f"local-baseline content object {obj[:12]} is missing"
                     )
@@ -1000,6 +1004,8 @@ def commit_workspace_baseline(prepared: Mapping[str, Any]) -> dict[str, Any]:
         for name in sorted(objects):
             data = objects[name]
             target = objects_dir / name
+            if is_redirect(target):
+                raise WorkspaceError("Refusing a linked baseline object")
             if target.is_file():
                 try:
                     if target.read_bytes() == data:
@@ -1007,7 +1013,8 @@ def commit_workspace_baseline(prepared: Mapping[str, Any]) -> dict[str, Any]:
                 except OSError:
                     pass
             temp = objects_dir / f".{name}.tmp-{os.getpid()}"
-            temp.write_bytes(data)
+            with temp.open("xb") as stream:
+                stream.write(data)
             os.replace(temp, target)
         referenced = {
             entry["content_object"]
@@ -1016,10 +1023,8 @@ def commit_workspace_baseline(prepared: Mapping[str, Any]) -> dict[str, Any]:
         }
         snapshot_path = baseline_dir / BASELINE_SNAPSHOT_NAME
         temp = baseline_dir / f".{BASELINE_SNAPSHOT_NAME}.tmp-{os.getpid()}"
-        temp.write_text(
-            json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        with temp.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n")
         os.replace(temp, snapshot_path)
         pruned = 0
         for entry in list(objects_dir.iterdir()):
@@ -1218,12 +1223,12 @@ def _build_working_state(
                 omitted_state += 1
                 continue
             target = project_root / rel
-            if not target.exists() and not target.is_symlink():
+            if not unsafe_member(project_root, target) and not target.exists():
                 # Staged in the index but deleted from the working tree: it is
                 # absent from both sides of the HEAD (empty) -> working tree
                 # comparison, so there is no visible working-tree addition.
                 continue
-            if target.is_symlink() or not target.is_file():
+            if unsafe_member(project_root, target) or not target.is_file():
                 omitted_nonregular += 1
                 continue
             untracked_set.add(rel)
@@ -1283,7 +1288,7 @@ def _build_working_state(
                 omitted_state += 1
                 continue
             target = project_root / rel
-            if target.is_symlink() or not target.is_file():
+            if unsafe_member(project_root, target) or not target.is_file():
                 omitted_nonregular += 1
                 continue
             untracked_set.add(rel)
@@ -1825,6 +1830,8 @@ def _current_file_bytes(
     if not isinstance(path, str):
         return None, size
     try:
+        if unsafe_member(project_root, project_root / path):
+            return None, size
         data = (project_root / path).read_bytes()
     except OSError:
         return None, size

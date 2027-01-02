@@ -111,6 +111,8 @@ raises :class:`IncrementalError` and no output file is written.
 
 from __future__ import annotations
 
+from .agent_adapter import runner_environment
+
 import json
 import os
 import shutil
@@ -122,6 +124,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .handoff import (
+    _task_manifest,
     ENV_BASE,
     ENV_BASIC_FACTS,
     ENV_ROUND_EVIDENCE,
@@ -1023,7 +1026,7 @@ def build_incremental_brief(
 
     _write_json(workdir / "previous-audit.json", previous)
     _write_json(workdir / "base-audit.json", base_draft)
-    _write_json(workdir / "snapshot-manifest.json", manifest)
+    _write_json(workdir / "snapshot-manifest.json", _task_manifest(manifest))
     _write_json(workdir / "delta-context.json", context)
     _write_json(workdir / "request.json", request)
     if validated_basic_facts is not None:
@@ -1476,7 +1479,7 @@ def run_incremental_audit(
         for token, value in replacements.items():
             command = [part.replace(token, value) for part in command]
 
-        env = os.environ.copy()
+        env = runner_environment(os.environ)
         env.update(
             {
                 ENV_TASK: str(task_dir / "TASK.md"),

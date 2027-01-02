@@ -14,6 +14,8 @@ local baseline is updated only after the run artifacts have been written.
 
 from __future__ import annotations
 
+from .boundaries import is_redirect, protect_local_state, unsafe_member
+
 import json
 import shutil
 from collections.abc import Mapping, Sequence
@@ -110,6 +112,9 @@ def _resolve_paths(
         raise BasicModeError(f"project root is not a usable path: {project_root}") from error
     if not root.is_dir():
         raise BasicModeError(f"project root is not a directory: {project_root}")
+    raw_state = root / ".roundweft" if state_dir is None else Path(state_dir).absolute()
+    if is_redirect(raw_state) or (raw_state.is_relative_to(root) and unsafe_member(root, raw_state)):
+        raise BasicModeError("State directory must not be a link or junction")
     if state_dir is None:
         state_path = (root / ".roundweft").resolve()
     else:
@@ -349,9 +354,16 @@ def run_basic(
         }
 
     basic_root = state_path / "basic"
+    if any(unsafe_member(state_path, basic_root / part) for part in (
+        "", "runs", "round-evidence", "baseline/objects", "baseline/snapshot.json",
+        "report.html", "observations.json",
+    )):
+        raise BasicModeError("Refusing a linked Basic state path")
     runs_root = basic_root / "runs"
     run_index = _next_run_index(runs_root)
     run_id = f"{run_index:04d}"
+    if is_redirect(basic_root / "round-evidence" / run_id):
+        raise BasicModeError("Refusing a linked evidence directory")
 
     observations = build_observations(
         root,
@@ -380,6 +392,10 @@ def run_basic(
     inventory_ids = observations["summary"].get("inventory_only_round_ids") or []
     if inventory_ids and len(inventory_ids) == len(observations["rounds"]):
         observations["folder_history"] = build_folder_history(prepared)
+    try:
+        protect_local_state(state_path)
+    except OSError as error:
+        raise BasicModeError(f"Cannot protect the Basic state directory: {error}") from error
     round_history: dict[str, Any] | None = None
     round_evidence_meta: dict[str, Any] | None = None
     history_error: str | None = None

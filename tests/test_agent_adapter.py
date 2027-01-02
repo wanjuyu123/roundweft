@@ -99,6 +99,9 @@ def patched_adapter_env(**values):
             if key.startswith(ADAPTER_ENV_PREFIXES):
                 os.environ.pop(key, None)
         os.environ.pop("DSH_INSTALL_DIR", None)
+        os.environ["ROUNDWEFT_RUNNER_ENV"] = ",".join(
+            key for key in values if key.startswith("ROUNDWEFT_FAKE_")
+        )
         os.environ.update({key: str(value) for key, value in values.items()})
         yield
 
@@ -718,6 +721,7 @@ class AdapterExecutionTests(unittest.TestCase):
                 handoff.ENV_SNAPSHOT: str(self.snapshot),
                 handoff.ENV_OUTPUT: str(workdir / "incoming.json"),
                 handoff.ENV_WORKDIR: str(workdir),
+                "ROUNDWEFT_RUNNER_ENV": f"{fake_claude.ENV_FAKE_MODE},{fake_claude.ENV_FAKE_LOG}",
                 fake_claude.ENV_FAKE_MODE: mode,
                 fake_claude.ENV_FAKE_LOG: str(log_path),
             }
@@ -895,6 +899,7 @@ class AdapterExecutionTests(unittest.TestCase):
         env[agent_adapter.ENV_CLAUDE_COMMAND] = json.dumps(
             [sys.executable, str(FAKE_CLAUDE)]
         )
+        env["ROUNDWEFT_RUNNER_ENV"] = f"{fake_claude.ENV_FAKE_MODE},{fake_claude.ENV_FAKE_LOG}"
         env[fake_claude.ENV_FAKE_MODE] = "ok"
         env[fake_claude.ENV_FAKE_LOG] = str(log_path)
         completed = subprocess.run(
@@ -1804,6 +1809,7 @@ class MultiAdapterExecutionTests(unittest.TestCase):
                 handoff.ENV_SNAPSHOT: str(snapshot),
                 handoff.ENV_OUTPUT: str(workdir / "incoming.json"),
                 handoff.ENV_WORKDIR: str(workdir),
+                "ROUNDWEFT_RUNNER_ENV": ",".join((config["fake"].ENV_FAKE_MODE, config["fake"].ENV_FAKE_LOG)),
                 config["fake"].ENV_FAKE_MODE: mode,
                 config["fake"].ENV_FAKE_LOG: str(log_path),
             }

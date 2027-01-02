@@ -3,7 +3,8 @@ include LICENSE
 include SECURITY.md
 include pyproject.toml
 
-recursive-include docs *.md *.svg *.png *.html
+recursive-include docs *.md *.svg *.png *.html *.mp4
+recursive-include packaging/windows *.py
 recursive-include examples *.md *.json *.csv *.py
 recursive-include evaluation *.py *.md *.json *.sha256 *.txt
 recursive-include tests *.py *.json *.md *.csv

@@ -212,7 +212,8 @@ an external model is a separate, explicit decision:
   assignments), personal-data indicators (emails, phone/ID patterns,
   participant/interview/consent terms), and confidentiality markers. It is
   pattern-based, not exhaustive.
-- If any historical file has a finding, sending it additionally requires
+- If a historical file has a finding or could not be scanned completely
+  (including binary, truncated and unreadable files), sending it additionally requires
   `--allow-sensitive-history` (or `ROUNDWEFT_ALLOW_SENSITIVE_HISTORY=1`). The
   refusal/authorization messages list paths and categories, never raw secret values.
   There is currently no redacted-facts-only handoff mode; authorization sends the

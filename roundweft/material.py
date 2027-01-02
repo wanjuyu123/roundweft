@@ -956,9 +956,8 @@ def select_material(
             "indexed_files_in_snapshot": False,
             "indexed_files_visible_to_agent": False,
             "note": (
-                "The audit agent can only read the selected files copied into "
-                "snapshot/files; indexed-only files are researcher-side metadata "
-                "and are never handed to the agent."
+                "The task manifest omits individual index entries. The full local "
+                "manifest remains on disk. The runner is not a filesystem sandbox."
             ),
         },
         "notes": notes,

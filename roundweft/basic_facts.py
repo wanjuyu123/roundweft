@@ -21,6 +21,8 @@ Roundweft does not choose between them.
 
 from __future__ import annotations
 
+from .boundaries import is_redirect, unsafe_member
+
 import hashlib
 import html
 import json
@@ -175,7 +177,7 @@ def _read_snapshot_file(
         return None, "unsafe_path"
     target = files_root / relative
     try:
-        if target.is_symlink():
+        if is_redirect(files_root) or unsafe_member(files_root, target):
             return None, "symlink"
         resolved = target.resolve()
         resolved.relative_to(files_root.resolve())

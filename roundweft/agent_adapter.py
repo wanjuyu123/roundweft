@@ -67,6 +67,31 @@ ENV_DSH_BIN = "ROUNDWEFT_DSH_BIN"
 ENV_DSH_COMMAND = "ROUNDWEFT_DSH_COMMAND"
 ENV_DSH_INSTALL_DIR = "DSH_INSTALL_DIR"
 
+def runner_environment(source, *, task=False) -> dict[str, str]:
+    """Pass only runtime essentials, documented overrides and explicit opt-ins."""
+    allowed = {
+        "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE",
+        "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+        "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA", "LANG", "LC_ALL",
+        "LC_CTYPE", "PYTHONUTF8", "PYTHONIOENCODING", "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME", "XDG_CACHE_HOME", "CODEX_HOME", "ROUNDWEFT_RUNNER_ENV",
+        ENV_DSH_INSTALL_DIR, ENV_DSH_COMMAND, ENV_DSH_BIN,
+        ENV_CLAUDE_BIN, ENV_CLAUDE_COMMAND, ENV_CLAUDE_MODEL,
+        ENV_CLAUDE_MAX_TURNS, ENV_CLAUDE_BUDGET_USD,
+        ENV_CODEX_BIN, ENV_CODEX_COMMAND, ENV_CODEX_MODEL,
+        ENV_GEMINI_BIN, ENV_GEMINI_COMMAND, ENV_GEMINI_MODEL,
+    }
+    if task:
+        allowed.update({
+            ENV_TASK, ENV_REQUEST, ENV_BASE, ENV_MANIFEST, ENV_SNAPSHOT, ENV_OUTPUT,
+            ENV_WORKDIR, "ROUNDWEFT_MODE", "ROUNDWEFT_PREVIOUS", "ROUNDWEFT_DELTA_CONTEXT",
+            "ROUNDWEFT_BASIC_FACTS", "ROUNDWEFT_ROUND_EVIDENCE",
+        })
+    extra = {name.strip() for name in source.get("ROUNDWEFT_RUNNER_ENV", "").split(",")}
+    return {k: v for k, v in source.items()
+            if k.upper() in allowed or k in extra}
+
+
 CODEX_LAST_MESSAGE_NAME = ".roundweft-codex-last-message.txt"
 
 # Source checkouts may install the local smoke-test CLIs under build/agents.
@@ -1449,7 +1474,7 @@ def run_agent_audit(
         completed = subprocess.run(
             invocation,
             cwd=str(paths["workdir"]),
-            env=dict(env),
+            env=runner_environment(env, task=True),
             input=prompt,
             capture_output=True,
             text=True,

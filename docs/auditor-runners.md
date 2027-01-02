@@ -64,6 +64,12 @@ repository; Claude Code, Gemini CLI, and DeepSeek Harness have the validation li
 described there. Other agent CLIs can be added behind the same runner contract;
 `monitor` accepts the same `--agent`/`--runner` choice when a new audit is required.
 
+The runner receives a limited environment with OS paths, locale settings and
+adapter configuration. To pass extra variables, set `ROUNDWEFT_RUNNER_ENV`
+to a comma-separated list of names in the parent process. Any listed value
+will be available to the runner. Prefer local CLI authentication. This filter
+does not prevent an agent from reading other files with your account permissions.
+
 The runner starts with its working directory set to a task directory. It receives the handoff files and these environment variables:
 
 | Variable | Value |

@@ -34,7 +34,7 @@ macOS.
 From a clean source checkout with Python 3.11 or later:
 
 ```sh
-python -m unittest discover -s tests
+python -m unittest discover -s tests -t .
 python -m roundweft monitor examples/monitor-demo --basic
 python -m roundweft monitor examples/monitor-demo --basic --state-dir build/demo-state
 ```

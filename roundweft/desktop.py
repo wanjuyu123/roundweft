@@ -44,7 +44,8 @@ def main():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     root = tk.Tk()
-    root.title("Roundweft   ·   Basic")
+    from roundweft import __version__
+    root.title(f"Roundweft {__version__}   ·   Basic")
     root.geometry("700x520")
     root.minsize(590, 475)
     bg, ink, green, soft = "#faf9f5", "#192e36", "#185e50", "#56696b"

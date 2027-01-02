@@ -12,6 +12,12 @@ lifecycle, clean release practice, and the Basic local baseline.
 - **Semantic mode** is selected when you omit `--basic`. A saved agent choice can be reused. Check `--dry-run` before invoking an agent. See [historical access controls](monitor.md) and [private reporting](../SECURITY.md). This mode writes snapshots and audit state under `<state>/runs/`,
   `objects/`, and `state.json`; `monitor` prints the included scope before any
   agent call.
+- **Project boundaries.** Snapshot and Basic traversal skip symbolic links and
+  Windows directory junctions. The semantic snapshot applies Git ignore rules
+  at the working tree root. Shell histories and common credential directories
+  are excluded by name. The default state directory gets an internal
+  `.gitignore` on first use. Existing ignore files are preserved. Already tracked
+  files and forced Git adds still need manual review.
 - **Default excludes** cover credential-like paths (see
   [Credential files are excluded by default](#credential-files-are-excluded-by-default)).
   They are path rules and can miss unusually named secrets; review the preflight

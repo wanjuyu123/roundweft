@@ -55,7 +55,9 @@ Replace `./my-research` with the path to your project folder.
 python -m roundweft monitor "./my-research" --basic --language en
 ```
 
-Open **`.roundweft/basic/report.html`** in the project folder. Run the command again to update it. Omit `--language en` for the original Chinese layout. Both views use the same observations and preserve source text. Spanish is available in the guide.
+If the command stops for confirmation (exit code 2), review the proposed grouping. If it looks right, repeat the command with `--accept-inferred`. No report is written until you confirm.
+
+After a successful run, open **`.roundweft/basic/report.html`** in the project folder. Run the command again to update it. Omit `--language en` for the original Chinese layout. Both views use the same observations and preserve source text. Spanish is available in the guide.
 
 ### Reading your first report
 

@@ -24,6 +24,10 @@ case-sensitive behaviour of earlier Roundweft versions.
 
 from __future__ import annotations
 
+import subprocess
+
+from .boundaries import is_redirect
+
 import fnmatch
 import os
 from collections.abc import Callable, Sequence
@@ -53,6 +57,10 @@ BASE_EXCLUDES: tuple[str, ...] = (
 #: credential directories are covered too.
 DEFAULT_SENSITIVE_EXCLUDES: tuple[str, ...] = (
     # Environment files and common credential/config files (any depth).
+    ".bash_history", ".zsh_history", ".python_history", ".Rhistory",
+    ".lesshst", ".mysql_history", ".psql_history", ".gitconfig",
+    ".bashrc", ".zshrc", ".profile", ".bash_profile",
+    ".config/**", "**/.config/**", ".local/share/**", "**/.local/share/**",
     ".env",
     ".env.*",
     "*.env",
@@ -540,7 +548,7 @@ def _walk_project_files(root: Path) -> tuple[list[str], list[str]]:
         for name in sorted(dirs):
             directory = current_path / name
             relative = directory.relative_to(root).as_posix()
-            if directory.is_symlink():
+            if is_redirect(directory):
                 warnings.append(f"skipped symlink directory: {relative}")
             else:
                 kept_dirs.append(name)
@@ -549,13 +557,32 @@ def _walk_project_files(root: Path) -> tuple[list[str], list[str]]:
         for name in sorted(filenames):
             candidate = current_path / name
             relative = candidate.relative_to(root).as_posix()
-            if candidate.is_symlink():
+            if is_redirect(candidate):
                 warnings.append(f"skipped symlink file: {relative}")
                 continue
             if not candidate.is_file():
                 warnings.append(f"skipped non-regular file: {relative}")
                 continue
             files.append(relative)
+    git_dir = root / ".git"
+    if is_redirect(git_dir):
+        raise ScopeError("Refusing linked Git metadata")
+    if files and (git_dir.is_file() or (git_dir / "HEAD").is_file()):
+        # Ask Git to apply nested ignore rules, including negation and tracked files.
+        payload = b"".join(os.fsencode(name) + b"\0" for name in files
+                           if name != ".git" and not name.startswith(".git/"))
+        try:
+            result = subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "check-ignore", "--stdin", "-z"],
+                cwd=root, input=payload, capture_output=True, timeout=60,
+                env={k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")},
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ScopeError("Cannot verify Git ignore rules") from error
+        if result.returncode not in (0, 1):
+            raise ScopeError("Cannot verify Git ignore rules")
+        ignored = {os.fsdecode(item) for item in result.stdout.split(b"\0") if item}
+        files = [name for name in files if name not in ignored and name != ".git"]
     return files, warnings
 
 

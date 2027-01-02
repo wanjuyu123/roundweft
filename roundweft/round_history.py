@@ -164,6 +164,8 @@ The full extraction contract lives in this module's tests.
 
 from __future__ import annotations
 
+from .boundaries import is_redirect
+
 import csv
 import difflib
 import hashlib
@@ -1121,13 +1123,14 @@ def _load_round_view(round_id: str, files_root: Any, limitations: list[str]) -> 
                 name
                 for name in dirnames
                 if not name.startswith(".") and name not in _MACHINERY_NAMES
+                and not is_redirect(Path(dirpath) / name)
             )
             for name in sorted(filenames):
                 if name.startswith("."):
                     continue
                 target = Path(dirpath) / name
                 try:
-                    if target.is_symlink():
+                    if is_redirect(target):
                         _add_limitation(
                             limitations,
                             f"第 {round_id} 轮：跳过了视图中的符号链接文件（view safety）。",

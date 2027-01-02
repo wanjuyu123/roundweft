@@ -61,6 +61,8 @@ Safety properties
 
 from __future__ import annotations
 
+from .boundaries import is_redirect
+
 import hashlib
 import json
 import os
@@ -661,7 +663,7 @@ def _collect_runs(
                 "run_dir_error": run_dir_error,
             }
         )
-    if runs_root.is_dir() and not runs_root.is_symlink():
+    if runs_root.is_dir() and not is_redirect(runs_root):
         try:
             children = sorted(runs_root.iterdir(), key=lambda item: item.name)
         except OSError as error:
@@ -673,7 +675,7 @@ def _collect_runs(
         for child in children:
             if not child.name.isdigit():
                 continue
-            if child.is_symlink():
+            if is_redirect(child):
                 warnings.append(
                     f"ignoring symlinked run directory: runs/{child.name}"
                 )
@@ -734,7 +736,7 @@ def _lookup_snapshot(
         return info
     snapshot_dir = run_dir / "snapshot"
     info["snapshot_dir"] = snapshot_dir
-    if snapshot_dir.is_symlink():
+    if is_redirect(snapshot_dir):
         info["symlink_errors"].append(
             f"run {run_id}: snapshot directory must not be a symlink"
         )
@@ -757,7 +759,7 @@ def _lookup_snapshot(
     info["files_dir"] = files_dir
     manifest_path = snapshot_dir / "pack.json"
     info["manifest_path"] = manifest_path
-    if files_dir.is_symlink():
+    if is_redirect(files_dir):
         info["symlink_errors"].append(
             f"run {run_id}: snapshot files directory must not be a symlink"
         )
@@ -865,13 +867,13 @@ def _physical_bytes_estimate(files_dir: Path) -> dict[str, int]:
     try:
         walk = os.walk(files_dir, followlinks=False)
         for current, dirs, filenames in walk:
-            dirs.sort()
+            dirs[:] = sorted(n for n in dirs if not is_redirect(Path(current) / n))
             filenames.sort()
             current_path = Path(current)
             for name in filenames:
                 path = current_path / name
                 try:
-                    if path.is_symlink():
+                    if is_redirect(path):
                         continue
                     st = path.stat()
                 except OSError:
@@ -916,12 +918,12 @@ def _walk_state_disk(
             filenames.sort()
             for name in list(dirs):
                 candidate = current_path / name
-                if candidate.is_symlink():
+                if is_redirect(candidate):
                     dirs.remove(name)
             for name in filenames:
                 path = current_path / name
                 try:
-                    if path.is_symlink():
+                    if is_redirect(path):
                         continue
                     st = path.stat()
                 except OSError as error:
@@ -990,14 +992,14 @@ def _walk_state_disk(
 
 def _scan_objects(objects_dir: Path) -> dict[str, Any]:
     result: dict[str, Any] = {
-        "exists": objects_dir.is_dir() and not objects_dir.is_symlink(),
+        "exists": objects_dir.is_dir() and not is_redirect(objects_dir),
         "objects": [],
         "unexpected": [],
         "errors": [],
     }
     if not objects_dir.exists():
         return result
-    if objects_dir.is_symlink() or not objects_dir.is_dir():
+    if is_redirect(objects_dir) or not objects_dir.is_dir():
         result["errors"].append("object store path is not a real directory")
         return result
     try:
@@ -1009,7 +1011,7 @@ def _scan_objects(objects_dir: Path) -> dict[str, Any]:
             for name in list(dirs):
                 candidate = current_path / name
                 relative = candidate.relative_to(objects_dir).as_posix()
-                if candidate.is_symlink():
+                if is_redirect(candidate):
                     result["unexpected"].append(
                         {"path": relative, "kind": "symlink_directory", "bytes": 0}
                     )
@@ -1029,7 +1031,7 @@ def _scan_objects(objects_dir: Path) -> dict[str, Any]:
                 path = current_path / name
                 relative = path.relative_to(objects_dir).as_posix()
                 try:
-                    if path.is_symlink():
+                    if is_redirect(path):
                         result["unexpected"].append(
                             {"path": relative, "kind": "symlink", "bytes": 0}
                         )
@@ -2684,7 +2686,7 @@ def collect_garbage(
             resolved = candidate.resolve()
             resolved.relative_to(objects_root)
             if (
-                candidate.is_symlink()
+                is_redirect(candidate)
                 or not candidate.is_file()
                 or resolved.parent != (objects_root / PurePosixPath(item["path"]).parent).resolve()
             ):
@@ -2707,7 +2709,7 @@ def collect_garbage(
         try:
             if (
                 shard_dir.is_dir()
-                and not shard_dir.is_symlink()
+                and not is_redirect(shard_dir)
                 and shard_dir.resolve().parent == objects_root
                 and not any(shard_dir.iterdir())
             ):
@@ -2749,10 +2751,10 @@ def _snapshot_files_for_delete(
     if run_resolved.parent != runs_root or run_resolved.name != run_id:
         return None
     snapshot_dir = run_resolved / "snapshot"
-    if snapshot_dir.is_symlink() or not snapshot_dir.is_dir():
+    if is_redirect(snapshot_dir) or not snapshot_dir.is_dir():
         return None
     files_dir = snapshot_dir / "files"
-    if files_dir.is_symlink() or not files_dir.is_dir():
+    if is_redirect(files_dir) or not files_dir.is_dir():
         return None
     try:
         resolved = files_dir.resolve()

@@ -86,6 +86,10 @@ Public API
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+from .boundaries import is_redirect, protect_local_state, unsafe_member
+
 import hashlib
 import inspect
 import json
@@ -331,6 +335,9 @@ def _is_inside_snapshot(path: Path) -> bool:
 def _resolve_state_dir(
     root: Path, state_dir: Any
 ) -> tuple[Path, str | None]:
+    raw_state = root / ".roundweft" if state_dir is None else Path(state_dir).absolute()
+    if is_redirect(raw_state) or (raw_state.is_relative_to(root) and unsafe_member(root, raw_state)):
+        raise MonitorError("State directory must not be a link or junction")
     if state_dir is None:
         state_path = (root / DEFAULT_STATE_DIRNAME).resolve()
     else:
@@ -383,6 +390,8 @@ def _resolve_state_member(state_path: Path, relative: Any, what: str) -> Path:
         raise MonitorError(f"state.json contains an unsafe {what} path: {relative!r}")
     member = PurePosixPath(relative)
     if member.is_absolute() or ".." in member.parts:
+        raise MonitorError(f"state.json contains an unsafe {what} path: {relative!r}")
+    if unsafe_member(state_path, state_path / member.as_posix()):
         raise MonitorError(f"state.json contains an unsafe {what} path: {relative!r}")
     candidate = (state_path / member.as_posix()).resolve()
     try:
@@ -1337,6 +1346,8 @@ def _state_errors(state: Mapping[str, Any]) -> list[str]:
 
 
 def _load_state(state_path: Path) -> dict[str, Any] | None:
+    if any(is_redirect(state_path / part) for part in ("state.json", "runs", "objects")):
+        raise MonitorError("Refusing linked state files or directories")
     state_file = state_path / "state.json"
     if not state_file.is_file():
         runs_dir = state_path / "runs"
@@ -1447,6 +1458,8 @@ def load_preferred_agent(
         return None
     if not root.is_dir():
         return None
+    if any(is_redirect(state_path / part) for part in ("state.json", "runs", "objects")):
+        raise MonitorError("Refusing linked state files or directories")
     state_file = state_path / "state.json"
     if not state_file.is_file():
         return None
@@ -1837,6 +1850,7 @@ def run_monitor(
     check_only: bool = False,
     force: bool = False,
     dry_run: bool = False,
+    scope_callback: Callable[[dict[str, Any]], None] | None = None,
     now: Any = None,
     strategy: str = "auto",
     deduplicate: bool = True,
@@ -1875,7 +1889,7 @@ def run_monitor(
     external audit that would receive historical Git views needs
     ``allow_historical_model_access`` (explicit bool, or the
     ``ROUNDWEFT_ALLOW_HISTORICAL_MODEL_ACCESS`` environment variable); if the
-    sensitive-content scan finds anything in those views,
+    sensitive-content scan flags a file or cannot scan it fully,
     ``allow_sensitive_history`` (or ``ROUNDWEFT_ALLOW_SENSITIVE_HISTORY``) is
     also required.  Reuse, check-only, Basic and dry-run runs never need either
     authorization: they do not send historical files to an external model.
@@ -1960,68 +1974,6 @@ def run_monitor(
     round_inference = _round_inference_info(inference, strategy)
 
     # ------------------------------------------------------------------
-    # Confirmation gate for a dry run (which never reads state): stop before
-    # any state or run artifact is written.
-    if dry_run and inference["requires_confirmation"]:
-        return _needs_confirmation_response(
-            inference,
-            round_inference,
-            dry_run=True,
-            check_only=False,
-            generated_at=generated_at,
-            agent_name=agent_label_input,
-            runner_present=runner_command is not None,
-        )
-
-    # ------------------------------------------------------------------
-    # Dry run: inference only, no state or run artifacts.
-    if dry_run:
-        goals_summary = {
-            "declared": len(goals_input) if goals_input is not None else 0,
-            "provided": goals_input is not None,
-        }
-        messages = [
-            f"Dry run: inferred {len(inference['rounds'])} round(s) with method "
-            f"'{inference['method']}' ({inference['confidence']} confidence).",
-            inference["summary"],
-            "Candidate rounds:",
-            *_candidate_lines(inference["rounds"]),
-        ]
-        for warning in inference.get("warnings", []):
-            messages.append(f"Warning: {warning}")
-        for assumption in inference.get("assumptions", []):
-            messages.append(f"Assumption: {assumption}")
-        messages.append(
-            "Dry run: no state, run directory, audit or report was written."
-        )
-        monitor_info = {
-            "monitor_version": MONITOR_VERSION,
-            "generated_at": generated_at,
-            "dry_run": True,
-            "check_only": False,
-            "reused_audit": False,
-            "force_audit": False,
-            "is_first_run": None,
-            "round_inference": round_inference,
-            "new_round_ids": [],
-            "changed_files": [],
-            "removed_files": [],
-            "affected_round_ids": [],
-            "changes_since_previous": None,
-            "previous_run": None,
-            "agent": agent_label_input or ("custom runner" if runner_command else None),
-            "snapshot": None,
-            "goals": goals_summary,
-        }
-        return _empty_result(
-            status="dry_run",
-            exit_code=0,
-            inference=inference,
-            messages=messages,
-            monitor_info=monitor_info,
-        )
-
-    # ------------------------------------------------------------------
     # State and timeline integrity.
     messages: list[str] = []
     state = _load_state(state_path)
@@ -2087,6 +2039,110 @@ def run_monitor(
         merged_rounds = [dict(item) for item in inference["rounds"]]
         last_audit = None
 
+    base_required = _cited_audit_paths(previous_audit_data)
+    if scope_profile_value == "full":
+        runtime_required = base_required
+    else:
+        try:
+            pre_scope = scan_scope(
+                root,
+                include=include_patterns,
+                exclude=pack_excludes,
+                profile=scope_profile_value,
+                max_file_bytes=scope_max_file_bytes,
+                budget_bytes=scope_budget_bytes,
+                required_paths=base_required,
+            )
+        except (MaterialScopeError, OSError, ValueError) as error:
+            raise MonitorError(f"could not plan the material scope: {error}") from error
+        runtime_required, unresolved_rounds = _required_scope_paths(
+            root,
+            previous_audit_data,
+            merged_rounds,
+            pre_scope,
+        )
+        if unresolved_rounds:
+            messages.append(
+                "Warning: round(s) "
+                + ", ".join(unresolved_rounds)
+                + " have no selectable source file under the current scope; "
+                "they may need --include or a different scope."
+            )
+
+    planned_scope = None
+    if dry_run or scope_callback is not None:
+        try:
+            planned_scope = scan_scope(
+                root, include=include_patterns, exclude=pack_excludes,
+                profile=scope_profile_value, max_file_bytes=scope_max_file_bytes,
+                budget_bytes=scope_budget_bytes, required_paths=runtime_required,
+            )
+        except (MaterialScopeError, OSError, ValueError) as error:
+            raise MonitorError(f"could not preview the material scope: {error}") from error
+        if scope_callback is not None:
+            scope_callback(planned_scope)
+
+    # A dry run can read prior citations, but must never write state.
+    if dry_run and inference["requires_confirmation"]:
+        return _needs_confirmation_response(
+            inference,
+            round_inference,
+            dry_run=True,
+            check_only=False,
+            generated_at=generated_at,
+            agent_name=agent_label_input,
+            runner_present=runner_command is not None,
+        )
+
+    # ------------------------------------------------------------------
+    if dry_run:
+        goals_summary = {
+            "declared": len(goals_input) if goals_input is not None else 0,
+            "provided": goals_input is not None,
+        }
+        messages += [
+            f"Dry run: inferred {len(inference['rounds'])} round(s) with method "
+            f"'{inference['method']}' ({inference['confidence']} confidence).",
+            inference["summary"],
+            "Candidate rounds:",
+            *_candidate_lines(inference["rounds"]),
+        ]
+        for warning in inference.get("warnings", []):
+            messages.append(f"Warning: {warning}")
+        for assumption in inference.get("assumptions", []):
+            messages.append(f"Assumption: {assumption}")
+        messages.append(
+            "Dry run: no state, run directory, audit or report was written."
+        )
+        monitor_info = {
+            "monitor_version": MONITOR_VERSION,
+            "generated_at": generated_at,
+            "dry_run": True,
+            "check_only": False,
+            "reused_audit": False,
+            "force_audit": False,
+            "is_first_run": None,
+            "round_inference": round_inference,
+            "new_round_ids": [],
+            "changed_files": [],
+            "removed_files": [],
+            "affected_round_ids": [],
+            "changes_since_previous": None,
+            "previous_run": None,
+            "agent": agent_label_input or ("custom runner" if runner_command else None),
+            "snapshot": None,
+            "planned_scope": planned_scope,
+            "goals": goals_summary,
+        }
+        return _empty_result(
+            status="dry_run",
+            exit_code=0,
+            inference=inference,
+            messages=messages,
+            monitor_info=monitor_info,
+        )
+
+    # ------------------------------------------------------------------
     if state is None:
         monitoring_goals = deepcopy(goals_input) if goals_input is not None else []
         goals_changed = False
@@ -2184,35 +2240,6 @@ def run_monitor(
 
     # ------------------------------------------------------------------
     # Pack the current snapshot outside the project, then reconcile rounds.
-    base_required = _cited_audit_paths(previous_audit_data)
-    if scope_profile_value == "full":
-        runtime_required = base_required
-    else:
-        try:
-            pre_scope = scan_scope(
-                root,
-                include=include_patterns,
-                exclude=pack_excludes,
-                profile=scope_profile_value,
-                max_file_bytes=scope_max_file_bytes,
-                budget_bytes=scope_budget_bytes,
-                required_paths=base_required,
-            )
-        except (MaterialScopeError, OSError, ValueError) as error:
-            raise MonitorError(f"could not plan the material scope: {error}") from error
-        runtime_required, unresolved_rounds = _required_scope_paths(
-            root,
-            previous_audit_data,
-            merged_rounds,
-            pre_scope,
-        )
-        if unresolved_rounds:
-            messages.append(
-                "Warning: round(s) "
-                + ", ".join(unresolved_rounds)
-                + " have no selectable source file under the current scope; "
-                "they may need --include or a different scope."
-            )
     staging_parent = (
         _staging_parent(root, state_path) if deduplicate else None
     )
@@ -2247,6 +2274,8 @@ def run_monitor(
             raise MonitorError(f"could not snapshot the project: {error}") from error
         manifest_files = _manifest_file_map(manifest)
         manifest_paths = sorted(manifest_files)
+        if planned_scope is not None and sorted(planned_scope["included_files"]) != manifest_paths:
+            raise MonitorError("Snapshot selection changed after preflight. Review the scope again.")
         if not manifest_paths:
             raise MonitorError(
                 "the snapshot contains no files, so there is nothing to audit. "
@@ -2446,6 +2475,7 @@ def run_monitor(
         # Run-directory allocation happens only after all preflight checks pass.
         run_index, run_id, run_dir = _allocate_run(state_path, state)
         try:
+            protect_local_state(state_path)
             run_dir.mkdir(parents=True, exist_ok=False)
         except OSError as error:
             raise MonitorError(f"could not create run directory {run_dir}: {error}") from error
@@ -2588,8 +2618,12 @@ def run_monitor(
         historical_access_required = (
             mode == "audit" and bool(available_target_round_ids)
         )
-        sensitive_access_required = (
-            historical_access_required and findings_count > 0
+        incomplete_scan = any(
+            privacy_scan.get(key)
+            for key in ("skipped_binary_files", "truncated_files", "unreadable_files")
+        ) or bool(set(available_target_round_ids).intersection(privacy_scan.get("skipped_rounds", [])))
+        sensitive_access_required = historical_access_required and (
+            findings_count > 0 or incomplete_scan
         )
         denied_reason: str | None = None
         if historical_access_required and not allow_historical_model_access_value:
@@ -2656,11 +2690,11 @@ def run_monitor(
                 "current snapshot."
             )
             scan_text = format_scan_summary(privacy_scan, path_limit=10)
-            if findings_count:
+            if findings_count or incomplete_scan:
                 preflight_messages.append(
                     "Sensitive history scan: "
                     + scan_text
-                    + ". External model access to these flagged historical files "
+                    + ". External model access to flagged or incompletely scanned historical files "
                     "is authorized by --allow-historical-model-access and "
                     "--allow-sensitive-history; the full original files will be sent."
                 )
@@ -2740,7 +2774,7 @@ def run_monitor(
                 "explicit authorization: rerun with --allow-historical-model-access "
                 f"(or set {ENV_ALLOW_HISTORICAL_MODEL_ACCESS}=1).",
             ]
-            if findings_count:
+            if findings_count or incomplete_scan:
                 scan_text = format_scan_summary(privacy_scan, path_limit=10)
                 if allow_sensitive_history_value:
                     parts.append(
@@ -2770,12 +2804,13 @@ def run_monitor(
                 else "no state or run artifacts were kept for this first-run denial"
             )
             raise MonitorError(
-                "Sensitive content was found in historical evidence that would be "
-                "sent to the external model ("
+                ("Sensitive content was found in historical evidence that would be "
+                 if findings_count else "Historical evidence could not be fully scanned and would be ")
+                + "sent to the external model ("
                 + format_scope_summary(history_scope)
                 + "): "
                 + format_scan_summary(privacy_scan, path_limit=10)
-                + ". Sending flagged historical content requires "
+                + ". Sending flagged or incompletely scanned historical content requires "
                 "--allow-sensitive-history (or set "
                 f"{ENV_ALLOW_SENSITIVE_HISTORY}=1), in addition to "
                 "--allow-historical-model-access. No raw matched values are shown "

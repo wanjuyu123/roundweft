@@ -106,6 +106,8 @@ view; the current-snapshot check is still reported alongside it.
 
 from __future__ import annotations
 
+from . import xlsx_table
+
 import csv
 import io
 import math
@@ -729,21 +731,21 @@ def _read_xlsx_cell(
     coordinate = _parse_a1(cell_ref)
     if coordinate is None:
         raise ValueError(f"invalid cell reference: {cell_ref!r}")
+    if path.stat().st_size > xlsx_table.MAX_XLSX_BYTES:
+        raise ValueError("XLSX file exceeds the size limit")
     with zipfile.ZipFile(path) as archive:
-        members = set(archive.namelist())
+        members = xlsx_table._inspect_archive(archive)
         if "xl/workbook.xml" not in members:
             raise LookupError("workbook part is missing")
         relationships: dict[str, str] = {}
         if "xl/_rels/workbook.xml.rels" in members:
-            rels_root = ET.fromstring(
-                archive.read("xl/_rels/workbook.xml.rels")
-            )
+            rels_root = xlsx_table._read_xml_part(archive, members, "xl/_rels/workbook.xml.rels", "evidence")
             for rel in rels_root.findall(f"{_PKG_REL_NS}Relationship"):
                 rel_id = rel.attrib.get("Id")
                 target = rel.attrib.get("Target")
                 if rel_id and target:
                     relationships[rel_id] = target
-        workbook_root = ET.fromstring(archive.read("xl/workbook.xml"))
+        workbook_root = xlsx_table._read_xml_part(archive, members, "xl/workbook.xml", "evidence")
         member: str | None = None
         folded_member: str | None = None
         for sheet_node in workbook_root.findall(
@@ -773,7 +775,7 @@ def _read_xlsx_cell(
             raise LookupError("worksheet part is missing")
 
         shared: list[str] | None = None
-        sheet_root = ET.fromstring(archive.read(member))
+        sheet_root = xlsx_table._read_xml_part(archive, members, member, "evidence")
         target_node: ET.Element | None = None
         for cell_node in sheet_root.iter(f"{_XLSX_NS}c"):
             # The locator reader keeps the last entry for a duplicated
@@ -803,9 +805,7 @@ def _read_xlsx_cell(
             if shared is None:
                 shared = []
                 if "xl/sharedStrings.xml" in members:
-                    shared_root = ET.fromstring(
-                        archive.read("xl/sharedStrings.xml")
-                    )
+                    shared_root = xlsx_table._read_xml_part(archive, members, "xl/sharedStrings.xml", "evidence")
                     for item in shared_root.findall(f"{_XLSX_NS}si"):
                         shared.append(
                             "".join(

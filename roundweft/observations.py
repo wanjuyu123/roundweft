@@ -291,6 +291,8 @@ convenience ``observe_project(project_root, *, table_keys=None,
 
 from __future__ import annotations
 
+from .boundaries import is_redirect, unsafe_member
+
 import csv
 import hashlib
 import os
@@ -1594,7 +1596,7 @@ def _walk_visible_files(root: Path, relative: str = ".") -> tuple[list[str], int
     base = root if relative in ("", ".") else root / relative
     files: list[str] = []
     omitted = 0
-    if base.is_symlink():
+    if unsafe_member(root, base):
         return [], 1
     if base.is_file():
         rel = base.relative_to(root).as_posix()
@@ -1607,7 +1609,7 @@ def _walk_visible_files(root: Path, relative: str = ".") -> tuple[list[str], int
         for name in sorted(dirs):
             directory = current_path / name
             rel_dir = directory.relative_to(root).as_posix()
-            if directory.is_symlink() or _is_hidden_or_machinery(rel_dir):
+            if is_redirect(directory) or _is_hidden_or_machinery(rel_dir):
                 omitted += 1
                 continue
             kept.append(name)
@@ -1615,7 +1617,7 @@ def _walk_visible_files(root: Path, relative: str = ".") -> tuple[list[str], int
         for name in sorted(filenames):
             candidate = current_path / name
             rel = candidate.relative_to(root).as_posix()
-            if candidate.is_symlink() or not candidate.is_file():
+            if is_redirect(candidate) or not candidate.is_file():
                 omitted += 1
                 continue
             if not _is_visible(rel):
@@ -1653,7 +1655,7 @@ def _observe_inventory_round(
     else:
         for relative in paths:
             target = root / relative
-            if target.is_symlink():
+            if unsafe_member(root, target):
                 omitted += 1
                 continue
             if target.is_dir():

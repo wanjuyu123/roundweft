@@ -230,13 +230,16 @@ def _print_snapshot_scope(scope: dict[str, Any]) -> None:
             f"{material_scope.get('selected_files', 0)} file(s), "
             f"{_format_bytes(int(material_scope.get('selected_bytes', 0)))}."
         )
+        for path in material_scope.get("required_files", []):
+            print(f"  Required in snapshot (round source or prior citation): {path}")
         indexed_count = int(material_scope.get("indexed_count", 0) or 0)
         if indexed_count:
             print(
                 "  Indexed-only: "
                 f"{indexed_count} file(s), "
                 f"{_format_bytes(int(material_scope.get('indexed_bytes', 0)))}; "
-                "contents are not read, copied, or sent to the agent."
+                "contents are not copied. The local index includes paths, sizes and modification times.\n"
+                "  The task manifest omits index entries. A local runner can still read other files."
             )
             categories = material_scope.get("indexed_by_category") or {}
             if not categories and isinstance(material_scope.get("category_counts"), dict):
@@ -930,7 +933,7 @@ def _build_parser() -> argparse.ArgumentParser:
     monitor_parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="show inferred rounds and exit without writing state or calling an agent",
+        help="preview inferred rounds and selected files without writing state or calling an agent",
     )
     monitor_parser.add_argument(
         "--language", choices=("en", "zh"), default=None,
@@ -970,7 +973,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "with --allow-historical-model-access, also allow sending historical "
-            "files flagged by the sensitive-content scan (default: deny unless "
+            "files with findings or an incomplete scan (default: deny unless "
             "ROUNDWEFT_ALLOW_SENSITIVE_HISTORY is 1/true/yes). Has no effect "
             "without general historical model access"
         ),
@@ -1690,37 +1693,16 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(goals, list):
                 print("Goals file must contain a JSON list.", file=sys.stderr)
                 return 1
-        try:
-            from .safety import ScopeError, scan_scope
-
-            scan_state = (
-                Path(args.state_dir).resolve()
-                if args.state_dir
-                else Path(args.project_root).resolve() / ".roundweft"
+        if goals is not None:
+            existing = sum(
+                1
+                for goal in goals
+                if isinstance(goal, dict) and goal.get("status") == "existing"
             )
-            scope = scan_scope(
-                args.project_root,
-                include=args.include,
-                exclude=list(args.exclude) + [".roundweft/**"],
-                state_dir=scan_state,
-                profile=args.scope_profile,
-                max_file_bytes=scope_max_file_bytes,
-                budget_bytes=scope_budget_bytes,
+            print(
+                f"Declared goals: {len(goals)} ({existing} existing). "
+                "They are researcher-owned and preserved by the audit."
             )
-            _print_snapshot_scope(scope)
-            if goals is not None:
-                existing = sum(
-                    1
-                    for goal in goals
-                    if isinstance(goal, dict) and goal.get("status") == "existing"
-                )
-                print(
-                    f"Declared goals: {len(goals)} ({existing} existing). "
-                    "They are researcher-owned and preserved by the audit."
-                )
-        except (ScopeError, OSError, ValueError) as error:
-            print(f"Could not inspect snapshot scope: {error}", file=sys.stderr)
-            return 1
         needs_auditor = not (args.dry_run or args.check_only)
         runner = None
         agent_name = None
@@ -1774,6 +1756,7 @@ def main(argv: list[str] | None = None) -> int:
                 reaudit_risky_docs=args.reaudit_risky_docs,
                 allow_historical_model_access=args.allow_historical_model_access,
                 allow_sensitive_history=args.allow_sensitive_history,
+                scope_callback=_print_snapshot_scope,
             )
 
         try:

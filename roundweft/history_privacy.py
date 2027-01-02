@@ -43,6 +43,8 @@ Scan scope and limits
 
 from __future__ import annotations
 
+from .boundaries import is_redirect
+
 import os
 import re
 from collections.abc import Mapping, Sequence
@@ -248,6 +250,8 @@ def _iter_round_files(root: Path) -> list[tuple[str, Path, int]]:
     its own ``files_root``.  The returned paths are sorted by relative path.
     """
     try:
+        if is_redirect(root):
+            return []
         root_resolved = root.resolve()
     except OSError:
         return []
@@ -255,11 +259,11 @@ def _iter_round_files(root: Path) -> list[tuple[str, Path, int]]:
         return []
     found: list[tuple[str, Path, int]] = []
     for dirpath, dirnames, filenames in os.walk(root_resolved, followlinks=False):
-        dirnames.sort()
+        dirnames[:] = sorted(n for n in dirnames if not is_redirect(Path(dirpath) / n))
         for name in sorted(filenames):
             candidate = Path(dirpath) / name
             try:
-                if candidate.is_symlink():
+                if is_redirect(candidate):
                     continue
                 relative = candidate.relative_to(root_resolved).as_posix()
                 safe = _safe_relative(relative)
@@ -930,7 +934,11 @@ def format_scan_summary(
     summary = (
         f"{len(findings)} finding(s) in {len(findings)} file(s); "
         f"scanned {scanned_files} text file(s), {scanned_bytes} byte(s); "
-        f"categories: {category_text}"
+        f"categories: {category_text}. "
+        f"Skipped binary files: {len(scan.get('skipped_binary_files') or [])}, "
+        f"truncated: {len(scan.get('truncated_files') or [])}, "
+        f"unreadable: {len(scan.get('unreadable_files') or [])}, "
+        f"skipped rounds: {len(scan.get('skipped_rounds') or [])}"
     )
     if not findings:
         return summary

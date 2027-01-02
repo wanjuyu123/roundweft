@@ -106,8 +106,8 @@ SHA-256). When material scope is active it also contains:
 ```
 
 The `indexed_files` list is authoritative for traceability. It contains no file
-contents and is never passed to the auditor; it remains local in the run
-snapshot manifest. `monitor` embeds a smaller summary and preview (category
+contents. The task manifest omits individual index entries. The full snapshot
+manifest remains in local state, accessible to a runner with filesystem access. `monitor` embeds a smaller summary and preview (category
 counts, up to 12 examples) in reports and state, while `--dry-run`/preflight
 prints counts, categories, and examples.
 
@@ -119,6 +119,12 @@ tries to cite an indexed-only file, import validation rejects the citation; the
 run does not silently treat unavailable material as evidence or increase audit
 confidence. A file's absence from the snapshot says nothing about whether it
 exists in the project.
+
+At a Git working tree root, the semantic snapshot excludes untracked files
+ignored by Git. Tracked files remain eligible. Check the preview again after
+changes to files, ignore rules, round sources or prior citations. A required
+round source or prior citation can override a profile budget. Use an explicit
+`--exclude` to keep a path out of the snapshot.
 
 ## Preflight and CLI examples
 

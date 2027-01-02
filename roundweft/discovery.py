@@ -60,6 +60,8 @@ round path, a single git commit, then mtime.
 
 from __future__ import annotations
 
+from .boundaries import is_redirect, unsafe_member
+
 import json
 import os
 import re
@@ -216,14 +218,14 @@ def _list_files(root: Path, exclude_prefixes: Sequence[str]) -> list[str]:
         for name in sorted(dirs):
             directory = current_path / name
             relative = directory.relative_to(root).as_posix()
-            if directory.is_symlink() or _is_excluded(relative, exclude_prefixes):
+            if is_redirect(directory) or _is_excluded(relative, exclude_prefixes):
                 continue
             kept_dirs.append(name)
         dirs[:] = kept_dirs
         for name in sorted(filenames):
             candidate = current_path / name
             relative = candidate.relative_to(root).as_posix()
-            if candidate.is_symlink() or not candidate.is_file():
+            if is_redirect(candidate) or not candidate.is_file():
                 continue
             if _is_excluded(relative, exclude_prefixes):
                 continue
@@ -366,7 +368,7 @@ def _normalize_declared_path(
         raise DiscoveryError(
             f"{where} resolves outside the project root: {value!r}"
         ) from error
-    if candidate.is_symlink() or resolved.is_symlink():
+    if unsafe_member(root, candidate):
         raise DiscoveryError(
             f"{where} is a symlink and would not exist in a packed snapshot: {value!r}"
         )
@@ -390,13 +392,13 @@ def _packable_directory(root: Path, relative: str) -> bool:
         dirs[:] = sorted(
             name
             for name in dirs
-            if not (current_path / name).is_symlink()
+            if not is_redirect((current_path / name))
             and name not in (".git", "__pycache__")
             and name != ".roundweft"
         )
         for name in filenames:
             candidate = current_path / name
-            if candidate.is_symlink() or not candidate.is_file():
+            if is_redirect(candidate) or not candidate.is_file():
                 continue
             file_rel = candidate.relative_to(root).as_posix()
             parts = PurePosixPath(file_rel).parts
