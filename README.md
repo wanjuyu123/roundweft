@@ -6,13 +6,13 @@ You can trace a change in a results table to a particular commit, see which code
 
 [![Watch the Roundweft demo. The score rose from 0.72 to 0.81 and then returned to 0.72.](docs/demo/Roundweft-Wide-EN.png)](https://wanjuyu123.github.io/roundweft/demo/watch.html)
 
-**[Watch the demo](https://wanjuyu123.github.io/roundweft/demo/watch.html)** · [Try the sample project (ZIP)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.2/Verify-Roundweft.zip) · [Install Roundweft](#quick-start-basic)
+**[Watch the demo](https://wanjuyu123.github.io/roundweft/demo/watch.html)** · [Try the sample project (ZIP)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.3/Verify-Roundweft.zip) · [Install Roundweft](#quick-start-basic)
 
 Extract the ZIP outside a Git repository and open `START.html`. The guide includes a Git exercise like the one in the video and a folder exercise you can try without Git. Both use fictional data.
 
-## Download Roundweft v0.0.19 Preview 2
+## Download Roundweft v0.0.19 Preview 3
 
-**[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.2/Roundweft-0.0.19-preview.2-windows-x64.msi)** · [Python / CLI](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.2/roundweft-0.0.19.dev1-py3-none-any.whl) · [Installation guide](#quick-start-basic) · [Release notes and checksums](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.2)
+**[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.3/Roundweft-0.0.19-preview.3-windows-x64.msi)** · [Python / CLI](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.3/roundweft-0.0.19.dev2-py3-none-any.whl) · [Installation guide](#quick-start-basic) · [Release notes and checksums](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.3)
 
 On Windows, choose the installer to open a project without setting up Python. Choose the CLI for macOS, Linux, automation or optional agent audits.
 
@@ -37,16 +37,16 @@ Basic runs locally without an account, API key or model. Choose one of the follo
 
 ### Windows desktop
 
-Download the [Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.2/Roundweft-0.0.19-preview.2-windows-x64.msi). This preview is unsigned. [Verify the download](docs/desktop.md#install-the-windows-preview), then open the file and select **Install**.
+Download the [Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.3/Roundweft-0.0.19-preview.3-windows-x64.msi). This preview is unsigned. [Verify the download](docs/desktop.md#install-the-windows-preview), then open the file and select **Install**.
 
 Start **Roundweft**, select **Browse**, choose your project folder and select **Generate report**. The report opens in your browser. Use **Last report** to reopen it without updating the baseline.
 
 ### Python / CLI
 
-Use Python 3.11 or later. Both downloads use the same Roundweft code. The package and the app display `0.0.19.dev1`, the internal build number for Preview 2.
+Use Python 3.11 or later. Both downloads use the same Roundweft code. The package and the app display `0.0.19.dev2`, the internal build number for Preview 3.
 
 ```bash
-python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.2/roundweft-0.0.19.dev1-py3-none-any.whl
+python -m pip install https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.3/roundweft-0.0.19.dev2-py3-none-any.whl
 ```
 
 Replace `./my-research` with the path to your project folder.
@@ -79,7 +79,7 @@ Basic supports CSV, TSV, TAB, the first sheet of Excel workbooks, Stata DTA 117/
 
 ## Optional semantic audit
 
-You can ask a separate agent to interpret the selected files. Roundweft checks cited locations and explicit numeric assertions against the available evidence. The external agent may send material to its provider. Review the file scope and historical access settings before enabling it.
+You can ask a separate agent to interpret the selected files. Roundweft checks cited locations and explicit numeric assertions against the available evidence. The external agent may send material to its provider. Review the file scope and historical access settings before enabling it. For projects inside a Git repository, install Git so Roundweft can apply ignore rules to the snapshot.
 
 [Audit setup](docs/monitor.md) · [Supported agents](docs/agent-adapters.md) · [How the two modes work](docs/reference.md#how-it-works)
 

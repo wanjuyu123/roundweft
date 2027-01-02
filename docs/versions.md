@@ -13,6 +13,7 @@ We retained v0.0.17 as the first download in the [release list](https://github.c
 | v0.0.18 | [Release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.18) | Report consistency, an English Basic view, packaging and documentation |
 | v0.0.19 Preview 1 | [Release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.1) | Windows desktop and Python CLI, both reporting build `0.0.19.dev0`. Folder timelines and checks of compatible manifests and logs. No new accuracy benchmark. |
 | v0.0.19 Preview 2 | [Release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.2) | Windows and Python build 0.0.19.dev1. Project boundaries, snapshot previews, historical access controls and report corrections. No new accuracy benchmark. |
+| v0.0.19 Preview 3 | [Release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.3) | Windows and Python build 0.0.19.dev2. More credential paths excluded, Git ignore rules for subprojects and clearer history warnings. No new accuracy benchmark. |
 
 ## Reading the results
 

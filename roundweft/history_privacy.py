@@ -940,10 +940,24 @@ def format_scan_summary(
         f"unreadable: {len(scan.get('unreadable_files') or [])}, "
         f"skipped rounds: {len(scan.get('skipped_rounds') or [])}"
     )
+    limit = max(1, int(path_limit))
+    incomplete = []
+    for key, reason in (("skipped_binary_files", "binary"), ("truncated_files", "truncated"),
+                        ("unreadable_files", "unreadable")):
+        for entry in scan.get(key) or []:
+            if isinstance(entry, Mapping):
+                rid = str(entry.get("round_id") or "?")
+                path = str(entry.get("path") or "?")
+                # A filename may contain line breaks or terminal control characters.
+                display = "".join(c if c.isprintable() else "?" for c in f"{rid}/{path}")
+                incomplete.append(f"{display} [{reason}]")
+    if incomplete:
+        summary += ". Incomplete scans (round/path): " + ", ".join(incomplete[:limit])
+        if len(incomplete) > limit:
+            summary += f" (+{len(incomplete) - limit} more)"
     if not findings:
         return summary
     paths: list[str] = []
-    limit = max(1, int(path_limit))
     for finding in findings[:limit]:
         if not isinstance(finding, Mapping):
             continue

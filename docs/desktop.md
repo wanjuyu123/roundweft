@@ -1,8 +1,8 @@
-# Roundweft v0.0.19 Preview 2 for Windows
+# Roundweft v0.0.19 Preview 3 for Windows
 
-[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.2/Roundweft-0.0.19-preview.2-windows-x64.msi) · [Setup and verification](#install-the-windows-preview) · [Python / CLI](../README.md#python--cli)
+[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.3/Roundweft-0.0.19-preview.3-windows-x64.msi) · [Setup and verification](#install-the-windows-preview) · [Python / CLI](../README.md#python--cli)
 
-The app and the Python package both display the Preview 2 build number, `0.0.19.dev1`.
+The app and the Python package both display the Preview 3 build number, `0.0.19.dev2`.
 
 Open **Roundweft.exe** and select **English** or **简体中文**. Choose **View sample** to read the fictional study without opening your files. No Python installation or model account is needed for the standalone application.
 
@@ -27,9 +27,9 @@ Reports and copies of selected material are private. Use **Show saved files** to
 
 ## Install the Windows preview
 
-Download `Roundweft-0.0.19-preview.2-windows-x64.msi` from the [preview release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.2). The installer is unsigned. To verify your download, compare the output of `Get-FileHash .\Roundweft-0.0.19-preview.2-windows-x64.msi` to the release's SHA256SUMS.txt before opening it.
+Download `Roundweft-0.0.19-preview.3-windows-x64.msi` from the [preview release](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.3). The installer is unsigned. To verify your download, compare the output of `Get-FileHash .\Roundweft-0.0.19-preview.3-windows-x64.msi` to the release's SHA256SUMS.txt before opening it.
 
-Windows Installer uses the numeric build code `0.0.1902` for Preview 2 so it can upgrade Preview 1 in place. The application reports `0.0.19.dev1`.
+Windows Installer uses the numeric build code `0.0.1903` for Preview 3 so it can upgrade Preview 2 in place. The application reports `0.0.19.dev2`.
 
 Close any open copy of Roundweft, double-click the MSI and select **Install**. Open **Roundweft** from the desktop or Start menu. The app is installed under `%LOCALAPPDATA%\Programs\Roundweft` for the current Windows account. Select the same research folder to continue using your desktop baseline. To uninstall, go to **Settings → Apps → Installed apps → Roundweft → Uninstall**. Reports and baselines remain under `%LOCALAPPDATA%\Roundweft\Projects`.
 

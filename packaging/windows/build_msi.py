@@ -10,9 +10,9 @@ import uuid
 UPGRADE = "{F074F08B-AADE-463D-B8B4-312831533415}"
 COMPONENT = "{07222C47-CB22-44F5-910B-53DC3B723995}"
 PRODUCT = "Roundweft"
-# The MSI build field combines patch 19 and preview 02. Preview 1 used 0.0.19.
-VERSION = "0.0.1902"
-PACKAGE = "Roundweft-0.0.19-preview.2-windows-x64.msi"
+# The MSI build field combines patch 19 and preview 03. Preview 2 used 0.0.1902.
+VERSION = "0.0.1903"
+PACKAGE = "Roundweft-0.0.19-preview.3-windows-x64.msi"
 
 
 def dialogs(db):

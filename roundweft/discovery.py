@@ -61,6 +61,7 @@ round path, a single git commit, then mtime.
 from __future__ import annotations
 
 from .boundaries import is_redirect, unsafe_member
+from .safety import matches_default_sensitive
 
 import json
 import os
@@ -883,6 +884,8 @@ def _file_round_title(root: Path, relative: str) -> str:
     """Use a Markdown heading for a round file's title, else its stem."""
     path = root / relative
     stem = PurePosixPath(relative).stem
+    if matches_default_sensitive(relative) or unsafe_member(root, path):
+        return stem
     if path.suffix.lower() in (".md", ".markdown", ".txt", ".rst"):
         try:
             with path.open("r", encoding="utf-8", errors="replace") as stream:

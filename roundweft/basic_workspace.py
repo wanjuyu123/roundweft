@@ -99,6 +99,7 @@ Privacy and failure behaviour
 from __future__ import annotations
 
 from .boundaries import is_redirect, unsafe_member
+from .safety import CREDENTIAL_PATHS, matches_any
 
 import difflib
 import hashlib
@@ -882,6 +883,7 @@ def _validate_baseline_snapshot(
     objects_dir = baseline_dir / BASELINE_OBJECTS_NAME
     objects: dict[str, bytes] = {}
     seen: set[str] = set()
+    retained = []
     for index, entry in enumerate(files):
         if not isinstance(entry, dict):
             raise _BaselineCorrupt(f"snapshot.json files[{index}] is not an object")
@@ -891,6 +893,11 @@ def _validate_baseline_snapshot(
         if path in seen:
             raise _BaselineCorrupt(f"snapshot.json lists duplicate path {path!r}")
         seen.add(path)
+        # Skip newly private entries before opening any old content objects.
+        # Keep comparable records for the rest of the original project.
+        if matches_any(path, CREDENTIAL_PATHS, ignore_case=True):
+            continue
+        retained.append(entry)
         if not _is_visible(path):
             raise _BaselineCorrupt(
                 f"snapshot.json lists a hidden or sensitive path in files[{index}]"
@@ -947,6 +954,7 @@ def _validate_baseline_snapshot(
             raise _BaselineCorrupt(
                 f"snapshot.json files[{index}] has an invalid content_reason"
             )
+    snapshot["files"] = retained
     return objects
 
 

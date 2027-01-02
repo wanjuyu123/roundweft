@@ -2787,7 +2787,7 @@ def run_monitor(
                     parts.append(
                         "The sensitive-content scan found "
                         + scan_text
-                        + "; sending flagged historical content also requires "
+                        + "; sending flagged or incompletely scanned history also requires "
                         "--allow-sensitive-history (or set "
                         f"{ENV_ALLOW_SENSITIVE_HISTORY}=1)."
                     )

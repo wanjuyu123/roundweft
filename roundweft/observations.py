@@ -1609,6 +1609,8 @@ def _walk_visible_files(root: Path, relative: str = ".") -> tuple[list[str], int
         for name in sorted(dirs):
             directory = current_path / name
             rel_dir = directory.relative_to(root).as_posix()
+            if rel_dir == ".roundweft" and not is_redirect(directory):
+                continue  # Our own state is never a project input or a warning.
             if is_redirect(directory) or _is_hidden_or_machinery(rel_dir):
                 omitted += 1
                 continue

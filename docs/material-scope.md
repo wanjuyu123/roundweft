@@ -120,8 +120,9 @@ run does not silently treat unavailable material as evidence or increase audit
 confidence. A file's absence from the snapshot says nothing about whether it
 exists in the project.
 
-At a Git working tree root, the semantic snapshot excludes untracked files
-ignored by Git. Tracked files remain eligible. Check the preview again after
+When the project is a Git working tree or a folder inside one, the semantic
+snapshot applies parent and local Git ignore rules to untracked files.
+Git must be on PATH for this check. Tracked files remain eligible. Check the preview again after
 changes to files, ignore rules, round sources or prior citations. A required
 round source or prior citation can override a profile budget. Use an explicit
 `--exclude` to keep a path out of the snapshot.

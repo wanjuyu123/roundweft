@@ -171,6 +171,8 @@ class PrivacyAndReports(unittest.TestCase):
             run_monitor(self.root, runner=runner, allow_historical_model_access=True,
                         allow_sensitive_history=False, accept_inferred=True)
         self.assertIn("Skipped binary files: 2", str(caught.exception))
+        self.assertIn("01/scores.xlsx [binary]", str(caught.exception))
+        self.assertIn("02/scores.xlsx [binary]", str(caught.exception))
         self.assertFalse(marker.exists())
 
     def test_current_runner_and_adapter_environment(self):

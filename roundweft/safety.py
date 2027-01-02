@@ -51,12 +51,25 @@ BASE_EXCLUDES: tuple[str, ...] = (
     "*.pyc",
 )
 
+# Keep the new defaults identifiable when reading baselines from older builds.
+CREDENTIAL_PATHS = (
+    ".huggingface/**", "**/.huggingface/**", ".cache/huggingface/token",
+    "**/.cache/huggingface/token", ".cache/huggingface/stored_tokens",
+    "**/.cache/huggingface/stored_tokens", ".kaggle/**", "**/.kaggle/**",
+    ".conda/**", "**/.conda/**", ".condarc", ".yarnrc", ".yarnrc.yml",
+    ".vscode/settings.json", "**/.vscode/settings.json",
+    "credentials", "credentials.txt", "credentials.yaml", "credentials.yml",
+    "api_keys.txt", "api_key.txt", "api-keys.txt", "api-key.txt",
+    "*service-account*.json", "*serviceaccount*.json", "*service_account*.json",
+)
+
 #: Conservative filename/path defaults that keep credentials and secret
 #: material out of snapshots.  Basename patterns apply at any depth; directory
 #: patterns are listed both root-anchored and ``**/``-anchored so nested
 #: credential directories are covered too.
 DEFAULT_SENSITIVE_EXCLUDES: tuple[str, ...] = (
     # Environment files and common credential/config files (any depth).
+    *CREDENTIAL_PATHS,
     ".bash_history", ".zsh_history", ".python_history", ".Rhistory",
     ".lesshst", ".mysql_history", ".psql_history", ".gitconfig",
     ".bashrc", ".zshrc", ".profile", ".bash_profile",
@@ -538,6 +551,17 @@ def build_excludes(
     return patterns
 
 
+def _in_worktree(root: Path) -> bool:
+    """Find the nearest Git marker even when monitoring a project subfolder."""
+    for parent in (root, *root.parents):
+        marker = parent / ".git"
+        if is_redirect(marker):
+            raise ScopeError("Refusing linked Git metadata")
+        if marker.is_file() or (marker / "HEAD").is_file():
+            return True
+    return False
+
+
 def _walk_project_files(root: Path) -> tuple[list[str], list[str]]:
     """Walk regular files without following symlinks; collect skip warnings."""
     files: list[str] = []
@@ -564,10 +588,7 @@ def _walk_project_files(root: Path) -> tuple[list[str], list[str]]:
                 warnings.append(f"skipped non-regular file: {relative}")
                 continue
             files.append(relative)
-    git_dir = root / ".git"
-    if is_redirect(git_dir):
-        raise ScopeError("Refusing linked Git metadata")
-    if files and (git_dir.is_file() or (git_dir / "HEAD").is_file()):
+    if files and _in_worktree(root):
         # Ask Git to apply nested ignore rules, including negation and tracked files.
         payload = b"".join(os.fsencode(name) + b"\0" for name in files
                            if name != ".git" and not name.startswith(".git/"))
@@ -577,10 +598,15 @@ def _walk_project_files(root: Path) -> tuple[list[str], list[str]]:
                 cwd=root, input=payload, capture_output=True, timeout=60,
                 env={k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")},
             )
+        except FileNotFoundError as error:
+            raise ScopeError(
+                "Cannot verify Git ignore rules in this worktree. "
+                "Install Git or add it to PATH before creating a semantic snapshot."
+            ) from error
         except (OSError, subprocess.TimeoutExpired) as error:
-            raise ScopeError("Cannot verify Git ignore rules") from error
+            raise ScopeError("Cannot verify Git ignore rules. Check Git and worktree access.") from error
         if result.returncode not in (0, 1):
-            raise ScopeError("Cannot verify Git ignore rules")
+            raise ScopeError("Cannot verify Git ignore rules. Check repository access and ownership.")
         ignored = {os.fsdecode(item) for item in result.stdout.split(b"\0") if item}
         files = [name for name in files if name not in ignored and name != ".git"]
     return files, warnings

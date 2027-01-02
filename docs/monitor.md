@@ -215,7 +215,8 @@ an external model is a separate, explicit decision:
 - If a historical file has a finding or could not be scanned completely
   (including binary, truncated and unreadable files), sending it additionally requires
   `--allow-sensitive-history` (or `ROUNDWEFT_ALLOW_SENSITIVE_HISTORY=1`). The
-  refusal/authorization messages list paths and categories, never raw secret values.
+  messages identify affected rounds and sample paths, including files that could not be fully scanned.
+  Review names locally before sharing terminal output. A first-run refusal leaves no audit directory.
   There is currently no redacted-facts-only handoff mode; authorization sends the
   original historical files.
 - Incremental audits scan only the new historical rounds that would be sent; reuse and

@@ -14,8 +14,16 @@ lifecycle, clean release practice, and the Basic local baseline.
   agent call.
 - **Project boundaries.** Snapshot and Basic traversal skip symbolic links and
   Windows directory junctions. The semantic snapshot applies Git ignore rules
-  at the working tree root. Shell histories and common credential directories
-  are excluded by name. The default state directory gets an internal
+  in a working tree, including when the project is a subfolder. Install Git
+  and make it available on PATH for semantic snapshots inside a repository.
+  Ordinary folders outside Git do not require it.
+- **Credentials.** Basic and semantic snapshots exclude common Hugging Face,
+  Kaggle, Conda, Yarn and VS Code credential or settings paths, API key files
+  and service account JSON names. On upgrade, Basic skips newly excluded
+  records before opening their old content copies. Existing reports, backups
+  and past audit snapshots can still contain older data. Keep them private.
+  A file with a different name can still contain secrets.
+- **Local state.** The default state directory gets an internal
   `.gitignore` on first use. Existing ignore files are preserved. Already tracked
   files and forced Git adds still need manual review.
 - **Default excludes** cover credential-like paths (see

@@ -44,17 +44,17 @@ def smoke():
         tmp = Path(tmp)
         prior = tmp / "prior.msi"
         url = ("https://github.com/wanjuyu123/roundweft/releases/download/"
-               "v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi")
+               "v0.0.19-preview.2/Roundweft-0.0.19-preview.2-windows-x64.msi")
         with urllib.request.urlopen(url, timeout=90) as response:
             data = response.read(64 * 1024 * 1024)
         require(hashlib.sha256(data).hexdigest() ==
-                "c1139107f74d307b7dc0eee1fc4448dd9247ee5a5f66bb0f2d94c7a1c2bcc38a",
-                "Unexpected Preview 1 installer. Stop before installation.")
+                "f097de312a69938cf864184822fb4f1384659244a774f0aaa43f5f481e871a1a",
+                "Unexpected Preview 2 installer. Stop before installation.")
         prior.write_bytes(data)
         msi("i", prior)
-        require(app.is_file() and link.is_file(), "Preview 1 did not install")
+        require(app.is_file() and link.is_file(), "Preview 2 did not install")
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Roundweft\Desktop") as key:
-            require(winreg.QueryValueEx(key, "Version")[0] == "0.0.19", "Wrong prior version")
+            require(winreg.QueryValueEx(key, "Version")[0] == "0.0.1902", "Wrong prior version")
         msi("i", candidate)
         require(hashlib.sha256(app.read_bytes()).digest() == hashlib.sha256(original.read_bytes()).digest(),
                 "Upgrade payload differs")
