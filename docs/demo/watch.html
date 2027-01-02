@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roundweft · What did the final score leave out?</title>
+<meta name="description" content="Watch Roundweft Basic trace a score through three Git commits, then check a sample project on your own computer.">
+<meta property="og:image" content="https://wanjuyu123.github.io/roundweft/demo/Roundweft-Wide-EN.png">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0 auto; padding: 0 5vw 3rem; max-width: 1040px; background: #faf9f2; color: #123c35; font: 1rem/1.55 system-ui, sans-serif }
+  a { color: #125e50; text-underline-offset: .2em }
+  a:focus-visible, video:focus-visible { outline: 3px solid #bc5b29; outline-offset: 4px }
+  header, .links { display: flex; align-items: center; gap: .8rem 1.4rem; flex-wrap: wrap }
+  header { justify-content: space-between; padding: 1rem 0; font-size: .92rem }
+  header a { font: bold 1.6rem Georgia, serif; text-decoration: none; color: inherit }
+  video { display: block; width: 100%; aspect-ratio: 16/9; background: #103c36 }
+  .meta { margin: .6rem 0; font-size: .88rem; color: #47645d }
+  h1 { font: normal clamp(1.6rem,4vw,2.25rem)/1.2 Georgia, serif; margin: 1.5rem 0 .6rem }
+  p { max-width: 76ch; margin: .65rem 0 }
+  .links { margin: 1.2rem 0 }
+  .primary { color: white; background: #123c35; padding: .65rem 1rem; text-decoration: none; border-radius: .25rem }
+  .primary:hover { background: #206454 }
+  code { font-size: 1em }
+</style>
+<header>
+  <a href="https://github.com/wanjuyu123/roundweft">Roundweft</a>
+  <span>Basic · 38 seconds</span>
+</header>
+<main>
+  <video controls playsinline preload="metadata" poster="Roundweft-Wide-EN.png" src="Roundweft-Demo-EN.mp4" aria-label="A model score across three Git commits" aria-describedby="summary"></video>
+  <p class="meta">English captions · Silent video · <a href="Roundweft-Demo-EN.mp4" download>Download MP4</a></p>
+  <h1>What did the final score leave out?</h1>
+  <p id="summary">The forest model scored 0.72 in both the first and last commits. In between, someone rearranged the table and changed the score to 0.81. Roundweft matched the rows by model name and showed where the change happened.</p>
+  <div class="links">
+    <a class="primary" href="https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Verify-Roundweft.zip">Try the sample project (ZIP)</a>
+    <a href="https://github.com/wanjuyu123/roundweft#quick-start-basic">Install Roundweft</a>
+  </div>
+  <p>Extract the ZIP outside a Git repository and open <code>START.html</code>. The guide uses fictional data. Choose the Git exercise to follow the score across commits, or select just the <code>Study</code> folder in Basic to compare one run with the next.</p>
+</main>
+</html>
