@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 import winreg
+import urllib.request
 
-from build_msi import build, PACKAGE, VERSION
+from build_msi import PACKAGE, VERSION
 
 
 def require(ok, reason):
@@ -42,11 +43,18 @@ def smoke():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         prior = tmp / "prior.msi"
-        payload = tmp / "Roundweft.exe"
-        payload.write_bytes(b"earlier synthetic payload")
-        build(payload, prior, "0.0.18")
+        url = ("https://github.com/wanjuyu123/roundweft/releases/download/"
+               "v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi")
+        with urllib.request.urlopen(url, timeout=90) as response:
+            data = response.read(64 * 1024 * 1024)
+        require(hashlib.sha256(data).hexdigest() ==
+                "c1139107f74d307b7dc0eee1fc4448dd9247ee5a5f66bb0f2d94c7a1c2bcc38a",
+                "Unexpected Preview 1 installer. Stop before installation.")
+        prior.write_bytes(data)
         msi("i", prior)
-        require(app.read_bytes() == payload.read_bytes(), "Earlier package did not install")
+        require(app.is_file() and link.is_file(), "Preview 1 did not install")
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Roundweft\Desktop") as key:
+            require(winreg.QueryValueEx(key, "Version")[0] == "0.0.19", "Wrong prior version")
         msi("i", candidate)
         require(hashlib.sha256(app.read_bytes()).digest() == hashlib.sha256(original.read_bytes()).digest(),
                 "Upgrade payload differs")

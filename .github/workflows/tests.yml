@@ -24,7 +24,7 @@ jobs:
 
   windows-installer:
     needs: windows-privacy
-    if: startsWith(github.ref, 'refs/tags/v0.0.19-preview.')
+    if: github.ref == 'refs/heads/preview2-privacy' || startsWith(github.ref, 'refs/tags/v0.0.19-preview.')
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -44,6 +44,14 @@ jobs:
           python packaging/windows/build_msi.py build/desktop/Roundweft.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python packaging/windows/smoke.py
+      - name: Save the tested installer
+        if: github.ref == 'refs/heads/preview2-privacy'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-windows
+          path: build/windows/Roundweft-0.0.19-preview.2-windows-x64.msi
+          if-no-files-found: error
+          retention-days: 7
 
   unittest:
     runs-on: ubuntu-latest
@@ -87,3 +95,13 @@ jobs:
           test -f evaluation/heldout_v016/corpus.sha256
           test -f evaluation/heldout_v017/corpus.sha256
           python -m unittest tests.test_heldout_predict tests.test_report_consistency tests.test_basic_report
+      - name: Save the tested Python packages
+        if: github.ref == 'refs/heads/preview2-privacy'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-python
+          path: |
+            dist/roundweft-0.0.19.dev1-py3-none-any.whl
+            dist/roundweft-0.0.19.dev1.tar.gz
+          if-no-files-found: error
+          retention-days: 7
