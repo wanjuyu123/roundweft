@@ -12,9 +12,8 @@
   a:focus-visible, video:focus-visible { outline: 3px solid #bc5b29; outline-offset: 4px }
   header, .links { display: flex; align-items: center; gap: .8rem 1.4rem; flex-wrap: wrap }
   header { justify-content: space-between; padding: 1rem 0; font-size: .92rem }
-  header a { font: bold 1.6rem Georgia, serif; text-decoration: none; color: inherit }
+  header a:first-child { font: bold 1.6rem Georgia, serif; text-decoration: none; color: inherit }
   video { display: block; width: 100%; aspect-ratio: 16/9; background: #103c36 }
-  .meta { margin: .6rem 0; font-size: .88rem; color: #47645d }
   h1 { font: normal clamp(1.6rem,4vw,2.25rem)/1.2 Georgia, serif; margin: 1.5rem 0 .6rem }
   p { max-width: 76ch; margin: .65rem 0 }
   .links { margin: 1.2rem 0 }
@@ -24,11 +23,10 @@
 </style>
 <header>
   <a href="https://github.com/wanjuyu123/roundweft">Roundweft</a>
-  <span>Basic · 38 seconds</span>
+  <a href="Roundweft-Demo-EN.mp4" download>Download video</a>
 </header>
 <main>
   <video controls playsinline preload="metadata" poster="Roundweft-Wide-EN.png" src="Roundweft-Demo-EN.mp4" aria-label="A model score across three Git commits" aria-describedby="summary"></video>
-  <p class="meta">English captions · Silent video · <a href="Roundweft-Demo-EN.mp4" download>Download MP4</a></p>
   <h1>What did the final score leave out?</h1>
   <p id="summary">The forest model scored 0.72 in both the first and last commits. In between, someone rearranged the table and changed the score to 0.81. Roundweft matched the rows by model name and showed where the change happened.</p>
   <div class="links">
