@@ -4,21 +4,32 @@ Roundweft tracks changes in research projects that use AI agents. It reads the f
 
 You can trace a change in a results table to a particular commit, see which code changed alongside it, and compare what your notes said before and after.
 
+[![Watch the Roundweft demo. The score rose from 0.72 to 0.81 and then returned to 0.72.](docs/demo/Roundweft-Wide-EN.png)](https://wanjuyu123.github.io/roundweft/demo/watch.html)
+
+**[Watch the 38-second demo](https://wanjuyu123.github.io/roundweft/demo/watch.html)** · [Try the sample project (ZIP)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Verify-Roundweft.zip) · [Install Roundweft](#quick-start-basic)
+
+Extract the ZIP outside a Git repository and open `START.html`. The guide includes a Git exercise like the one in the video and a folder exercise you can try without Git. Both use fictional data.
+
 ## Download Roundweft v0.0.19 Preview 1
 
 **[Windows x64 installer](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Roundweft-0.0.19-preview.1-windows-x64.msi)** · [Python / CLI](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/roundweft-0.0.19.dev0-py3-none-any.whl) · [Installation guide](#quick-start-basic) · [Release notes and checksums](https://github.com/wanjuyu123/roundweft/releases/tag/v0.0.19-preview.1)
 
 On Windows, choose the installer to open a project without setting up Python. Choose the CLI for macOS, Linux, automation or optional agent audits.
 
-Try the interactive example in [English](https://wanjuyu123.github.io/roundweft/demo/tour.html), [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) or [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html).
+Explore the interactive example in [English](https://wanjuyu123.github.io/roundweft/demo/tour.html), [Español](https://wanjuyu123.github.io/roundweft/demo/tour-es.html) or [简体中文](https://wanjuyu123.github.io/roundweft/demo/tour-zh.html).
 
 ## Following one result through twelve revisions
 
 In a fictional study of job training and employment, a researcher notices that the estimated effect has changed. The history shows something the latest table alone cannot tell us. The estimate was missing for one round before it returned to its original value.
 
+<details>
+<summary>View the twelve-round chart and reports</summary>
+
 [![Chart of the treatment estimate across twelve rounds. The cell is blank in round 6 and returns to 0.15 in round 7.](docs/assets/tour-en.png)](https://wanjuyu123.github.io/roundweft/demo/tour.html#r06)
 
 Open the original example report in [English](https://wanjuyu123.github.io/roundweft/demo/history-en.html#research-history) or [Chinese](https://wanjuyu123.github.io/roundweft/demo/history.html#research-history) to check the files and rows behind the chart. The version shown in the example identifies the build that generated it.
+
+</details>
 
 ## Quick start: Basic
 
