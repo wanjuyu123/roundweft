@@ -6,7 +6,7 @@ You can trace a change in a results table to a particular commit, see which code
 
 [![Watch the Roundweft demo. The score rose from 0.72 to 0.81 and then returned to 0.72.](docs/demo/Roundweft-Wide-EN.png)](https://wanjuyu123.github.io/roundweft/demo/watch.html)
 
-**[Watch the 38-second demo](https://wanjuyu123.github.io/roundweft/demo/watch.html)** · [Try the sample project (ZIP)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Verify-Roundweft.zip) · [Install Roundweft](#quick-start-basic)
+**[Watch the demo](https://wanjuyu123.github.io/roundweft/demo/watch.html)** · [Try the sample project (ZIP)](https://github.com/wanjuyu123/roundweft/releases/download/v0.0.19-preview.1/Verify-Roundweft.zip) · [Install Roundweft](#quick-start-basic)
 
 Extract the ZIP outside a Git repository and open `START.html`. The guide includes a Git exercise like the one in the video and a folder exercise you can try without Git. Both use fictional data.
 
